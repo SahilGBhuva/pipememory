@@ -2,7 +2,7 @@
 
   python video/voice.py --video out/silent.mp4 --music build/music.wav --out out/pipememory_final.mp4
 
-Takes go in video/voice/ as s01.m4a ... s12.m4a (wav, mp3 or aiff also work), or as a single
+Takes go in video/voice/ as s01.m4a ... s14.m4a (wav, mp3 or aiff also work), or as a single
 take called full.m4a that you read while watching the preview.
 """
 import argparse

@@ -1,96 +1,96 @@
 1
-00:00:00,500 --> 00:00:09,239
-Eleven weeks after California's Camp Fire, one plastic water line still measured twenty-two hundred parts per billion of benzene.
+00:00:00,400 --> 00:00:07,743
+Eleven weeks after California's Camp Fire, one plastic water line still held benzene at twenty-two hundred parts per billion.
 
 2
-00:00:09,239 --> 00:00:11,000
-The federal limit is five.
+00:00:07,743 --> 00:00:08,800
+The limit is five.
 
 3
-00:00:11,500 --> 00:00:13,959
-Flushing replaces the water, not the wall.
+00:00:09,300 --> 00:00:11,214
+Take two identical pipes.
 
 4
-00:00:13,959 --> 00:00:18,000
-Plastic soaks benzene up, then slowly gives it back into clean water.
+00:00:11,214 --> 00:00:14,201
+One met strong contamination for a day.
 
 5
-00:00:18,500 --> 00:00:20,906
-Take two pipes: same plastic, same size.
-
-6
-00:00:20,906 --> 00:00:23,673
-One met strong contamination for a single day.
-
-7
-00:00:23,673 --> 00:00:26,500
+00:00:14,201 --> 00:00:17,800
 The other, weaker contamination for two months.
 
-8
-00:00:27,000 --> 00:00:30,000
+6
+00:00:18,400 --> 00:00:22,300
 Flush both, wait three days, sample.
 
-9
-00:00:30,000 --> 00:00:31,000
+7
+00:00:22,300 --> 00:00:23,600
 Same result.
 
-10
-00:00:32,000 --> 00:00:35,403
+8
+00:00:24,000 --> 00:00:27,225
 Eight weeks on, one is under the limit.
 
+9
+00:00:27,225 --> 00:00:30,698
+The other is four and a half times higher.
+
+10
+00:00:30,698 --> 00:00:32,600
+This part is simulated.
+
 11
-00:00:35,403 --> 00:00:40,201
-The other is four and a half times higher, and over it.
+00:00:35,800 --> 00:00:40,020
+Here is the working tool, on real EPA lab data.
 
 12
-00:00:40,201 --> 00:00:45,000
-This is a simulation, built on EPA's pipe measurements.
+00:00:40,020 --> 00:00:44,600
+We enter a fourth measurement, and it recalculates.
 
 13
-00:00:45,500 --> 00:00:48,500
-So what should you measure next?
+00:00:45,200 --> 00:00:49,756
+It tests thousands of possible contamination histories.
 
 14
-00:00:49,500 --> 00:00:51,430
-This is real EPA lab data.
+00:00:49,756 --> 00:00:53,400
+Very different ones still fit these results.
 
 15
-00:00:51,430 --> 00:00:54,324
-PIPEMEMORY sees only four measurements.
+00:00:54,000 --> 00:01:01,600
+So its forecast for day twenty-seven is a range, not a single number.
 
 16
-00:00:54,324 --> 00:00:59,000
-Many histories fit them, and each predicts a different rebound.
+00:01:02,200 --> 00:01:12,800
+Then it recommends which stored sample the lab should analyse next: the one expected to narrow that range the most.
 
 17
-00:01:00,000 --> 00:01:09,000
-It simulates what each possible next test might report, and picks the one that should narrow the forecast most.
+00:01:13,400 --> 00:01:15,598
+We reveal that real result.
 
 18
-00:01:10,000 --> 00:01:12,983
-Then we reveal that real result.
+00:01:15,598 --> 00:01:22,600
+The range tightens, and the recommendation changes from day twenty to day twenty-four.
 
 19
-00:01:12,983 --> 00:01:21,000
-The forecast tightens, the plan changes, and the later measurement still lands inside.
+00:01:23,200 --> 00:01:28,400
+And day twenty-seven, which the model never saw, falls inside.
 
 20
-00:01:23,000 --> 00:01:34,000
-In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.
+00:01:29,000 --> 00:01:35,000
+It exports the plan, with its assumptions and limits.
 
 21
-00:01:36,000 --> 00:01:42,053
-A research prototype, checked only against EPA lab data: benzene, polyethylene, still water.
+00:01:35,700 --> 00:01:44,000
+In simulation it beat back-to-back testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.
 
 22
-00:01:42,053 --> 00:01:46,000
-It never certifies water safe, or replaces required testing.
+00:01:44,600 --> 00:01:46,622
+A research prototype.
 
 23
-00:01:47,500 --> 00:01:51,719
-The wildfire is gone, but the pipes remember.
+00:01:46,622 --> 00:01:49,800
+It never certifies water as safe.
 
 24
-00:01:51,719 --> 00:01:55,000
-Now we can decide what to ask them.
+00:01:50,400 --> 00:01:56,200
+The wildfire is gone, but the pipes remember.
 

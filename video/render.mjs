@@ -26,8 +26,7 @@ page.on('pageerror', e => { console.error('page error:', e.message); process.exi
 await page.goto(`${base}/compose/index.html`);
 const film = process.argv.includes('--film');
 await page.evaluate(([o, f]) => (f ? window.initFilm(o) : window.init(o)), [{
-  plates: '/' + args.plates, app: '/' + args.app, cinema: args.cinema && '/' + args.cinema,
-  stills: args.scenes && '/' + args.scenes, subs: process.argv.includes('--subs'),
+  plates: '/' + args.plates, app: '/' + args.app, take: '/' + (args.take || 'build/workflow'), subs: process.argv.includes('--subs'),
 }, film]);
 const { fps } = JSON.parse(fs.readFileSync(path.join(ROOT, 'build/timeline.json')));
 const frame = async (P, n) => Buffer.from((await page.evaluate(([p, k, f]) => window[f](p, k), [P, n, film ? 'film' : 'seek'])).split(',')[1], 'base64');
@@ -42,6 +41,7 @@ if (args.stills) {
   fs.mkdirSync(path.join(ROOT, path.dirname(args.out)), { recursive: true });
   const audio = args.audio ? ['-i', path.join(ROOT, args.audio), '-c:a', 'aac', '-b:a', '256k', '-shortest'] : [];
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-', ...audio,
+    '-vf', 'scale=in_range=full:out_range=limited:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-colorspace', 'bt709', '-movflags', '+faststart', path.join(ROOT, args.out)], { stdio: ['pipe', 'inherit', 'inherit'] });
   const total = Math.round((to - from) * fps);

@@ -1,0 +1,9 @@
+{
+  "source": "results/FINDINGS.md section 3 (results/benchmark_v2_analysis.md), commit 431de04",
+  "label": "SIMULATED",
+  "rows": [
+    {"vs": "Back-to-back 72-hour tests", "note": "documented field practice", "w": 12, "t": 0, "l": 0},
+    {"vs": "Evenly spaced tests", "note": "a simple schedule", "w": 4, "t": 8, "l": 0},
+    {"vs": "Best fixed schedule", "note": "picked with hindsight", "w": 1, "t": 8, "l": 3}
+  ]
+}

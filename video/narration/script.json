@@ -1,41 +1,117 @@
 {
-  "status": "draft 1: timings are planned; s10 carries benchmark v2",
-  "segments": [
-    {"id": "s01", "start": 0.5, "end": 11.0, "visual": "Cold open: real field evidence, typography over dark",
-     "text": "Eleven weeks after California's Camp Fire, one plastic water line still measured twenty-two hundred parts per billion of benzene. The federal limit is five.",
-     "claim_source": "Draper 2022 (HDPE service line, about 11 weeks after the fire); federal MCL 5 ug/L. research/field_context_and_protocols.md"},
-    {"id": "s02", "start": 11.5, "end": 18.0, "visual": "3D: two identical pipes",
-     "text": "Flushing replaces the water, not the wall. Plastic soaks benzene up, then slowly gives it back into clean water.",
-     "claim_source": "Haupert et al. 2023"},
-    {"id": "s03", "start": 18.5, "end": 26.5, "visual": "3D: two different histories fill the walls",
-     "text": "Take two pipes: same plastic, same size. One met strong contamination for a single day. The other, weaker contamination for two months.",
-     "claim_source": "SIMULATED. video/data/twins.json"},
-    {"id": "s04", "start": 27.0, "end": 31.0, "visual": "Flush; identical 50.0 readouts",
-     "text": "Flush both, wait three days, sample. Same result.",
-     "claim_source": "SIMULATED. video/data/twins.json"},
-    {"id": "s05", "start": 32.0, "end": 45.0, "visual": "Weeks pass; concentrations diverge",
-     "text": "Eight weeks on, one is under the limit. The other is four and a half times higher, and over it. This is a simulation, built on EPA's pipe measurements.",
-     "claim_source": "SIMULATED, weekly flushing of this 3/4 inch HDPE pipe, day 57. Independently reproduced by the validation stream."},
-    {"id": "s06", "start": 45.5, "end": 48.5, "visual": "Dive into the pipe wall, match cut to the application",
-     "text": "So what should you measure next?",
-     "claim_source": "framing"},
-    {"id": "s07", "start": 49.5, "end": 59.0, "visual": "App: four measured points, competing histories",
-     "text": "This is real EPA lab data. PIPEMEMORY sees only four measurements. Many histories fit them, and each predicts a different rebound.",
-     "claim_source": "EPA dataset doi:10.23719/1528322 (Fig2a); live application"},
-    {"id": "s08", "start": 60.0, "end": 69.0, "visual": "App: optimizer ranks candidate tests",
-     "text": "It simulates what each possible next test might report, and picks the one that should narrow the forecast most.",
-     "claim_source": "src/optimization/design.py; live application"},
-    {"id": "s09", "start": 70.0, "end": 81.0, "visual": "App: reveal measured day 20, forecast and plan update",
-     "text": "Then we reveal that real result. The forecast tightens, the plan changes, and the later measurement still lands inside.",
-     "claim_source": "Retrospective lab replay: 90% interval 1.64-5.58 to 2.97-5.01 mg/L, measured day 27 3.23"},
-    {"id": "s10", "start": 83.0, "end": 94.0, "visual": "App: benchmark, wins and losses (replaceable)",
-     "text": "In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.",
-     "claim_source": "SIMULATED benchmark v2 at 431de04, results/FINDINGS.md section 3: 12 W/0 T/0 L vs back-to-back 72 h; 1/8/3 vs best fixed schedule in hindsight"},
-    {"id": "s11", "start": 96.0, "end": 106.0, "visual": "Scope and limits",
-     "text": "A research prototype, checked only against EPA lab data: benzene, polyethylene, still water. It never certifies water safe, or replaces required testing.",
-     "claim_source": "CLAUDE.md section 13"},
-    {"id": "s12", "start": 107.5, "end": 115.0, "visual": "3D pipes, title card",
-     "text": "The wildfire is gone, but the pipes remember. Now we can decide what to ask them.",
-     "claim_source": "project tagline"}
-  ]
+ "status": "draft 2: software-first edit; timings planned to the picture",
+ "segments": [
+  {
+   "id": "s01",
+   "start": 0.4,
+   "end": 8.8,
+   "visual": "Cold open: real field evidence",
+   "text": "Eleven weeks after California's Camp Fire, one plastic water line still held benzene at twenty-two hundred parts per billion. The limit is five.",
+   "claim_source": "Draper 2022; federal MCL 5 ug/L"
+  },
+  {
+   "id": "s02",
+   "start": 9.3,
+   "end": 17.8,
+   "visual": "3D: two identical pipes, different histories",
+   "text": "Take two identical pipes. One met strong contamination for a day. The other, weaker contamination for two months.",
+   "claim_source": "SIMULATED. video/data/twins.json"
+  },
+  {
+   "id": "s03",
+   "start": 18.4,
+   "end": 23.6,
+   "visual": "Flush; identical first results",
+   "text": "Flush both, wait three days, sample. Same result.",
+   "claim_source": "SIMULATED. video/data/twins.json"
+  },
+  {
+   "id": "s04",
+   "start": 24.0,
+   "end": 32.6,
+   "visual": "Weeks pass; they diverge",
+   "text": "Eight weeks on, one is under the limit. The other is four and a half times higher. This part is simulated.",
+   "claim_source": "SIMULATED, weekly flushing, day 57, this 3/4 inch HDPE pipe"
+  },
+  {
+   "id": "s05",
+   "start": 35.8,
+   "end": 44.6,
+   "visual": "Software 1: input",
+   "text": "Here is the working tool, on real EPA lab data. We enter a fourth measurement, and it recalculates.",
+   "claim_source": "EPA dataset doi:10.23719/1528322 (Fig2a); live application"
+  },
+  {
+   "id": "s06",
+   "start": 45.2,
+   "end": 53.4,
+   "visual": "Software 2: analysis",
+   "text": "It tests thousands of possible contamination histories. Very different ones still fit these results.",
+   "claim_source": "live application: 27,000 histories"
+  },
+  {
+   "id": "s07",
+   "start": 54.0,
+   "end": 61.6,
+   "visual": "Software 3: forecast",
+   "text": "So its forecast for day twenty-seven is a range, not a single number.",
+   "claim_source": "live application: 1.64-5.58 mg/L, simulated"
+  },
+  {
+   "id": "s08",
+   "start": 62.2,
+   "end": 72.8,
+   "visual": "Software 4: recommended next measurement",
+   "text": "Then it recommends which stored sample the lab should analyse next: the one expected to narrow that range the most.",
+   "claim_source": "src/optimization/design.py; live application"
+  },
+  {
+   "id": "s09",
+   "start": 73.4,
+   "end": 82.6,
+   "visual": "Software 5: reveal and update",
+   "text": "We reveal that real result. The range tightens, and the recommendation changes from day twenty to day twenty-four.",
+   "claim_source": "live application"
+  },
+  {
+   "id": "s10",
+   "start": 83.2,
+   "end": 88.4,
+   "visual": "Software 5: check against held-out data",
+   "text": "And day twenty-seven, which the model never saw, falls inside.",
+   "claim_source": "EPA measured 3.23 mg/L; forecast 2.97-5.01"
+  },
+  {
+   "id": "s11",
+   "start": 89.0,
+   "end": 95.0,
+   "visual": "Software 6: export",
+   "text": "It exports the plan, with its assumptions and limits.",
+   "claim_source": "live application export"
+  },
+  {
+   "id": "s12",
+   "start": 95.7,
+   "end": 104.0,
+   "visual": "Results card",
+   "text": "In simulation it beat back-to-back testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.",
+   "claim_source": "SIMULATED benchmark v2, results/FINDINGS.md section 3"
+  },
+  {
+   "id": "s13",
+   "start": 104.6,
+   "end": 109.8,
+   "visual": "Limits card",
+   "text": "A research prototype. It never certifies water as safe.",
+   "claim_source": "CLAUDE.md section 13"
+  },
+  {
+   "id": "s14",
+   "start": 110.4,
+   "end": 116.2,
+   "visual": "Close",
+   "text": "The wildfire is gone, but the pipes remember.",
+   "claim_source": "project tagline"
+  }
+ ]
 }

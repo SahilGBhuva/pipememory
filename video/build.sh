@@ -10,8 +10,8 @@ V="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$V")"
 PY="$ROOT/.venv/bin/python"
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
-APP_URL="${APP_URL:-http://localhost:8010/?cinema&rec}"
-TAKE="${TAKE:-build/cinema_rec2}"
+APP_URL="${APP_URL:-http://localhost:8010/}"
+TAKE="${TAKE:-build/workflow}"
 APP="${APP:-build/app2}"
 
 render() { node "$V/render.mjs" --plates build/plates --app "$APP" "$@"; }
@@ -22,7 +22,7 @@ case "${1:-}" in
     "$PY" "$V/blender/timeline.py"
     "$BLENDER" -b --factory-startup -P "$V/blender/twins_scene.py" -- --out "$V/build/plates" --frames 0:384 --samples 24 --res 100
     ;;
-  capture) node "$V/capture/cinema_record.mjs" "$APP_URL" "$V/$TAKE" ;;
+  capture) node "$V/capture/workflow_record.mjs" "$APP_URL" "$V/$TAKE" ;;
   proof)
     "$PY" "$V/audio/sound.py" "$V/build/proof.wav"
     render --from 1.0 --to 21.6 --audio build/proof.wav --out out/proof.mp4
@@ -30,11 +30,11 @@ case "${1:-}" in
   preview)
     "$PY" "$V/narration/captions.py"
     "$PY" "$V/audio/sound.py" "$V/build/music.wav" --film
-    render --film --subs --cinema "$TAKE" --from 0 --to 115 --audio build/music.wav --out out/preview.mp4
+    render --film --subs --take "$TAKE" --from 0 --to 116.5 --audio build/music.wav --out out/preview.mp4
     ;;
   silent)
     "$PY" "$V/audio/sound.py" "$V/build/music.wav" --film
-    render --film --cinema "$TAKE" --from 0 --to 115 --audio build/music.wav --out out/silent.mp4
+    render --film --take "$TAKE" --from 0 --to 116.5 --audio build/music.wav --out out/silent.mp4
     ;;
   *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

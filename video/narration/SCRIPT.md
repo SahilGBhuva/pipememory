@@ -1,88 +1,102 @@
-# Narration (227 words)
+# Narration (209 words)
 
 Record one file per block, named after its id.
 
-### s01  ·  00:00–00:11
+### s01  ·  00:00–00:08
 
-**Eleven weeks after California's Camp Fire, one plastic water line still measured twenty-two hundred parts per billion of benzene. The federal limit is five.**
+**Eleven weeks after California's Camp Fire, one plastic water line still held benzene at twenty-two hundred parts per billion. The limit is five.**
 
-*On screen:* Cold open: real field evidence, typography over dark  
-*Evidence:* Draper 2022 (HDPE service line, about 11 weeks after the fire); federal MCL 5 ug/L. research/field_context_and_protocols.md
+*On screen:* Cold open: real field evidence  
+*Evidence:* Draper 2022; federal MCL 5 ug/L
 
-### s02  ·  00:11–00:18
+### s02  ·  00:09–00:17
 
-**Flushing replaces the water, not the wall. Plastic soaks benzene up, then slowly gives it back into clean water.**
+**Take two identical pipes. One met strong contamination for a day. The other, weaker contamination for two months.**
 
-*On screen:* 3D: two identical pipes  
-*Evidence:* Haupert et al. 2023
-
-### s03  ·  00:18–00:26
-
-**Take two pipes: same plastic, same size. One met strong contamination for a single day. The other, weaker contamination for two months.**
-
-*On screen:* 3D: two different histories fill the walls  
+*On screen:* 3D: two identical pipes, different histories  
 *Evidence:* SIMULATED. video/data/twins.json
 
-### s04  ·  00:27–00:31
+### s03  ·  00:18–00:23
 
 **Flush both, wait three days, sample. Same result.**
 
-*On screen:* Flush; identical 50.0 readouts  
+*On screen:* Flush; identical first results  
 *Evidence:* SIMULATED. video/data/twins.json
 
-### s05  ·  00:32–00:45
+### s04  ·  00:24–00:32
 
-**Eight weeks on, one is under the limit. The other is four and a half times higher, and over it. This is a simulation, built on EPA's pipe measurements.**
+**Eight weeks on, one is under the limit. The other is four and a half times higher. This part is simulated.**
 
-*On screen:* Weeks pass; concentrations diverge  
-*Evidence:* SIMULATED, weekly flushing of this 3/4 inch HDPE pipe, day 57. Independently reproduced by the validation stream.
+*On screen:* Weeks pass; they diverge  
+*Evidence:* SIMULATED, weekly flushing, day 57, this 3/4 inch HDPE pipe
 
-### s06  ·  00:45–00:48
+### s05  ·  00:35–00:44
 
-**So what should you measure next?**
+**Here is the working tool, on real EPA lab data. We enter a fourth measurement, and it recalculates.**
 
-*On screen:* Dive into the pipe wall, match cut to the application  
-*Evidence:* framing
-
-### s07  ·  00:49–00:59
-
-**This is real EPA lab data. PIPEMEMORY sees only four measurements. Many histories fit them, and each predicts a different rebound.**
-
-*On screen:* App: four measured points, competing histories  
+*On screen:* Software 1: input  
 *Evidence:* EPA dataset doi:10.23719/1528322 (Fig2a); live application
 
-### s08  ·  01:00–01:09
+### s06  ·  00:45–00:53
 
-**It simulates what each possible next test might report, and picks the one that should narrow the forecast most.**
+**It tests thousands of possible contamination histories. Very different ones still fit these results.**
 
-*On screen:* App: optimizer ranks candidate tests  
+*On screen:* Software 2: analysis  
+*Evidence:* live application: 27,000 histories
+
+### s07  ·  00:54–01:01
+
+**So its forecast for day twenty-seven is a range, not a single number.**
+
+*On screen:* Software 3: forecast  
+*Evidence:* live application: 1.64-5.58 mg/L, simulated
+
+### s08  ·  01:02–01:12
+
+**Then it recommends which stored sample the lab should analyse next: the one expected to narrow that range the most.**
+
+*On screen:* Software 4: recommended next measurement  
 *Evidence:* src/optimization/design.py; live application
 
-### s09  ·  01:10–01:21
+### s09  ·  01:13–01:22
 
-**Then we reveal that real result. The forecast tightens, the plan changes, and the later measurement still lands inside.**
+**We reveal that real result. The range tightens, and the recommendation changes from day twenty to day twenty-four.**
 
-*On screen:* App: reveal measured day 20, forecast and plan update  
-*Evidence:* Retrospective lab replay: 90% interval 1.64-5.58 to 2.97-5.01 mg/L, measured day 27 3.23
+*On screen:* Software 5: reveal and update  
+*Evidence:* live application
 
-### s10  ·  01:23–01:34
+### s10  ·  01:23–01:28
 
-**In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.**
+**And day twenty-seven, which the model never saw, falls inside.**
 
-*On screen:* App: benchmark, wins and losses (replaceable)  
-*Evidence:* SIMULATED benchmark v2 at 431de04, results/FINDINGS.md section 3: 12 W/0 T/0 L vs back-to-back 72 h; 1/8/3 vs best fixed schedule in hindsight
+*On screen:* Software 5: check against held-out data  
+*Evidence:* EPA measured 3.23 mg/L; forecast 2.97-5.01
 
-### s11  ·  01:36–01:46
+### s11  ·  01:29–01:35
 
-**A research prototype, checked only against EPA lab data: benzene, polyethylene, still water. It never certifies water safe, or replaces required testing.**
+**It exports the plan, with its assumptions and limits.**
 
-*On screen:* Scope and limits  
+*On screen:* Software 6: export  
+*Evidence:* live application export
+
+### s12  ·  01:35–01:44
+
+**In simulation it beat back-to-back testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.**
+
+*On screen:* Results card  
+*Evidence:* SIMULATED benchmark v2, results/FINDINGS.md section 3
+
+### s13  ·  01:44–01:49
+
+**A research prototype. It never certifies water as safe.**
+
+*On screen:* Limits card  
 *Evidence:* CLAUDE.md section 13
 
-### s12  ·  01:47–01:55
+### s14  ·  01:50–01:56
 
-**The wildfire is gone, but the pipes remember. Now we can decide what to ask them.**
+**The wildfire is gone, but the pipes remember.**
 
-*On screen:* 3D pipes, title card  
+*On screen:* Close  
 *Evidence:* project tagline
 

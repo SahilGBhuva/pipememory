@@ -114,44 +114,40 @@ def tick(at, gain, pan=0.0):
     add(s, at, gain, pan)
 
 
+def pluck(at, midi, gain, pan=0.0):
+    t = tt(1.4)
+    f = note(midi)
+    s = (np.sin(2 * np.pi * f * t) + 0.28 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t * 6)) * np.exp(-t * 4.2)
+    add(s * np.minimum(t / 0.006, 1), at, gain, pan)
+
+
 def film_cues():
-    # act 1: low, uneasy drone under the field evidence
-    pad([26, 38], 0.0, 12.0, 0.22, 500, 2.5, 2.0)
-    pad([50, 53], 5.0, 6.5, 0.07, 1100, 2.5, 1.5)
-    boom(1.6, 0.5, 48)
-    tick(1.7, 0.1)
-    boom(7.4, 0.3, 58)
-    chime(7.4, 63, 0.07)
-    # act 2: the twins
-    pad([38, 45, 50], 11.0, 16.0, 0.19, 900, 2.0, 2.5)
-    pad([53, 57], 18.0, 9.0, 0.08, 1600, 2.5, 2.0)
-    pad([43, 50, 58, 62], 27.5, 12.0, 0.15, 1500, 1.0, 2.5)
-    pad([34, 46, 53, 61], at_plate(13.4), 6.0, 0.22, 1700, 0.25, 2.0)
-    boom(at_plate(1.25), 0.3, 55)
-    for k in range(20):
-        tick(at_plate(3.1) + k * 0.2, 0.08, 0.4)
-    whoosh(at_plate(4.6), 1.6, 0.18, 300, 3200, 0.8, (-0.8, -0.3))
-    boom(at_plate(5.45), 0.4, 70)
-    whoosh(at_plate(6.55), 1.7, 0.32, 250, 4200, 0.35, (-0.3, 0.5))
-    chime(at_plate(8.62), 74, 0.13, pan=-0.45)
-    chime(at_plate(8.62), 74, 0.13, pan=0.45)
-    for k in range(34):
-        tick(at_plate(10.6) + k * 0.175, 0.04 + k * 0.0022, (-1) ** k * 0.5)
-    boom(at_plate(13.48), 0.66, 52)
-    chime(at_plate(13.5), 62, 0.1, pan=-0.45)
-    chime(at_plate(13.55), 68, 0.13, pan=0.45)
-    whoosh(at_plate(14.9), 2.6, 0.3, 140, 5200, 0.66)
-    boom(at_plate(16.45), 0.34, 66)
-    # act 3: the working tool, calmer and brighter; one soft mark per scene
-    for start, chord in ((47.6, [38, 50, 57, 64, 66]), (60.0, [43, 55, 59, 62]), (70.0, [36, 48, 55, 64]),
-                         (82.5, [41, 53, 57, 60]), (95.5, [38, 50, 57, 62])):
-        pad(chord, start, 14.0, 0.135, 2000, 1.8, 2.5)
-    for slot in EDIT["app"]:
-        chime(slot["from"] + 0.15, 74, 0.045)
-    boom(107.5, 0.45, 50)
-    pad([38, 50, 57, 66, 69], 107.5, 7.5, 0.24, 2400, 0.8, 3.0)
-    chime(108.1, 74, 0.08, pan=-0.3)
-    chime(109.1, 81, 0.07, pan=0.3)
+    """Warm and hopeful: D major, soft pads and a light mallet pulse. No drones, booms or dissonance."""
+    chords = {"D": [50, 57, 62, 66], "A": [49, 57, 61, 64], "Bm": [47, 54, 62, 66], "G": [43, 55, 59, 62]}
+    bar = 4.8
+    order = ["D", "A", "Bm", "G"]
+    for i in range(int(EDIT["duration"] / bar) + 1):
+        name = order[i % 4]
+        start = i * bar
+        pad(chords[name], start, bar + 1.6, 0.11, 2100, 1.4, 1.8)
+        # arpeggio: absent under the opening, gentle under the pipes, lighter still under the software
+        if start >= 9.0 and start < 109.0:
+            level = 0.030 if start < 34.6 else 0.020
+            notes = [m + 12 for m in chords[name][1:]]
+            for k in range(8):
+                pluck(start + k * 0.6, notes[[0, 1, 2, 1, 0, 2, 1, 2][k]], level, (-1) ** k * 0.35)
+    chime(1.0, 74, 0.05)
+    for when in (at_plate(8.62),):  # two identical results: the same note, left and right
+        chime(when, 78, 0.07, pan=-0.45)
+        chime(when, 78, 0.07, pan=0.45)
+    chime(at_plate(13.5), 74, 0.06, pan=-0.45)
+    chime(at_plate(13.6), 81, 0.06, pan=0.45)
+    whoosh(at_plate(15.0), 2.0, 0.07, 400, 3000, 0.7)
+    take = json.loads((Path(__file__).parent.parent / "build/workflow/rec.json").read_text())
+    for c in take["clicks"]:
+        tick(EDIT["workflow"]["from"] + c["t"], 0.16)
+    for k, midi in enumerate((74, 78, 81)):
+        chime(EDIT["close_from"] + 0.4 + k * 0.45, midi, 0.055, pan=(k - 1) * 0.3)
 
 
 def proof_cues():
