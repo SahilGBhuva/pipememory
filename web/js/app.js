@@ -448,11 +448,18 @@ function renderCh4() {
     ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmt(q.q05)}–${fmt(q.q95)} mg/L (90%, simulated).`
     : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmt(q.q05)}–${fmt(q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
   drawCandidates();
-  $("#plan").innerHTML = r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
+  const B = epa ? S.epa.budget : S.field.budget, n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
+  const reason = r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty";
+  const unit = epa ? "analyses" : "tests";
+  const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
+      <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
+      <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
+      <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : "The full budget is used; each test is expected to add information."}</div></div>`;
+  $("#plan").innerHTML = sum + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
       <div class="why">${p.why}</div>
       ${p.rank === 1 ? `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>` : ""}
-    </div></div>`).join("") + (r.plan_meta?.unspent > 0 ? `<p class="small">${r.plan_meta.unspent} of the budget is left unspent: ${r.plan_meta.stop_reason || "no further test is expected to reduce uncertainty"}.</p>` : "") || `<p class="small">No test was selected: ${r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty"}.</p>`;
+    </div></div>`).join("");
   $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
 }
 $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);

@@ -262,3 +262,11 @@ ul.lim li { margin: 4px 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .confirm { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--ink-2); margin: 12px 0 6px; line-height: 1.45; }
 .confirm input { margin-top: 3px; accent-color: var(--teal); }
+/* plan summary: count, unspent budget and the optimizer's own stop reason */
+.plan-sum { display: grid; grid-template-columns: auto auto 1fr; gap: 6px 28px; align-items: end; padding: 14px 0 16px; margin-bottom: 6px; border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule); }
+.plan-sum .ps-k { display: flex; flex-direction: column; gap: 2px; }
+.plan-sum .ps-v { font-family: var(--mono); font-size: 26px; color: var(--ink); line-height: 1; font-feature-settings: "tnum" 1; }
+.plan-sum .ps-l { font-size: 11.5px; color: var(--ink-3); letter-spacing: .02em; }
+.plan-sum .ps-r { font-size: 12.5px; color: var(--ink-2); line-height: 1.45; align-self: center; }
+.plan-sum.short .ps-r b { color: var(--amber); font-weight: 500; }
+.plan-sum.short { border-top-color: rgba(240,176,76,.45); }

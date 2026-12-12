@@ -75,10 +75,10 @@ body.cinema .axlabel, body.cinema .plan-num, body.cinema .thr-l { font-size: 14p
 .cine-caveat { font-size: 14.5px; color: var(--ink-3); margin-top: 12px; line-height: 1.45; }
 .cine-end { position: fixed; inset: 0; display: grid; place-items: center; z-index: 8; background: rgba(5, 10, 19, .82); opacity: 0; pointer-events: none; transition: opacity .9s var(--ease); }
 .cine-end.on { opacity: 1; }
-.cine-end .in { width: 1180px; }
+.cine-end .in { width: 1480px; }
 .cine-end .brand2 { font-family: var(--mono); letter-spacing: .3em; font-size: 20px; color: var(--ink-2); }
 .cine-end h1 { font-family: var(--serif); font-weight: 400; font-size: 84px; line-height: 1.02; margin: 18px 0 26px; }
-.cine-end .cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 34px; border-top: 1px solid var(--rule-2); padding-top: 22px; }
+.cine-end .cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px; border-top: 1px solid var(--rule-2); padding-top: 22px; }
 .cine-end .cols div { font-size: 19px; color: var(--ink-2); line-height: 1.45; }
 .cine-end .cols b { display: block; font-family: var(--mono); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--teal); margin-bottom: 8px; font-weight: 400; }
 .cine-ctl { position: fixed; right: 20px; top: 14px; z-index: 9; display: flex; gap: 8px; font-family: var(--mono); font-size: 12px; color: var(--ink-4); transition: opacity .4s; }
@@ -113,3 +113,17 @@ body.cinema .legend { width: 430px; transition: opacity .5s var(--ease); }
 body.cinema.panel-on .legend { opacity: 0; }
 body.cinema.hide-plan #ev-svg .plan-mark, body.cinema.hide-plan #ev-svg .plan-num:not(.qoi-l) { display: none; }
 .cine-panel .ph { line-height: 1.5; }
+.cine-count { display: flex; gap: 28px; align-items: baseline; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 16px; color: var(--ink-3); }
+.cine-count b { font-family: var(--mono); font-size: 24px; color: var(--ink); font-weight: 400; margin-right: 6px; }
+.cine-count span:last-child { margin-left: auto; font-family: var(--mono); font-size: 15px; color: var(--ink-2); }
+/* scene 7 matrix: wins–ties–losses, losses never hidden */
+.cine-mx { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 17px; }
+.cine-mx th { font-weight: 400; color: var(--ink-3); text-align: left; padding: 8px 10px; font-size: 14px; letter-spacing: .04em; }
+.cine-mx thead th { border-bottom: 1px solid var(--rule-2); }
+.cine-mx tbody th { color: var(--ink-2); font-size: 16px; letter-spacing: 0; }
+.cine-mx td { font-family: var(--mono); color: var(--ink-3); padding: 9px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.cine-mx td b { color: var(--ink-2); font-weight: 400; }
+.cine-mx td i { font-style: normal; font-size: 13px; color: var(--ink-4); margin-left: 10px; }
+.cine-mx td.win b:first-child { color: var(--teal); }
+.cine-mx td.lose b:last-of-type { color: var(--coral); }
+.cine-mx td.lose { background: rgba(240,106,82,.06); }

@@ -190,6 +190,7 @@ const SCENES = [
         <div class="cine-bars">${r.candidates.map((c) => `<div class="row ${c.day === top.day ? "opt" : ""}" style="grid-template-columns:110px 1fr 120px;margin:4px 0">
           <span class="nm mono">day ${c.day}</span><span class="tr" style="height:12px"><span class="f" data-w="${(100 * c.reduction) / mx}"></span></span><span class="v">${fmt(c.eig_bits, 2)} bits</span></div>`).join("")}</div>
         <div class="cine-pick"><div class="n">1</div><div><div class="w">Analyse the day-${top.day} extraction</div><div class="why">${top.why}</div></div></div>
+        <div class="cine-count"><span><b>${r.plan.length}</b> of ${S.epa.budget} analyses recommended</span><span><b>${fmt(r.plan_meta?.unspent ?? 0, 2)}</b> budget unspent</span><span>${r.plan.length < S.epa.budget ? `stopped early: ${r.plan_meta.stop_reason}` : `plan: days ${r.plan.map((p) => p.day).join(", ")}`}</span></div>
         <div class="cine-caveat">Bar length: expected reduction in forecast variance. A relative ranking, not a calibrated error.</div>`);
       requestAnimationFrame(() => document.querySelectorAll("#cine-panel .f").forEach((f) => (f.style.transform = `scaleX(${f.dataset.w / 100})`)));
       orbit(1.5);
@@ -224,16 +225,26 @@ const SCENES = [
       const B = PRE.bench, pick = (k) => B.pooled.find((p) => p.strategy === k);
       const rows = [["No extra analyses", B.no_extra, ""], ["Conventional 72-h", pick("conventional"), "conv"], ["PIPEMEMORY optimizer", pick("optimizer"), "opt"]];
       const mx = Math.max(...rows.map((r) => r[1].mean_abs_log_err));
-      const P = PRE.syn?.paired || [], A = PRE.syn?.aggregate || [];
-      const syn = P.filter((p) => p.optimizer === "optimizer" && p.budget === 3 && p.window_end === 24 && (p.baseline === "conventional" || (p.regime === "mismatch" && p.window_end === 24 && ["random", "uniform"].includes(p.baseline))));
+      // Simulated benchmark as a regime x baseline matrix of wins / ties / losses (optimizer vs baseline,
+      // forecast error, budget 3, decision by day 24). Works for v1 and v2 (v2 adds `metric` and strong baselines).
+      const P = (PRE.syn?.paired || []).filter((p) => (p.metric ?? "abs_err_log_qoi") === "abs_err_log_qoi" && p.optimizer === "optimizer" && p.budget === 3 && p.window_end === 24);
+      const A = PRE.syn?.aggregate || [];
+      const REG = ["in_prior", "out_of_prior", "mismatch"].filter((g) => P.some((p) => p.regime === g));
+      const BASE = ["conventional", "weekly_72h", "uniform", "late_72h", "random"].filter((k) => P.some((p) => p.baseline === k)).slice(0, 4);
+      const BNAME = { conventional: "back-to-back 72 h", weekly_72h: "weekly 72 h", uniform: "evenly spaced", late_72h: "late 72 h", random: "random" };
+      const RNAME = { in_prior: "model right", out_of_prior: "outside prior", mismatch: "model wrong" };
+      const cell = (g, k) => P.find((p) => p.regime === g && p.baseline === k);
+      const syn = P.filter((p) => REG.includes(p.regime) && BASE.includes(p.baseline));
       const mmCov = A.filter((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24).map((a) => a.coverage90);
+      const nTests = A.find((a) => a.regime === "in_prior" && a.budget === 3 && a.window_end === 24 && a.strategy === "optimizer")?.mean_n_tests;
+      const matrix = `<table class="cine-mx"><thead><tr><th></th>${BASE.map((k) => `<th>vs ${BNAME[k]}</th>`).join("")}</tr></thead><tbody>
+        ${REG.map((g) => `<tr><th>${RNAME[g]}</th>${BASE.map((k) => { const c = cell(g, k); return c ? `<td class="${c.losses > c.wins ? "lose" : c.wins > c.losses ? "win" : ""}"><b>${c.wins}</b>–${c.ties}–<b>${c.losses}</b><i>Δ ${fmt(c.mean_diff, 2)}</i></td>` : "<td>–</td>"; }).join("")}</tr>`).join("")}</tbody></table>`;
       panel(`<div class="ph"><span class="badge real">EXP</span> 4 EPA pipes · ${B.budget} extra analyses · typical error of the day-27 forecast</div>
         <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${(100 * (Math.exp(v.mean_abs_log_err) - 1)).toFixed(1)}%</span></div>`).join("")}</div>
         <div class="cine-note">${honest(pick("optimizer"), pick("conventional"))}</div>
-        ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per row · budget 3 · Δ = optimizer minus baseline log-error</div>
-        <div class="cine-bars">${syn.map((p) => `<div class="row" style="grid-template-columns:290px 1fr;font-size:17px;margin:6px 0;white-space:nowrap"><span class="nm">${p.regime.replace(/_/g, " ")}, day ${p.window_end} · vs ${p.baseline}</span>
-          <span class="mono" style="color:var(--ink-2)">${p.wins} W · ${p.ties} T · <b style="color:${p.losses > p.wins ? "var(--coral)" : "var(--ink)"}">${p.losses} L</b> · Δ ${fmt(p.mean_diff, 2)} [${fmt(p.ci95[0], 2)}, ${fmt(p.ci95[1], 2)}]</span></div>`).join("")}</div>
-        <div class="cine-caveat">Simulated, not field data${PRE.syn.version === "current" ? "" : "; this run predates several engine fixes"}. ${(() => { const lost = syn.filter((p) => p.losses > p.wins); return lost.length ? `The optimizer <b>loses</b> in ${lost.map((p) => `${p.regime.replace(/_/g, " ")} vs ${p.baseline}`).join(", ")}.` : "The optimizer has no net losses in these rows."; })()} ${(() => { const g = (k) => A.find((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24 && a.strategy === k); const c = g("conventional"), o = g("optimizer"), r = g("random"); return c && o && r ? `Under mismatch, the 100-0 result vs conventional is largely timing (its last sample is day ${fmt(c.mean_t_last_sample, 2)} vs ${fmt(o.mean_t_last_sample, 3)}); random had the lowest error (${fmt(r.mean_abs_err_log_qoi, 2)} vs ${fmt(o.mean_abs_err_log_qoi, 2)}), and 90% coverage was ${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)} for every strategy (nominal 0.90).` : ""; })()} A structural ensemble (not used by this app) raised mismatch coverage 0.34 → 0.64, partly an in-set result; for a wall thinner than any member, coverage 0.50 → 0.77 (target 0.90), mostly unflagged (11/30).</div>` : ""}
+        ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per cell · wins–ties–losses on forecast error · budget 3${nTests != null ? ` · optimizer used ${fmt(nTests, 2)} tests on average` : ""}</div>
+        ${matrix}
+        <div class="cine-caveat">Simulated, not field data${PRE.syn.version === "current" ? "" : "; this run predates several engine fixes"}. ${(() => { const lost = syn.filter((p) => p.losses > p.wins); return lost.length ? `The optimizer <b>loses</b> ${lost.map((p) => `${RNAME[p.regime]} vs ${BNAME[p.baseline]}`).join(", ")}.` : "No net losses in this matrix."; })()} ${(() => { const g = (k) => A.find((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24 && a.strategy === k); const c = g("conventional"), o = g("optimizer"); return PRE.syn.version !== "current" && c && o ? `The model-wrong win over back-to-back 72 h is largely timing (its last sample is day ${fmt(c.mean_t_last_sample, 2)} vs ${fmt(o.mean_t_last_sample, 3)}).` : ""; })()} ${mmCov.length ? `When the model is wrong, 90% coverage is ${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)} across strategies (nominal 0.90).` : ""} A structural ensemble (not used by this app) raised it 0.34 → 0.64, partly an in-set result; for a wall thinner than any member, 0.50 → 0.77, mostly unflagged (11/30).</div>` : ""}
         <div class="cine-caveat">n = 4 lab curves; illustrative, not statistically significant. Retrospective lab soak data, not field validation; uses EPA's C0, fitted to all days (mild leakage, 0.051 RMS log); our leak-free hold-out is 0.163.</div>`);
       requestAnimationFrame(() => document.querySelectorAll("#cine-panel .f").forEach((f) => (f.style.transform = `scaleX(${f.dataset.w / 100})`)));
     } },
@@ -243,7 +254,8 @@ const SCENES = [
       camTo([9.5, 5.2, 7.8], [0, -0.15, 0], 6, 0);
       $("#cine-end").innerHTML = `<div class="in"><div class="brand2">PIPEMEMORY</div>
         <h1>It does not certify water as safe.<br>It answers what to measure next.</h1>
-        <div class="cols"><div><b>Scope</b>Benzene in polyethylene pipe only. Stagnant-pipe physics from EPA (Haupert et al. 2023). Lab-scale evidence.</div>
+        <div class="cols"><div><b>Scope</b>Benzene in polyethylene pipe only. Stagnant-pipe physics from EPA (Haupert et al. 2023). Lab-scale evidence; no field validation.</div>
+        <div><b>Known limit</b>On an independent lab dataset (Huang 2018, crude-oil water) the EPA physics did not reproduce the data. The tool flags the mismatch from the 3rd sample.</div>
         <div><b>What is new</b>Uncertain-history ensemble, censored non-detects, and budgeted, adaptive choice of the next test, in open code.</div>
         <div><b>Not a substitute</b>Research prototype for decision support. Regulatory sampling and qualified engineers, labs and regulators decide.</div></div></div>`;
       $("#cine-end").classList.add("on");
@@ -299,7 +311,7 @@ addEventListener("keydown", (e) => {
 $("#c-prev").onclick = () => goto(cur - 1); $("#c-next").onclick = () => goto(cur + 1);
 $("#c-auto").onclick = () => (auto ? (auto = false) : autoplay()); $("#c-reset").onclick = reset;
 
-window.PMCinema = { goto, autoplay, reset, scenes: SCENES.map((s) => ({ name: s.name, dur: s.dur })), total: SCENES.reduce((a, s) => a + s.dur, 0), ready: false };
+window.PMCinema = { PRE, goto, autoplay, reset, scenes: SCENES.map((s) => ({ name: s.name, dur: s.dur })), total: SCENES.reduce((a, s) => a + s.dur, 0), ready: false };
 
 (async () => {
   pipe.resize?.(); applyView();
