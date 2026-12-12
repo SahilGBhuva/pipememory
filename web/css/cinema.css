@@ -66,7 +66,7 @@ body.cinema .axlabel, body.cinema .plan-num, body.cinema .thr-l { font-size: 14p
 .cine-measured { font-family: var(--mono); font-size: 22px; color: var(--teal); margin: 4px 0 16px; }
 .cine-bars .row { display: grid; grid-template-columns: 270px 1fr 110px; gap: 16px; align-items: center; margin: 9px 0; font-size: 18px; }
 .cine-bars .tr { height: 16px; background: rgba(150,175,205,.07); position: relative; }
-.cine-bars .f { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(150,175,205,.4); transition: width 1.2s var(--ease); }
+.cine-bars .f { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: rgba(150,175,205,.4); transition: transform 1.2s var(--ease); }
 .cine-bars .row.opt .f { background: var(--teal); }
 .cine-bars .row.conv .f { background: rgba(240,106,82,.7); }
 .cine-bars .v { font-family: var(--mono); text-align: right; color: var(--ink-2); }
