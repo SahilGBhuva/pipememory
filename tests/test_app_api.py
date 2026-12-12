@@ -277,7 +277,6 @@ def test_export_empty_state(client):
 
 
 # 12 -------------------------------------------------------------- index
-@pytest.mark.xfail(reason="web/index.html does not exist yet in this worktree: GET / raises RuntimeError (500) from FileResponse; frontend not built", raises=RuntimeError, strict=False)
 def test_index_html(client):
     r = client.get("/")
     assert r.status_code == 200
