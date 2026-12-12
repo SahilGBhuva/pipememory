@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.special import logsumexp, log_ndtr
 
-from src.inference.ensemble import PRED_FLOOR, Ensemble, StagnationTest, resample_particles
+from src.inference.ensemble import PRED_FLOOR, SIGMA_FLOOR, Ensemble, StagnationTest, resample_particles
 
 
 def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
@@ -128,7 +128,11 @@ class Designer:
             raise ValueError("The exceedance objective needs a positive threshold.")
         if objective not in OBJECTIVES:
             raise ValueError(f"objective must be one of {OBJECTIVES}.")
+        sigma = max(sigma, SIGMA_FLOOR)  # same model-error floor as inference (else the design is over-optimistic)
         self.ens, self.query, self.sigma, self.dl, self.objective = ens, query, sigma, dl, objective
+        # Decision-irrelevant floor for the forecast target: below min(DL, threshold)/10 the exact value does not
+        # matter, and without a floor clean-pipe futures (QoI ~1e-4) dominate E[Var log QoI].
+        self.qoi_floor_log = np.log(min(dl, threshold or dl) / 10.0)
         self.threshold_log = np.log(threshold) if threshold else None
         self.past = list(ens.executed_tests() if past is None else past)
         self.fixed = list(fixed_schedule) if fixed_schedule is not None else None
@@ -152,7 +156,8 @@ class Designer:
             sched = self.past + list(key) + [self.query]
         U = self.ens.unit_predict(sched, draws=self.ud)[self.inv] * self.cscale[:, None]
         cols = [sched.index(t) for t in key]
-        out = (U[:, cols], np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)))
+        out = (U[:, cols], np.maximum(np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)),
+                                      self.qoi_floor_log))
         if len(self._fcache) > 5000:
             self._fcache.clear()
         self._fcache[key] = out
@@ -190,8 +195,8 @@ class Designer:
         """Information-only score J(A) (see module docstring); lower is better."""
         if not planned:
             return self.nodata_objective([])
-        return (self.expected_posterior_objective(planned) - self.nodata_objective(planned)
-                + self.nodata_objective([]))
+        J = self.expected_posterior_objective(planned) - self.nodata_objective(planned) + self.nodata_objective([])
+        return J if self.objective == "eig" else max(J, 0.0)
 
     def eig_bits(self, t: StagnationTest) -> float:
         L, _ = self._LL([t])
@@ -208,9 +213,11 @@ class Designer:
         return float(np.median(F[:, 0]))
 
     # -- greedy plan -----------------------------------------------------------
-    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3) -> Plan:
+    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3,
+               min_eig_bits: float = 1e-3) -> Plan:
         """Greedy benefit-per-cost selection. Stops early (budget left unspent) when the best feasible
-        test's expected reduction is <= min_gain_frac x |prior objective|."""
+        test's expected reduction is <= min_gain_frac x |prior objective|. Tests whose result carries
+        < min_eig_bits of information about the scenario are never bought (a flush alone is not information)."""
         if not (np.isfinite(budget) and budget >= 0):
             raise ValueError("Budget must be a non-negative number.")
         costs = list(costs) if costs is not None else [1.0] * len(cands)
@@ -220,30 +227,40 @@ class Designer:
         cur = self.expected_objective([])
         plan = Plan([], cur, self.objective, budget)
         spent, first = 0.0, True
+        eig_cache: dict = {}
         blocked = self.past if self.fixed is None else []
         while True:
             ok = feasible(cands, blocked + chosen, now)
             best = None
+            any_feasible = False
             for i, c in enumerate(cands):
-                if not ok[i] or spent + costs[i] > budget + 1e-9:
+                if not ok[i]:
+                    continue
+                if c not in eig_cache:
+                    eig_cache[c] = self.eig_bits(c)
+                if eig_cache[c] < min_eig_bits:
+                    continue
+                any_feasible = True
+                if spent + costs[i] > budget + 1e-9:
                     continue
                 val = self.expected_objective(chosen + [c])
                 if first:
                     plan.candidate_scores[c] = cur - val
-                    plan.candidate_eig_bits[c] = self.eig_bits(c)
+                    plan.candidate_eig_bits[c] = eig_cache[c]
                 gain = (cur - val) / costs[i]
                 if best is None or gain > best[0] + 1e-15:
                     best = (gain, i, val)
             first = False
             if best is None:
-                plan.stop_reason = "no feasible test fits the remaining budget" if chosen or plan.candidate_scores \
-                    else "no feasible test"
+                plan.stop_reason = ("no remaining test fits the remaining budget" if any_feasible else
+                                    "no remaining informative test can be scheduled (all overlap earlier tests, "
+                                    "start before now, or carry no information)")
                 break
             if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
                 plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
                 break
             _, i, val = best
-            plan.steps.append(PlanStep(cands[i], val, cur - val, self.eig_bits(cands[i]), costs[i]))
+            plan.steps.append(PlanStep(cands[i], val, cur - val, eig_cache[cands[i]], costs[i]))
             chosen.append(cands[i])
             spent += costs[i]
             cur = val
@@ -296,3 +313,45 @@ def baseline_max_concentration(designer: Designer, cands, budget: int, now: floa
     """Heuristic: largest predicted median concentration ('sample where it looks worst')."""
     med = np.array([designer.predictive_median(c) for c in cands])
     return _fill_feasible(list(np.argsort(-med, kind="stable")), cands, budget, now, past)
+
+
+def _nearest_fill(cands, targets, tau_of, budget, now, past):
+    """Pick, for each target start time, the nearest feasible candidate with the requested tau."""
+    chosen, out = list(past), []
+    for k, tg in enumerate(targets):
+        if len(out) >= budget:
+            break
+        tau = tau_of(k)
+        pool = [c for c in cands if abs(c.tau - tau) < 1e-9 and c.t_start >= now - 1e-9]
+        for c in sorted(pool, key=lambda c: (abs(c.t_start - tg), c.t_start)):
+            if feasible([c], chosen, now)[0]:
+                out.append(c); chosen.append(c)
+                break
+    return out
+
+
+def baseline_weekly(cands, budget: int, now: float, tau: float = 3.0, interval: float = 7.0, past=()) -> list:
+    """Flush + 72-h stagnation repeated weekly from `now` (repeat-until-clear cadence; cadence assumed)."""
+    return _nearest_fill(cands, [now + interval * k for k in range(budget)], lambda k: tau, budget, now, past)
+
+
+def baseline_late(cands, budget: int, now: float, horizon: float, tau: float = 3.0, past=()) -> list:
+    """Back-to-back 72-h cycles packed at the END of the window, closest to the decision time."""
+    pool = sorted([c for c in cands if abs(c.tau - tau) < 1e-9 and c.t_start >= now - 1e-9
+                   and c.t_sample <= horizon + 1e-9], key=lambda c: -c.t_start)
+    chosen, out = list(past), []
+    for c in pool:
+        if len(out) >= budget:
+            break
+        if feasible([c], chosen, now)[0]:
+            out.append(c); chosen.append(c)
+    return sorted(out, key=lambda c: c.t_start)
+
+
+EPA_DURATIONS = (8 / 24, 1.0, 2.0, 3.0)  # EPA 2021 lists 8, 24, 48 and 72 h stagnation
+
+
+def baseline_epa_durations(cands, budget: int, now: float, horizon: float, past=()) -> list:
+    """Evenly spaced tests cycling through EPA's listed stagnation durations (8/24/48/72 h)."""
+    targets = np.linspace(now, max(now, horizon - 3.0), budget) if budget > 0 else []
+    return _nearest_fill(cands, list(targets), lambda k: EPA_DURATIONS[k % 4], budget, now, past)

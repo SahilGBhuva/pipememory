@@ -243,3 +243,41 @@ def test_sigma_floor_applied_and_reported(ens):
     d = update(ens, [(StagnationTest(0, 3), 50.0, DL)], 0.01)
     assert d.sigma_used == pytest.approx(0.142)
     assert any("floor" in w for w in d.warnings)
+
+
+def test_flowing_structure_matches_independent_simulator():
+    from src.validation.benchmark import Truth, truth_chain
+    e = build_ensemble(GEOM, Prior(), n_phys=4, n_conc=3, seed=4, between="flow")
+    sched = [StagnationTest(0, 3), StagnationTest(10, 1), StagnationTest(30, 3)]
+    U = e.unit_predict(sched)
+    for p in range(4):
+        D, K, T = e.phys[p]
+        ch = truth_chain(Truth(D, K, T, 1.0, GEOM, "sink", "held", SIGMA, "x", "flow"), sched)
+        np.testing.assert_allclose(U[p], [ch[t] for t in sched], rtol=0.03)  # 30 vs 40 cells (grid error, also present when stagnant)
+    stag = build_ensemble(GEOM, Prior(), n_phys=4, n_conc=3, seed=4).unit_predict(sched)
+    assert np.all(U[:, 1:] < stag[:, 1:])  # flowing use depletes the wall faster
+
+
+def test_structural_ensemble_weights_and_warning():
+    from src.inference.ensemble import build_structural_ensemble, structure_posterior
+    e = build_structural_ensemble(GEOM, Prior(), n_phys_per=40, n_conc=40, seed=1)
+    sp = structure_posterior(e)
+    assert len(sp) == 6 and abs(sum(sp.values()) - 1) < 1e-9
+    # data from a flowing-use pipe: the flowing structure should gain weight
+    f = build_ensemble(GEOM, Prior(), n_phys=2, n_conc=2, seed=9, between="flow")
+    sched = [StagnationTest(0, 3), StagnationTest(9, 3), StagnationTest(20, 3), StagnationTest(35, 3)]
+    y = f.unit_predict(sched)[0] * 2000.0
+    update(e, [(t, float(v), DL) for t, v in zip(sched, y)], SIGMA)
+    sp = structure_posterior(e)
+    assert max(sp, key=sp.get).startswith("flowing")
+
+
+def test_designer_applies_sigma_floor_and_qoi_floor(ens):
+    d = Designer(ens, StagnationTest(57, 3), 0.01, DL, n_particles=200, n_futures=30, seed=1)
+    assert d.sigma == pytest.approx(0.142)
+    assert d.qoi_floor_log == pytest.approx(np.log(0.05))
+
+
+def test_few_detects_warn_model_check_not_possible(ens):
+    d = update(ens, [(StagnationTest(0, 3), 50.0, DL), (StagnationTest(4, 3), 20.0, DL)], SIGMA)
+    assert any("cannot be detected" in w for w in d.warnings)
