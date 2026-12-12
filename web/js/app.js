@@ -4,7 +4,7 @@ import * as d3 from "d3";
 import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
 
 const $ = (s) => document.querySelector(s);
-const HIST_COLORS = ["#7fb4ff", "#9b7bd8", "#e58fb6", "#7fd6c2", "#c9b26b"];
+const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
 const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+tau.toFixed(1)} d`);
 
 const S = {
@@ -183,6 +183,7 @@ function play(until = null) { if (!S.frames) return; S.playUntil = until; if (S.
 function pause() { S.playing = false; $("#play-icon").setAttribute("d", "M2 1l9 5-9 5z"); }
 function toggle() { S.playing ? pause() : play(); }
 $("#play").onclick = toggle;
+$("#details-btn").onclick = (e) => { const on = $("#stage").classList.toggle("details"); e.currentTarget.setAttribute("aria-pressed", on); e.currentTarget.textContent = on ? "Hide solver details" : "Solver details"; };
 
 function renderStageText() {
   const h = S.frames.h, r = R();
@@ -271,7 +272,7 @@ function drawEvidence() {
   $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : "Stagnation tests · simulated site";
   $("#ev-sub").textContent = epa ? "days after soak · each point = water after the preceding stagnation" : "day the first draw is collected · band = a 72-h test started from now on";
   $("#ev-key").innerHTML = epa
-    ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(150,175,205,.07);border-color:rgba(150,175,205,.3)"></i>prior</span>`
+    ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
     : `<span><i class="k-dot" style="background:var(--violet)"></i>simulated result</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`;
   if (!epa) svg.selectAll(".pt-obs").style("fill", "var(--violet)");
   if (S.frames) moveEvidencePlayhead(S.tNow ?? -1);
@@ -358,8 +359,8 @@ function ringCanvas(cv, Cp, fr, scaleMax, size = 58) {
     const [r, gg, b] = contaminationColor(t);
     g.beginPath(); g.arc(s / 2, s / 2, fr.r_faces[j + 1] * k, 0, Math.PI * 2); g.fillStyle = `rgb(${r * 255},${gg * 255},${b * 255})`; g.fill();
   }
-  g.beginPath(); g.arc(s / 2, s / 2, fr.inner_radius_cm * k, 0, Math.PI * 2); g.fillStyle = "#0a1322"; g.fill();
-  g.strokeStyle = "rgba(200,215,235,.35)"; g.lineWidth = 0.6; g.stroke();
+  g.beginPath(); g.arc(s / 2, s / 2, fr.inner_radius_cm * k, 0, Math.PI * 2); g.fillStyle = "#FBFAF6"; g.fill();
+  g.strokeStyle = "rgba(27,31,28,.3)"; g.lineWidth = 0.6; g.stroke();
 }
 function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start") || fr.frames.at(-1); }
 async function renderHistList() {
@@ -389,7 +390,7 @@ async function renderHistList() {
     const W = 190, H = 46, svg = d3.select(div).append("svg").attr("width", W).attr("height", H);
     const n = h.post.length, x = d3.scaleLinear([0, n], [0, W]), ym = Math.max(d3.max(h.post), d3.max(h.prior));
     const y = d3.scaleLinear([0, ym], [H - 12, 2]);
-    svg.selectAll(".p").data(h.prior).join("rect").attr("x", (d, i) => x(i)).attr("width", W / n - 1).attr("y", (d) => y(d)).attr("height", (d) => H - 12 - y(d)).attr("fill", "rgba(150,175,205,.13)");
+    svg.selectAll(".p").data(h.prior).join("rect").attr("x", (d, i) => x(i)).attr("width", W / n - 1).attr("y", (d) => y(d)).attr("height", (d) => H - 12 - y(d)).attr("fill", "rgba(27,31,28,.12)");
     svg.selectAll(".q").data(h.post).join("rect").attr("x", (d, i) => x(i) + 1).attr("width", W / n - 3).attr("y", (d) => y(d)).attr("height", (d) => H - 12 - y(d)).attr("fill", "rgba(240,176,76,.75)");
     svg.append("line").attr("x1", 0).attr("x2", W).attr("y1", H - 12).attr("y2", H - 12).attr("stroke", "var(--rule-2)");
     const lo = h.edges[0], hi = h.edges.at(-1);
@@ -421,7 +422,7 @@ function drawCandidates() {
     svg.append("text").attr("class", "axlabel").attr("x", W - m.r).attr("y", H - 2).attr("text-anchor", "end").text("extraction day");
     const rank = Object.fromEntries(r.plan.map((p) => [p.day, p.rank]));
     svg.selectAll("rect.b").data(c).join("rect").attr("x", (d) => x(d.day)).attr("width", x.bandwidth()).attr("y", (d) => y(Math.max(0, d.reduction))).attr("height", (d) => y(0) - y(Math.max(0, d.reduction)))
-      .attr("fill", (d) => (rank[d.day] ? "var(--teal)" : "rgba(150,175,205,.28)"))
+      .attr("fill", (d) => (rank[d.day] ? "var(--teal)" : "rgba(27,31,28,.18)"))
       .on("mousemove", (e, d) => showTip(e, `<b>Day ${d.day}</b>${rank[d.day] ? ` · plan pick ${rank[d.day]}` : ""}<br>information value ${fmt(d.reduction)} (relative)<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} mg/L (simulated)`)).on("mouseleave", hideTip);
     svg.selectAll("text.r").data(c.filter((d) => rank[d.day])).join("text").attr("class", "plan-num").attr("x", (d) => x(d.day) + x.bandwidth() / 2).attr("y", (d) => y(Math.max(0, d.reduction)) - 4).attr("text-anchor", "middle").text((d) => rank[d.day]);
   } else {

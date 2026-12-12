@@ -22,6 +22,15 @@ RESULTS = ROOT / "results"
 app = FastAPI(title="PIPEMEMORY", version="0.1", docs_url="/api/docs")
 
 
+@app.middleware("http")
+async def revalidate_static(request, call_next):
+    """Pages, styles and scripts are revalidated on every load so visitors never run a stale mix of files."""
+    resp = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)

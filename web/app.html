@@ -1,14 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%231E4636' stroke-width='4'/%3E%3Ccircle cx='12' cy='12' r='5.4' fill='none' stroke='%23B8492A' stroke-width='1.6'/%3E%3C/svg%3E">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PIPEMEMORY — post-wildfire pipe-wall contamination investigator</title>
 <meta name="description" content="Research prototype: reconstructs plausible benzene contamination histories in polyethylene pipe walls from sparse lab data and chooses the most informative supplemental measurements.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/brand.css">
 <link rel="stylesheet" href="/css/app.css">
 <script type="importmap">
 { "imports": {
@@ -20,13 +21,13 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><b>PIPEMEMORY</b><i>The wildfire is gone, but the pipes remember.</i></div>
+  <a class="mark brand" href="/" title="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
   <div class="seg" role="group" aria-label="Data mode">
     <button id="mode-epa" aria-pressed="true">EPA lab evidence<small class="k-real">real data</small></button>
     <button id="mode-field" aria-pressed="false">Field scenario<small class="k-sim">simulated</small></button>
   </div>
   <div class="spacer"></div>
-  <span class="disclaimer">Research prototype · decision support only · does not certify water safety</span>
+  <span class="disclaimer">Research prototype · does not certify water safety</span>
   <button class="btn" id="btn-tour">Guided demo</button>
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
@@ -45,6 +46,7 @@
         <div class="pt"><span>Radial profile, now</span><span class="mono" id="profile-depth"></span></div>
         <svg id="profile-svg" width="250" height="96"></svg>
       </div>
+      <button class="details-btn" id="details-btn" aria-pressed="false">Solver details</button>
       <dl class="readouts" id="readouts"></dl>
       <div class="histories-chips" id="chips"></div>
       <div class="legend">
@@ -62,7 +64,7 @@
       </div>
       <div>
         <div class="tl-meta" id="tl-meta"></div>
-        <div class="tl-key"><span><i style="background:rgba(240,106,82,.55)"></i>exposure</span><span><i style="background:rgba(155,123,216,.5)"></i>stagnation</span><span><i style="background:rgba(120,140,170,.35)"></i>idle</span><span><i style="background:var(--teal);width:2px;height:9px"></i>sample</span></div>
+        <div class="tl-key"><span><i style="background:rgba(184,73,42,.55)"></i>exposure</span><span><i style="background:rgba(90,99,144,.45)"></i>stagnation</span><span><i style="background:rgba(27,31,28,.14)"></i>idle</span><span><i style="background:var(--teal);width:2px;height:9px"></i>sample</span></div>
       </div>
     </div>
     <div class="evidence">
