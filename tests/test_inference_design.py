@@ -1,0 +1,245 @@
+"""Tests for the schedule-aware inference ensemble and the sampling designer."""
+import numpy as np
+import pytest
+
+from src.inference.ensemble import (SOAK, Prior, StagnationTest, build_ensemble, check_schedule, forecast,
+                                    lab_chain_tests, normalise_obs, parameter_marginals, predictive_summary,
+                                    update)
+from src.optimization.design import (Designer, baseline_conventional, baseline_max_concentration,
+                                     baseline_max_variance, baseline_random, baseline_uniform, feasible)
+from src.physics.pipe_wall import (PipeGeometry, PipeState, WallModel, cm2s_to_cm2day, extraction_history,
+                                   simulate_history)
+
+GEOM = PipeGeometry(1.028, 0.308)  # measured 3/4" HDPE (Haupert et al. 2023 SI Table S1)
+SIGMA, DL = 0.15, 0.5
+
+
+@pytest.fixture(scope="module")
+def ens():
+    return build_ensemble(GEOM, Prior(), n_phys=120, n_conc=40, seed=3)
+
+
+def _reference_chain(D, K, T, sched, mode="held"):
+    m = WallModel(GEOM, cm2s_to_cm2day(D), K, n_cells=30, grid_stretch=1.5)
+    s = PipeState(m)
+    (s.expose if mode == "held" else s.expose_batch)(1.0, T)
+    s.flush()
+    t, out = 0.0, {}
+    for x in sorted(sched, key=lambda z: z.t_start):
+        s.stagnate(x.t_start - t); s.flush(); s.stagnate(x.tau)
+        out[x] = s.Cw
+        t = x.t_sample
+    return out
+
+
+def test_unit_predict_matches_expm_reference(ens):
+    sched = [StagnationTest(0, 3), StagnationTest(3, 1), StagnationTest(12, 3), StagnationTest(15, 0.25),
+             StagnationTest(57, 3)]
+    U = ens.unit_predict(sched)
+    for p in range(0, ens.n_phys, 17):
+        ref = _reference_chain(*ens.phys[p], sched)
+        np.testing.assert_allclose(U[p], [ref[t] for t in sched], rtol=1e-8, atol=1e-14)
+
+
+def test_column_order_follows_input(ens):
+    a, b = StagnationTest(0, 3), StagnationTest(10, 1)
+    np.testing.assert_allclose(ens.unit_predict([b, a])[:, ::-1], ens.unit_predict([a, b]))
+
+
+def test_earlier_flush_lowers_later_value(ens):
+    late = StagnationTest(30, 3)
+    alone = ens.unit_predict([late])[:, 0]
+    after = ens.unit_predict([StagnationTest(20, 3), late])[:, 1]
+    assert np.all(after <= alone + 1e-12)
+
+
+def test_lab_chain_matches_physics_extraction():
+    days = [0, 1, 2, 3, 6, 7]
+    prior = Prior(exposure_mode="batch", T_exp_days=(14.0, 14.0))
+    e = build_ensemble(GEOM, prior, n_phys=5, n_conc=3, seed=1)
+    tests = lab_chain_tests(days)
+    U = e.unit_predict([SOAK] + tests)
+    for p in range(5):
+        D, K, T = e.phys[p]
+        m = WallModel(GEOM, cm2s_to_cm2day(D), K, n_cells=30, grid_stretch=1.5)
+        y, _ = simulate_history(m, extraction_history(1.0, T, days))
+        np.testing.assert_allclose(U[p], y, rtol=1e-8)
+
+
+def test_overlapping_schedule_rejected(ens):
+    with pytest.raises(ValueError):
+        check_schedule([StagnationTest(0, 3), StagnationTest(2, 1)])
+    with pytest.raises(ValueError):
+        ens.unit_predict([StagnationTest(0, 3), StagnationTest(2, 1)])
+
+
+@pytest.mark.parametrize("bad", [dict(t_start=-1, tau=1), dict(t_start=0, tau=0), dict(t_start=np.nan, tau=1)])
+def test_invalid_test_rejected(bad):
+    with pytest.raises(ValueError):
+        StagnationTest(**bad)
+
+
+def test_invalid_prior_and_obs():
+    with pytest.raises(ValueError):
+        Prior(C_exp=(10, 1)).validate()
+    with pytest.raises(ValueError):
+        normalise_obs([(StagnationTest(0, 3), -1.0, 0.5)])
+    with pytest.raises(ValueError):
+        normalise_obs([(StagnationTest(0, 3), 1.0, 0.0)])
+    with pytest.raises(ValueError):
+        normalise_obs([("not a test", 1.0, 0.5)])
+
+
+def test_value_below_dl_becomes_censored():
+    assert normalise_obs([(StagnationTest(0, 3), 0.2, 0.5)])[0][1] is None
+
+
+def _truth_obs(ens, p, c, tests, rng):
+    U = ens.unit_predict(tests)[p] * ens.conc[c]
+    return [(t, float(u * np.exp(SIGMA * rng.standard_normal())), DL) for t, u in zip(tests, U)], U
+
+
+def test_multiple_histories_fit_sparse_data(ens):
+    rng = np.random.default_rng(0)
+    obs, _ = _truth_obs(ens, 10, 25, [StagnationTest(0, 3)], rng)
+    d = update(ens, obs, SIGMA)
+    assert not d.mismatch
+    assert d.ess > 50  # many distinct histories remain compatible with one test
+    m = parameter_marginals(ens)
+    assert m["C_exp"][2] / m["C_exp"][0] > 3  # exposure concentration not identified
+
+
+def test_new_observations_change_weights_and_narrow_forecast(ens):
+    rng = np.random.default_rng(1)
+    q = StagnationTest(57, 3)
+    o1, _ = _truth_obs(ens, 10, 25, [StagnationTest(0, 3)], rng)
+    update(ens, o1, SIGMA)
+    s1 = predictive_summary(ens, q)
+    w1 = ens.weights().copy()
+    o2, _ = _truth_obs(ens, 10, 25, [StagnationTest(0, 3), StagnationTest(30, 3)], np.random.default_rng(1))
+    update(ens, o2, SIGMA)
+    s2 = predictive_summary(ens, q)
+    assert not np.allclose(w1, ens.weights())
+    width = lambda s: np.log(s["quantiles"][0.95] / s["quantiles"][0.05])
+    assert width(s2) < width(s1)
+
+
+def test_censored_obs_never_treated_as_zero(ens):
+    obs = [(StagnationTest(0, 3), None, DL)]
+    d = update(ens, obs, SIGMA)
+    assert any("non-detect" in w.lower() for w in d.warnings)
+    p = forecast(ens, StagnationTest(57, 3))
+    assert (ens.weights() * p).sum() > 0
+
+
+def test_model_mismatch_flagged(ens):
+    # impossible data: a huge value long after a small one, with no re-exposure
+    obs = [(StagnationTest(0, 3), 1.0, DL), (StagnationTest(30, 0.25), 5000.0, DL)]
+    d = update(ens, obs, SIGMA)
+    assert d.mismatch
+    assert any("MISMATCH" in w for w in d.warnings)
+
+
+def test_sigma_must_be_positive(ens):
+    with pytest.raises(ValueError):
+        update(ens, [], 0.0)
+
+
+# ------------------------------------------------------------------ designer
+def _cands(end=48.0):
+    return [StagnationTest(float(t), tau) for t in np.arange(3, end, 3) for tau in (0.25, 1, 3) if t + tau <= end]
+
+
+@pytest.fixture()
+def designer(ens):
+    rng = np.random.default_rng(5)
+    obs, _ = _truth_obs(ens, 30, 25, [StagnationTest(0, 3)], rng)
+    update(ens, obs, SIGMA)
+    return Designer(ens, StagnationTest(57, 3), SIGMA, DL, n_particles=400, n_futures=60, seed=2)
+
+
+def test_plan_respects_budget_feasibility_and_reduces_objective(designer):
+    plan = designer.greedy(_cands(), budget=4, now=3)
+    assert 1 <= len(plan.steps) <= 4
+    tests = plan.tests
+    assert all(t.t_start >= 3 for t in tests)
+    check_schedule([StagnationTest(0, 3)] + tests)  # no overlaps, including with the past test
+    objs = [plan.prior_objective] + [s.expected_objective for s in plan.steps]
+    assert all(b <= a + 1e-12 for a, b in zip(objs, objs[1:]))
+    assert all(s.eig_bits >= -1e-9 for s in plan.steps)
+
+
+def test_cost_weighted_budget(designer):
+    c = _cands()
+    costs = [3.0 if t.tau == 3 else 1.0 for t in c]
+    plan = designer.greedy(c, budget=4, now=3, costs=costs)
+    assert sum(s.cost for s in plan.steps) <= 4 + 1e-9
+
+
+def test_zero_budget_and_invalid_budget(designer):
+    assert designer.greedy(_cands(), budget=0, now=3).steps == []
+    with pytest.raises(ValueError):
+        designer.greedy(_cands(), budget=-1)
+    with pytest.raises(ValueError):
+        designer.greedy(_cands(), budget=2, costs=[0.0] * len(_cands()))
+
+
+def test_plan_reproducible(ens, designer):
+    p1 = designer.greedy(_cands(), budget=3, now=3).tests
+    d2 = Designer(ens, StagnationTest(57, 3), SIGMA, DL, n_particles=400, n_futures=60, seed=2)
+    assert d2.greedy(_cands(), budget=3, now=3).tests == p1
+
+
+def test_common_random_numbers_score_identically(designer):
+    plan = [StagnationTest(9, 1), StagnationTest(30, 3)]
+    assert designer.expected_objective(plan) == designer.expected_objective(list(reversed(plan)))
+
+
+def test_exceed_objective_runs(ens):
+    d = Designer(ens, StagnationTest(57, 3), SIGMA, DL, n_particles=300, n_futures=40, seed=1,
+                 objective="exceed", threshold=5.0)
+    assert len(d.greedy(_cands(24), budget=2, now=3).steps) <= 2
+    with pytest.raises(ValueError):
+        Designer(ens, StagnationTest(57, 3), SIGMA, DL, objective="exceed")
+
+
+def test_baselines_same_budget_and_feasible(designer):
+    c, past = _cands(), [StagnationTest(0, 3)]
+    for picks in (baseline_conventional(c, 4, 3, past=past), baseline_uniform(c, 4, 3, 48, past=past),
+                  baseline_random(c, 4, 3, seed=1, past=past), baseline_max_variance(designer, c, 4, 3, past=past),
+                  baseline_max_concentration(designer, c, 4, 3, past=past)):
+        assert len(picks) == 4
+        check_schedule(past + picks)
+    conv = baseline_conventional(c, 3, 3, past=past)
+    assert [t.t_start for t in conv] == [3, 6, 9] and all(t.tau == 3 for t in conv)
+
+
+def test_feasible_blocks_overlap_and_past():
+    c = [StagnationTest(3, 3), StagnationTest(4, 1), StagnationTest(6, 1), StagnationTest(1, 1)]
+    ok = feasible(c, [StagnationTest(3, 3)], now=2)
+    assert list(ok) == [False, False, True, False]
+
+
+@pytest.mark.parametrize("objective", ["eig", "history_var"])
+def test_history_objectives_plan_within_budget(ens, objective):
+    rng = np.random.default_rng(5)
+    obs, _ = _truth_obs(ens, 30, 30, [StagnationTest(0, 3)], rng)
+    update(ens, obs, SIGMA)
+    d = Designer(ens, StagnationTest(57, 3), SIGMA, DL, n_particles=300, n_futures=60, seed=1, objective=objective)
+    plan = d.greedy(_cands(), budget=3, now=3)
+    assert 1 <= len(plan.steps) <= 3 and plan.unspent >= 0
+    check_schedule([StagnationTest(0, 3)] + plan.tests)
+    assert all(s.reduction > 0 for s in plan.steps)
+
+
+def test_clean_pipe_nondetects_not_mismatch():
+    e = build_ensemble(GEOM, Prior(), n_phys=60, n_conc=60, seed=2)
+    d = update(e, [(StagnationTest(t, 3), None, DL) for t in (0, 4, 8)], SIGMA)
+    assert not d.mismatch
+    assert any("not proof of absence" in w.lower() for w in d.warnings)
+
+
+def test_sigma_floor_applied_and_reported(ens):
+    d = update(ens, [(StagnationTest(0, 3), 50.0, DL)], 0.01)
+    assert d.sigma_used == pytest.approx(0.142)
+    assert any("floor" in w for w in d.warnings)

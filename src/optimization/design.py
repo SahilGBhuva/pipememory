@@ -3,24 +3,34 @@
 Given the current posterior ensemble, choose up to `budget` additional tests
 (from a feasible candidate set) that most reduce decision-relevant
 uncertainty about a forecast quantity of interest (QoI), e.g. "first-draw
-benzene after a 72-h stagnation on day 60".
+benzene after a 72-h stagnation on day 57-60".
 
 Method (Bayesian experimental design, Monte Carlo, common random numbers):
   1. Resample the posterior to N equally weighted particles.
   2. Simulate M plausible futures: a "true" particle + log-normal lab noise
-     (+ censoring at the detection limit) for every candidate.
-  3. For a candidate set A, each simulated dataset gives posterior weights over
-     particles; the utility is averaged over the M futures:
-       objective="qoi_var"   : E[ Var(log QoI | y_A) ]   (lower is better)
-       objective="exceed"    : E[ H_binary( P(QoI > threshold | y_A) ) ]
-  4. Greedy selection: add the candidate with the largest expected reduction
-     per unit cost; stop at the budget. Greedy is a standard, transparent
-     approximation of the (intractable) joint optimum.
+     (+ censoring at the detection limit). The noise for a given test is a
+     fixed random stream keyed by the test, so every plan is scored on the
+     same futures.
+  3. A candidate plan A is evaluated with the EXACT schedule-aware forward
+     model (each test's flush changes every later test and the QoI). Each
+     simulated dataset gives posterior weights over particles; the utility is
+     averaged over the M futures:
+       objective="qoi_var"     : E[ Var(log QoI | y_A) ]                (rebound-forecast uncertainty)
+       objective="exceed"      : E[ H_binary( P(QoI > threshold | y_A) ) ] (bits; decision uncertainty)
+       objective="eig"         : -EIG(A) about the whole scenario, bits   (classic Bayesian design)
+       objective="history_var" : E[ Var(log C_exp | y) + Var(log T_exp | y) ] (exposure-history uncertainty)
+     INFORMATION-ONLY SCORING: a planned test's flush physically changes the QoI it is forecasting. Plans are
+     therefore scored relative to the SAME flush schedule with no lab analysis,
+       J(A) = E[obj | y_A] - obj_nodata(A) + obj_nodata({}),
+     so a test is credited only for what its measurement teaches, not for flushing the pipe.
+  4. Greedy: add the candidate with the largest expected reduction per unit
+     cost until the budget is spent. Greedy is a standard, transparent
+     approximation of the intractable joint optimum.
 Single-test expected information gain about the scenario (bits) is reported
-for explanation: EIG_j = E[ log p(y_j | s) - log p(y_j) ].
+for explanation: EIG = E[ log p(y | s) - log p(y) ].
 
-Feasibility: a single pipe cannot run overlapping stagnation tests, tests must
-start at or after `now`, and each candidate is used at most once.
+Feasibility: one pipe cannot run overlapping stagnation tests (including tests
+already performed), tests start at or after `now`, each candidate used once.
 """
 from __future__ import annotations
 
@@ -33,7 +43,7 @@ from src.inference.ensemble import PRED_FLOOR, Ensemble, StagnationTest, resampl
 
 
 def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
-    """(M, N) log-likelihood of simulated observations under particle predictions."""
+    """(M, N) log-likelihood of simulated observations y_m under particle predictions pred_n."""
     lp = np.log(np.maximum(pred_n, PRED_FLOOR))[None, :]
     ly = np.log(np.maximum(y_m, PRED_FLOOR))[:, None]
     ll = -0.5 * ((ly - lp) / sigma) ** 2
@@ -41,31 +51,34 @@ def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
     return np.where(cens_m[:, None], np.broadcast_to(llc, ll.shape), ll)
 
 
-def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log) -> np.ndarray:
+OBJECTIVES = ("qoi_var", "exceed", "eig", "history_var")
+
+
+def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log, H=None, truth=None) -> np.ndarray:
+    if objective == "eig":
+        own = LL[np.arange(LL.shape[0]), truth]
+        marg = logsumexp(LL, axis=1) - np.log(LL.shape[1])
+        return -(own - marg) / np.log(2)
     W = np.exp(LL - LL.max(axis=1, keepdims=True))
     W /= W.sum(axis=1, keepdims=True)
+    if objective == "history_var":
+        mu = W @ H
+        return np.maximum(W @ (H ** 2) - mu ** 2, 0.0).sum(axis=1)
     if objective == "qoi_var":
         mu = W @ q
         return np.maximum(W @ (q ** 2) - mu ** 2, 0.0)
     if objective == "exceed":
         p = np.clip(W @ (q > threshold_log).astype(float), 1e-12, 1 - 1e-12)
         return -(p * np.log2(p) + (1 - p) * np.log2(1 - p))
-    raise ValueError("objective must be 'qoi_var' or 'exceed'.")
+    raise ValueError(f"objective must be one of {OBJECTIVES}.")
 
 
-def _overlaps(a, b) -> bool:
-    if not (isinstance(a, StagnationTest) and isinstance(b, StagnationTest)):
-        return False  # lab-chain events (plain extraction days) never overlap
-    return a.t_start < b.t_sample and b.t_start < a.t_sample
-
-
-def _start(c) -> float:
-    """Start time of a candidate: StagnationTest.t_start, or the day number of a lab-chain event."""
-    return float(c.t_start) if isinstance(c, StagnationTest) else float(c)
+def _overlaps(a: StagnationTest, b: StagnationTest) -> bool:
+    return a.t_start < b.t_sample - 1e-9 and b.t_start < a.t_sample - 1e-9
 
 
 def feasible(cands, chosen, now: float) -> np.ndarray:
-    ok = np.array([_start(c) >= now - 1e-9 for c in cands])
+    ok = np.array([c.t_start >= now - 1e-9 for c in cands])
     for i, c in enumerate(cands):
         if ok[i] and any(c == d or _overlaps(c, d) for d in chosen):
             ok[i] = False
@@ -74,7 +87,6 @@ def feasible(cands, chosen, now: float) -> np.ndarray:
 
 @dataclass
 class PlanStep:
-    spec_index: int
     test: StagnationTest
     expected_objective: float
     reduction: float
@@ -88,135 +100,199 @@ class Plan:
     prior_objective: float
     objective: str
     budget: float
-    candidate_scores: dict = field(default_factory=dict)  # first-step reduction per candidate
+    candidate_scores: dict = field(default_factory=dict)  # first-step reduction per candidate test
     candidate_eig_bits: dict = field(default_factory=dict)
+    unspent: float = 0.0       # budget left because no feasible test was expected to help
+    stop_reason: str = ""
 
     @property
-    def indices(self):
-        return [s.spec_index for s in self.steps]
+    def tests(self):
+        return [s.test for s in self.steps]
 
 
 class Designer:
-    """Holds particles and simulated futures so plans are scored on common random numbers."""
+    """Scores sampling plans on common simulated futures with the exact schedule-aware model.
 
-    def __init__(self, ens: Ensemble, qoi_index: int, sigma: float, dl: float, n_particles: int = 1500,
-                 n_futures: int = 200, seed: int = 0, objective: str = "qoi_var", threshold: float | None = None):
+    past: tests already performed (they flushed the pipe). Defaults to the
+          ensemble's observed tests.
+    fixed_schedule: for the lab protocol, the changeouts happen regardless;
+          planning only chooses which of them to analyse.
+    """
+
+    def __init__(self, ens: Ensemble, query: StagnationTest, sigma: float, dl: float, n_particles: int = 1000,
+                 n_futures: int = 150, seed: int = 0, objective: str = "qoi_var",
+                 threshold: float | None = None, past=None, fixed_schedule=None):
         if not (sigma > 0 and dl > 0):
             raise ValueError("sigma and detection limit must be positive.")
         if objective == "exceed" and not (threshold and threshold > 0):
             raise ValueError("The exceedance objective needs a positive threshold.")
-        rng = np.random.default_rng(seed)
-        self.ens, self.sigma, self.dl, self.objective = ens, sigma, dl, objective
+        if objective not in OBJECTIVES:
+            raise ValueError(f"objective must be one of {OBJECTIVES}.")
+        self.ens, self.query, self.sigma, self.dl, self.objective = ens, query, sigma, dl, objective
         self.threshold_log = np.log(threshold) if threshold else None
+        self.past = list(ens.executed_tests() if past is None else past)
+        self.fixed = list(fixed_schedule) if fixed_schedule is not None else None
+        self.seed = seed
         p, c = resample_particles(ens, n_particles, seed=seed)
-        self.F = ens.unit_pred[p, :] * ens.conc[c][:, None]  # (N, J)
-        self.q = np.log(np.maximum(self.F[:, qoi_index], PRED_FLOOR))
-        self.truth = rng.integers(0, n_particles, n_futures)
-        eps = rng.standard_normal((n_futures, self.F.shape[1]))
-        self.Y = self.F[self.truth] * np.exp(sigma * eps)  # (M, J)
-        self.C = self.Y < dl
-        self._ll: dict[int, np.ndarray] = {}
+        self.ud, self.inv = np.unique(p, return_inverse=True)
+        self.cscale = ens.conc[c]
+        self.H = np.column_stack([np.log(ens.phys[p, 2]), np.log(self.cscale)])  # log T_exp, log C_exp
+        self.truth = np.random.default_rng(seed).integers(0, n_particles, n_futures)
+        self._eps: dict = {}
+        self._fcache: dict = {}
 
-    def ll(self, j: int) -> np.ndarray:
-        if j not in self._ll:
-            self._ll[j] = _loglik_matrix(self.F[:, j], self.Y[:, j], self.C[:, j], self.dl, self.sigma)
-        return self._ll[j]
+    # -- forward model -------------------------------------------------------
+    def _forward(self, planned) -> tuple[np.ndarray, np.ndarray]:
+        key = tuple(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+        if key in self._fcache:
+            return self._fcache[key]
+        if self.fixed is not None:
+            sched = list(self.fixed) + ([self.query] if self.query not in self.fixed else [])
+        else:
+            sched = self.past + list(key) + [self.query]
+        U = self.ens.unit_predict(sched, draws=self.ud)[self.inv] * self.cscale[:, None]
+        cols = [sched.index(t) for t in key]
+        out = (U[:, cols], np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)))
+        if len(self._fcache) > 5000:
+            self._fcache.clear()
+        self._fcache[key] = out
+        return out
 
-    def expected_objective(self, idx) -> float:
-        LL = np.zeros((self.Y.shape[0], self.F.shape[0]))
-        for j in idx:
-            LL = LL + self.ll(j)
-        return float(_objective(LL, self.q, self.objective, self.threshold_log).mean())
+    def _noise(self, t: StagnationTest) -> np.ndarray:
+        if t not in self._eps:
+            rng = np.random.default_rng([self.seed, int(round(t.t_start * 1000)), int(round(t.tau * 1000))])
+            self._eps[t] = rng.standard_normal(self.truth.size)
+        return self._eps[t]
 
-    def eig_bits(self, j: int) -> float:
-        L = self.ll(j)
+    def _LL(self, planned) -> tuple[np.ndarray, np.ndarray]:
+        key = sorted(planned, key=lambda t: (t.t_start, t.tau))
+        F, q = self._forward(key)
+        LL = np.zeros((self.truth.size, F.shape[0]))
+        for k, t in enumerate(key):
+            y = F[self.truth, k] * np.exp(self.sigma * self._noise(t))
+            LL += _loglik_matrix(F[:, k], y, y < self.dl, self.dl, self.sigma)
+        return LL, q
+
+    def _obj(self, LL, q) -> float:
+        return float(_objective(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
+
+    def expected_posterior_objective(self, planned) -> float:
+        """Raw E[objective | data] under the plan's own flush schedule."""
+        LL, q = self._LL(planned)
+        return self._obj(LL, q)
+
+    def nodata_objective(self, planned) -> float:
+        """Objective under the plan's flush schedule if no sample were analysed."""
+        _, q = self._forward(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+        return self._obj(np.zeros((self.truth.size, q.size)), q)
+
+    def expected_objective(self, planned) -> float:
+        """Information-only score J(A) (see module docstring); lower is better."""
+        if not planned:
+            return self.nodata_objective([])
+        return (self.expected_posterior_objective(planned) - self.nodata_objective(planned)
+                + self.nodata_objective([]))
+
+    def eig_bits(self, t: StagnationTest) -> float:
+        L, _ = self._LL([t])
         own = L[np.arange(L.shape[0]), self.truth]
         marg = logsumexp(L, axis=1) - np.log(L.shape[1])
         return float(np.mean(own - marg) / np.log(2))
 
-    def greedy(self, cands, cand_index, budget: float, now: float = 0.0, costs=None, already=None) -> Plan:
+    def predictive_log_var(self, t: StagnationTest) -> float:
+        F, _ = self._forward([t])
+        return float(np.log(np.maximum(F[:, 0], PRED_FLOOR)).var())
+
+    def predictive_median(self, t: StagnationTest) -> float:
+        F, _ = self._forward([t])
+        return float(np.median(F[:, 0]))
+
+    # -- greedy plan -----------------------------------------------------------
+    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3) -> Plan:
+        """Greedy benefit-per-cost selection. Stops early (budget left unspent) when the best feasible
+        test's expected reduction is <= min_gain_frac x |prior objective|."""
         if not (np.isfinite(budget) and budget >= 0):
             raise ValueError("Budget must be a non-negative number.")
-        if len(cands) != len(cand_index):
-            raise ValueError("cands and cand_index must have equal length.")
         costs = list(costs) if costs is not None else [1.0] * len(cands)
-        if any(c <= 0 for c in costs):
-            raise ValueError("Test costs must be positive.")
-        chosen = list(already or [])
-        M, N = self.Y.shape[0], self.F.shape[0]
-        LL = np.zeros((M, N))
-        cur = float(_objective(LL, self.q, self.objective, self.threshold_log).mean())
+        if len(costs) != len(cands) or any(not (c > 0) for c in costs):
+            raise ValueError("Test costs must be positive, one per candidate.")
+        chosen: list = []
+        cur = self.expected_objective([])
         plan = Plan([], cur, self.objective, budget)
         spent, first = 0.0, True
+        blocked = self.past if self.fixed is None else []
         while True:
-            ok = feasible(cands, chosen, now)
+            ok = feasible(cands, blocked + chosen, now)
             best = None
-            for i, (c, j) in enumerate(zip(cands, cand_index)):
+            for i, c in enumerate(cands):
                 if not ok[i] or spent + costs[i] > budget + 1e-9:
                     continue
-                val = float(_objective(LL + self.ll(j), self.q, self.objective, self.threshold_log).mean())
+                val = self.expected_objective(chosen + [c])
                 if first:
-                    plan.candidate_scores[j] = cur - val
-                    plan.candidate_eig_bits[j] = self.eig_bits(j)
+                    plan.candidate_scores[c] = cur - val
+                    plan.candidate_eig_bits[c] = self.eig_bits(c)
                 gain = (cur - val) / costs[i]
                 if best is None or gain > best[0] + 1e-15:
-                    best = (gain, i, j, val)
+                    best = (gain, i, val)
             first = False
             if best is None:
+                plan.stop_reason = "no feasible test fits the remaining budget" if chosen or plan.candidate_scores \
+                    else "no feasible test"
                 break
-            _, i, j, val = best
-            plan.steps.append(PlanStep(j, cands[i], val, cur - val, self.eig_bits(j), costs[i]))
-            LL = LL + self.ll(j)
+            if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
+                plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
+                break
+            _, i, val = best
+            plan.steps.append(PlanStep(cands[i], val, cur - val, self.eig_bits(cands[i]), costs[i]))
             chosen.append(cands[i])
             spent += costs[i]
             cur = val
+        plan.unspent = float(budget - spent)
         return plan
 
 
 # ---------------------------------------------------------------------------
 # Baseline strategies (same candidates, feasibility rules and budget)
 # ---------------------------------------------------------------------------
-def _fill_feasible(order, cands, budget: int, now: float, already=None) -> list[int]:
-    chosen = list(already or []); out = []
+def _fill_feasible(order, cands, budget: int, now: float, past=()) -> list:
+    chosen, out = list(past), []
     for i in order:
         if len(out) >= budget:
             break
         if feasible([cands[i]], chosen, now)[0]:
-            out.append(int(i)); chosen.append(cands[i])
+            out.append(cands[i]); chosen.append(cands[i])
     return out
 
 
-def baseline_random(cands, budget: int, now: float = 0.0, seed: int = 0, already=None) -> list[int]:
-    order = list(np.random.default_rng(seed).permutation(len(cands)))
-    return _fill_feasible(order, cands, budget, now, already)
+def baseline_random(cands, budget: int, now: float = 0.0, seed: int = 0, past=()) -> list:
+    return _fill_feasible(list(np.random.default_rng(seed).permutation(len(cands))), cands, budget, now, past)
 
 
-def baseline_uniform(cands, budget: int, now: float, horizon: float, tau: float = 3.0, already=None) -> list[int]:
+def baseline_uniform(cands, budget: int, now: float, horizon: float, tau: float = 3.0, past=()) -> list:
     """Evenly spaced tests of fixed stagnation tau across [now, horizon]."""
     pool = [i for i, c in enumerate(cands) if abs(c.tau - tau) < 1e-9 and c.t_start >= now]
     if not pool or budget <= 0:
         return []
-    order = []
-    for tg in np.linspace(now, max(now, horizon - tau), budget):
-        order.append(min(pool, key=lambda k: (abs(cands[k].t_start - tg), k)))
+    order = [min(pool, key=lambda k: (abs(cands[k].t_start - tg), k))
+             for tg in np.linspace(now, max(now, horizon - tau), budget)]
     order += sorted(pool, key=lambda k: cands[k].t_start)
-    return _fill_feasible(list(dict.fromkeys(order)), cands, budget, now, already)
+    return _fill_feasible(list(dict.fromkeys(order)), cands, budget, now, past)
 
 
-def baseline_conventional(cands, budget: int, now: float, tau: float = 3.0, already=None) -> list[int]:
+def baseline_conventional(cands, budget: int, now: float, tau: float = 3.0, past=()) -> list:
     """Back-to-back flush + 72-h stagnation cycles as early as possible (OHA 2020 / EPA 2021 practice)."""
     pool = sorted([i for i, c in enumerate(cands) if abs(c.tau - tau) < 1e-9 and c.t_start >= now],
                   key=lambda k: cands[k].t_start)
-    return _fill_feasible(pool, cands, budget, now, already)
+    return _fill_feasible(pool, cands, budget, now, past)
 
 
-def baseline_max_variance(designer: Designer, cands, cand_index, budget: int, now: float, already=None) -> list[int]:
+def baseline_max_variance(designer: Designer, cands, budget: int, now: float, past=()) -> list:
     """Heuristic: largest current predictive spread of log concentration (no look-ahead)."""
-    lv = np.log(np.maximum(designer.F[:, cand_index], PRED_FLOOR)).var(axis=0)
-    return _fill_feasible(list(np.argsort(-lv)), cands, budget, now, already)
+    lv = np.array([designer.predictive_log_var(c) for c in cands])
+    return _fill_feasible(list(np.argsort(-lv, kind="stable")), cands, budget, now, past)
 
 
-def baseline_max_concentration(designer: Designer, cands, cand_index, budget: int, now: float, already=None) -> list[int]:
+def baseline_max_concentration(designer: Designer, cands, budget: int, now: float, past=()) -> list:
     """Heuristic: largest predicted median concentration ('sample where it looks worst')."""
-    med = np.median(designer.F[:, cand_index], axis=0)
-    return _fill_feasible(list(np.argsort(-med)), cands, budget, now, already)
+    med = np.array([designer.predictive_median(c) for c in cands])
+    return _fill_feasible(list(np.argsort(-med, kind="stable")), cands, budget, now, past)

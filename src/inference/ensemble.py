@@ -3,29 +3,30 @@
 A *scenario* is a full contamination history for one pipe:
     exposure concentration C_exp, exposure duration T_exp,
     wall diffusion coefficient D, partition coefficient K.
-The investigation clock t=0 is the first flush after the exposure ended.
+The investigation clock t = 0 is the first flush after the exposure ended.
 
-Key computational trick: for fixed (D, K, T_exp, geometry) every predicted
-water concentration is LINEAR in C_exp. We therefore solve the PDE once per
-"physics draw" at unit concentration and scale over a log-spaced concentration
-grid. N_phys physics draws x N_conc levels = scenarios.
+Forward model (exact, schedule-aware)
+-------------------------------------
+Between flushes the line is STAGNANT (the condition the Haupert et al. model
+was validated for; typical of lines to burned or vacated structures under a
+do-not-use advisory). A stagnation test = flush at t_start, stagnate tau days,
+collect the first draw (small volume: does not change the state). Every flush
+removes the dissolved mass, so each test changes the predictions of all later
+tests: predictions are computed for the WHOLE executed schedule.
 
-Measurement models
-------------------
-field ("stagnation test", the post-wildfire protocol):
-    The service line is in normal (flowing) use from t=0 until t_start:
-    water is continuously replaced, approximated as wall in contact with clean
-    water (expose(0)). A test = flush at t_start, stagnate tau days, collect
-    the first draw. Tests are treated as independent perturbations of the
-    flowing baseline (a stagnation interval *reduces* wall depletion slightly
-    relative to flow; see tests for the bound on this approximation).
-lab_chain (Haupert et al. 2023 protocol):
-    day 0 = soak water, then exact chained changeouts at listed days.
+Speed: for each physics draw the stagnation generator A satisfies
+M A = S with S symmetric, M = diag(K V_w, cell volumes). The generalized
+eigenproblem S w = lambda M w gives exp(A t) = W diag(e^{lambda t}) W^T M,
+so any schedule costs a few vectorised mat-vecs per draw (no expm per test).
+
+Key trick: predictions are LINEAR in the exposure concentration, so physics is
+solved at unit concentration and scaled over a log concentration grid:
+N_phys draws x N_conc levels = scenarios.
 
 Likelihood
 ----------
-log(y_obs) = log(y_pred) + e, e ~ N(0, sigma^2)   (multiplicative lab+model error)
-Non-detects (y < DL) enter as censored: P = Phi((log DL - log y_pred)/sigma).
+log(y_obs) = log(y_pred) + e, e ~ N(0, sigma^2)  (multiplicative lab + model error)
+Non-detects (y < DL) are censored: P = Phi((log DL - log y_pred)/sigma).
 A non-detect is never treated as zero.
 """
 from __future__ import annotations
@@ -33,29 +34,37 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.linalg import eigh
 from scipy.special import log_ndtr
 from scipy.stats import chi2, qmc
 
-from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day
+from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, _disc_cached, cm2s_to_cm2day
 
-PRED_FLOOR = 1e-12  # concentrations below this treated as 1e-12 (log-safe)
+PRED_FLOOR = 1e-12
+# Floor on the log-scale error SD. The Haupert et al. (2023) Fig1 measured-vs-model log residual SD is 0.142:
+# model-structure + lab error that no single lab replicate's precision removes. Below it, a finite ensemble
+# becomes over-confident (adversarial probe: 90% intervals covered 0.65 at sigma = 0.05).
+SIGMA_FLOOR = 0.142
+SOAK = "soak"  # sentinel: sample of the exposure water itself, before the t=0 flush (lab protocol)
 
 
 @dataclass
 class Prior:
     """Bounds of the scenario prior.
 
-    D: log-uniform, default spans the Haupert et al. (2023) sensitivity bracket
+    D: log-uniform; default spans the Haupert et al. (2023) sensitivity bracket
        (0.33e-9 .. 4.29e-9 cm^2/s), widened.
     K: uniform over the Table-1 range of batch partition coefficients (~21-27).
     T_exp: log-uniform exposure duration, days.
-    C_exp: log-uniform exposure concentration (user units, e.g. ug/L).
+    C_exp: log-uniform exposure concentration (user units, e.g. ug/L). The default floor of 0.01 lets
+       the ensemble explain clean-pipe non-detects (a floor of 10 reported the commonest field outcome,
+       all non-detects at DL 0.5, as MODEL MISMATCH).
     """
     D_cm2_s: tuple = (0.2e-9, 6.0e-9)
     K: tuple = (21.0, 27.0)
     T_exp_days: tuple = (1.0, 60.0)
-    C_exp: tuple = (10.0, 1.0e5)
-    exposure_mode: str = "held"  # "held" (field) or "batch" (lab soak)
+    C_exp: tuple = (0.01, 1.0e5)
+    exposure_mode: str = "held"  # "held" (renewed contaminated supply) or "batch" (lab soak)
 
     def validate(self):
         for name in ("D_cm2_s", "K", "T_exp_days", "C_exp"):
@@ -68,9 +77,9 @@ class Prior:
 
 @dataclass(frozen=True)
 class StagnationTest:
-    t_start: float  # days since first flush when the test's own flush happens
-    tau: float  # stagnation duration before the first draw, days
-    label: str = ""
+    t_start: float  # days since first flush: this test's own flush
+    tau: float  # stagnation before the first draw, days
+    label: str = field(default="", compare=False)
 
     def __post_init__(self):
         if not (np.isfinite(self.t_start) and self.t_start >= 0):
@@ -83,67 +92,85 @@ class StagnationTest:
         return self.t_start + self.tau
 
 
-def _flow_states(m: WallModel, x0: np.ndarray, times) -> dict:
-    """Wall state under flowing clean water (held Cw=0) at the given times."""
-    out = {}
-    s = PipeState(m, 0.0, x0)
-    t_prev = 0.0
-    for t in sorted(set(float(t) for t in times)):
-        if t > t_prev:
-            s.expose(0.0, t - t_prev)
-            t_prev = t
-        out[t] = s.Cp.copy()
-    return out
+def check_schedule(tests) -> list:
+    """Sort tests by start time and reject overlapping stagnation windows."""
+    ts = sorted(tests, key=lambda t: (t.t_start, t.tau))
+    for a, b in zip(ts, ts[1:]):
+        if b.t_start < a.t_sample - 1e-9:
+            raise ValueError(f"Tests overlap: {a} and {b}. One pipe cannot run overlapping stagnation tests.")
+    return ts
 
 
-def predict_field_tests(m: WallModel, T_exp: float, tests, exposure_mode: str = "held") -> np.ndarray:
-    """Predicted first-draw concentration for each test, per unit C_exp."""
-    s = PipeState(m)
-    if exposure_mode == "held":
-        s.expose(1.0, T_exp)
-    else:
-        s.expose_batch(1.0, T_exp)
-    states = _flow_states(m, s.Cp, [t.t_start for t in tests])
-    out = np.empty(len(tests))
-    for i, t in enumerate(tests):
-        st = PipeState(m, 0.0, states[float(t.t_start)])
-        st.stagnate(t.tau)
-        out[i] = st.Cw
-    return out
-
-
-def predict_lab_chain(m: WallModel, T_exp: float, days) -> np.ndarray:
-    from src.physics.pipe_wall import extraction_history, simulate_history
-    y, _ = simulate_history(m, extraction_history(1.0, T_exp, days, mode="batch"))
-    return y
+def lab_chain_tests(days) -> list:
+    """Lab protocol (Haupert et al.): changeout at each listed day; returns the tests
+    whose first draws are the samples at days[1:] (days[0] must be 0 = soak sample)."""
+    days = [float(d) for d in days]
+    if not days or days[0] != 0 or any(b <= a for a, b in zip(days, days[1:])):
+        raise ValueError("days must start at 0 and be strictly increasing.")
+    return [StagnationTest(a, b - a) for a, b in zip(days, days[1:])]
 
 
 @dataclass
 class Ensemble:
-    """Scenario ensemble: physics draws x concentration levels."""
+    """Scenario ensemble: physics draws x concentration levels, exact schedule forward model."""
     phys: np.ndarray  # (P, 3): D_cm2_s, K, T_exp_days
-    conc: np.ndarray  # (C,) exposure concentrations
-    unit_pred: np.ndarray  # (P, J) per-unit-concentration predictions
-    specs: list
+    conc: np.ndarray  # (C,)
     geometry: PipeGeometry
     prior: Prior
-    log_w: np.ndarray = field(default=None)  # (P, C) log weights
+    lam: np.ndarray  # (P, n) generalized eigenvalues (<= 0)
+    W: np.ndarray  # (P, n, n) eigenvectors, W^T M W = I
+    W0: np.ndarray  # (P, n) first row of W (water component)
+    c0: np.ndarray  # (P, n) column 0 of W^T M (removing water mass in eigen-coordinates)
+    z0: np.ndarray  # (P, n) eigen-coordinates of the state right after the t=0 flush
+    soak_unit: np.ndarray  # (P,) water concentration at the end of exposure (per unit C_exp)
+    log_w: np.ndarray = None  # (P, C)
+    observations: list = field(default_factory=list)
+
+    @property
+    def n_phys(self) -> int:
+        return self.phys.shape[0]
 
     @property
     def n_scenarios(self) -> int:
-        return self.phys.shape[0] * self.conc.size
+        return self.n_phys * self.conc.size
 
-    def pred(self, j) -> np.ndarray:
-        """Predictions (P, C) for one spec index, or (P, C, J) for an index array."""
-        u = self.unit_pred[:, j]
-        if np.ndim(j) == 0:
-            return u[:, None] * self.conc[None, :]
+    def unit_predict(self, schedule, draws=None) -> np.ndarray:
+        """Per-unit-concentration first-draw values (P', len(schedule)) for an executed schedule.
+
+        `schedule` may include SOAK (returns the exposure-water value).
+        Output columns follow the input order.
+        """
+        sel = slice(None) if draws is None else draws
+        lam, W0, c0 = self.lam[sel], self.W0[sel], self.c0[sel]
+        z = self.z0[sel].copy()
+        tests = [t for t in schedule if t is not SOAK and t != SOAK]
+        order = check_schedule(tests)
+        out = {}
+        t = 0.0
+        for x in order:
+            if x.t_start > t:
+                z = z * np.exp(lam * (x.t_start - t))
+            z = z - c0 * np.einsum("pn,pn->p", W0, z)[:, None]  # flush: water -> 0
+            z = z * np.exp(lam * x.tau)
+            out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
+            t = x.t_sample
+        cols = []
+        for s in schedule:
+            cols.append(self.soak_unit[sel] if (s is SOAK or s == SOAK) else out[s])
+        return np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
+
+    def predict(self, schedule) -> np.ndarray:
+        """Predictions (P, C, len(schedule))."""
+        u = self.unit_predict(schedule)
         return u[:, None, :] * self.conc[None, :, None]
 
     def weights(self) -> np.ndarray:
         lw = self.log_w - self.log_w.max()
         w = np.exp(lw)
         return w / w.sum()
+
+    def executed_tests(self) -> list:
+        return [o[0] for o in self.observations if o[0] != SOAK]
 
     def scenario_table(self, top: int = 20) -> list[dict]:
         w = self.weights()
@@ -156,34 +183,44 @@ class Ensemble:
         return rows
 
 
-def build_ensemble(geometry: PipeGeometry, specs, prior: Prior | None = None, n_phys: int = 300,
-                   n_conc: int = 60, seed: int = 0, mode: str = "field", n_cells: int = 30,
-                   outer_bc: str = "sink") -> Ensemble:
+def _draw_operator(m: WallModel, T_exp: float, mode: str):
+    d = _disc_cached(m)
+    n1 = m.n_cells + 1
+    A = d.A_stag[:n1, :n1]
+    Mv = np.r_[m.K * d.V_w, d.vol]
+    S = Mv[:, None] * A
+    S = 0.5 * (S + S.T)
+    lam, W = eigh(S, np.diag(Mv))
+    s = PipeState(m)
+    if mode == "held":
+        s.expose(1.0, T_exp)
+        soak = 1.0
+    else:
+        s.expose_batch(1.0, T_exp)
+        soak = s.Cw
+    x0 = np.r_[0.0, s.Cp]  # after the t=0 flush
+    WtM = W.T * Mv[None, :]
+    return np.minimum(lam, 0.0), W, W[0].copy(), WtM[:, 0].copy(), WtM @ x0, soak
+
+
+def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 90,
+                   seed: int = 0, n_cells: int = 30, outer_bc: str = "sink") -> Ensemble:
     """Latin-hypercube physics draws x log-spaced concentration grid."""
     prior = prior or Prior()
     prior.validate()
     if n_phys < 2 or n_conc < 2:
         raise ValueError("Need at least 2 physics draws and 2 concentration levels.")
-    if len(specs) == 0:
-        raise ValueError("Need at least one measurement specification.")
     lhs = qmc.LatinHypercube(d=3, seed=seed).random(n_phys)
     lD, hD = np.log(prior.D_cm2_s)
     lT, hT = np.log(prior.T_exp_days)
     D = np.exp(lD + lhs[:, 0] * (hD - lD))
     K = prior.K[0] + lhs[:, 1] * (prior.K[1] - prior.K[0])
     T = np.exp(lT + lhs[:, 2] * (hT - lT))
-    phys = np.column_stack([D, K, T])
     conc = np.exp(np.linspace(np.log(prior.C_exp[0]), np.log(prior.C_exp[1]), n_conc))
-    unit = np.empty((n_phys, len(specs)))
-    for i in range(n_phys):
-        m = WallModel(geometry, cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5, outer_bc=outer_bc)
-        if mode == "field":
-            unit[i] = predict_field_tests(m, T[i], specs, prior.exposure_mode)
-        elif mode == "lab_chain":
-            unit[i] = predict_lab_chain(m, T[i], specs)
-        else:
-            raise ValueError("mode must be 'field' or 'lab_chain'.")
-    ens = Ensemble(phys, conc, unit, list(specs), geometry, prior)
+    ops = [_draw_operator(WallModel(geometry, cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5,
+                                    outer_bc=outer_bc), T[i], prior.exposure_mode) for i in range(n_phys)]
+    lam, W, W0, c0, z0, soak = (np.array(x) for x in zip(*ops))
+    ens = Ensemble(np.column_stack([D, K, T]), conc, geometry, prior, lam, W, W0, c0, z0, soak)
     ens.log_w = np.zeros((n_phys, n_conc))
     return ens
 
@@ -198,9 +235,11 @@ def obs_loglik(pred: np.ndarray, value, dl: float, sigma: float) -> np.ndarray:
 
 
 def normalise_obs(obs):
-    """Validate (j, value, dl) tuples; values below DL become censored."""
+    """Validate (test, value, dl) tuples; reported values below the DL become censored."""
     out = []
-    for j, v, dl in obs:
+    for t, v, dl in obs:
+        if not (t == SOAK or isinstance(t, StagnationTest)):
+            raise ValueError("Observation must refer to a StagnationTest (or SOAK).")
         if not (np.isfinite(dl) and dl > 0):
             raise ValueError("Detection limit must be positive.")
         if v is not None:
@@ -208,55 +247,108 @@ def normalise_obs(obs):
                 raise ValueError("Measured value must be finite and non-negative.")
             if v < dl:
                 v = None
-        out.append((int(j), v, float(dl)))
+        out.append((t, None if v is None else float(v), float(dl)))
     return out
 
 
 @dataclass
 class FitDiagnostics:
     n_obs: int
-    ess: float
+    ess: float               # effective number of PHYSICS draws (grid-resolution invariant)
     best_chi2: float
     chi2_threshold: float
     mismatch: bool
-    edge_mass: float
+    edge_mass: float         # posterior mass in the two lowest + two highest concentration levels
     warnings: list
+    ess_grid: float = 0.0    # ESS over all (physics x concentration) scenarios; grows with grid density
+    sigma_used: float = 0.0
+    edges: dict = field(default_factory=dict)  # per-parameter posterior mass near each prior edge
 
 
-def update(ens: Ensemble, obs, sigma: float) -> FitDiagnostics:
-    """Set ensemble weights from observations [(spec_index, value|None, DL)]."""
+EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
+
+
+def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
+    wp = w.sum(axis=1)
+    pr = ens.prior
+    out = {}
+    for k, (name, (lo, hi), log) in enumerate([("D", pr.D_cm2_s, True), ("K", pr.K, False),
+                                                ("T_exp", pr.T_exp_days, True)]):
+        if hi <= lo:
+            continue
+        x, a, b = (np.log(ens.phys[:, k]), np.log(lo), np.log(hi)) if log else (ens.phys[:, k], lo, hi)
+        u = (x - a) / (b - a)
+        out[name] = (float(wp[u < EDGE_BAND].sum()), float(wp[u > 1 - EDGE_BAND].sum()))
+    cm = w.sum(axis=0)
+    n2 = max(1, int(round(EDGE_BAND * cm.size)))
+    out["C_exp"] = (float(cm[:n2].sum()), float(cm[-n2:].sum()))
+    return out
+
+
+def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR) -> FitDiagnostics:
+    """Set weights from observations [(test|SOAK, value|None, DL)].
+
+    executed: optional list of additional tests that were RUN (flushed) but not
+    analysed; they still change the physics of later tests.
+    sigma_floor: the log-error SD actually used is max(sigma, sigma_floor) (pass 0 to disable).
+    """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
     obs = normalise_obs(obs)
-    lw = np.zeros((ens.phys.shape[0], ens.conc.size))
+    warns = []
+    if sigma < sigma_floor:
+        warns.append(f"Log-error SD raised from {sigma:g} to the model-error floor {sigma_floor:g} "
+                     "(Haupert et al. 2023 Fig1 measured-vs-model scatter).")
+        sigma = sigma_floor
+    ens.observations = obs
+    sched = [o[0] for o in obs] + [t for t in (executed or []) if t not in [o[0] for o in obs]]
+    lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
-    for j, v, dl in obs:
-        p = ens.pred(j)
-        lw += obs_loglik(p, v, dl, sigma)
-        lp = np.log(np.maximum(p, PRED_FLOOR))
-        if v is not None:
-            chi += ((np.log(v) - lp) / sigma) ** 2
-        else:
-            z = (lp - np.log(dl)) / sigma
-            chi += np.where(z > 0, z ** 2, 0.0)
+    if obs:
+        P = ens.predict(sched)
+        for k, (t, v, dl) in enumerate(obs):
+            p = P[:, :, k]
+            lw += obs_loglik(p, v, dl, sigma)
+            lp = np.log(np.maximum(p, PRED_FLOOR))
+            if v is not None:
+                chi += ((np.log(v) - lp) / sigma) ** 2
+            else:
+                z = (lp - np.log(dl)) / sigma
+                chi += np.where(z > 0, z ** 2, 0.0)
     ens.log_w = lw
     w = ens.weights()
-    ess = float(1.0 / np.sum(w ** 2))
+    ess_grid = float(1.0 / np.sum(w ** 2))
+    ess = float(1.0 / np.sum(w.sum(axis=1) ** 2))
     best = float(chi.min()) if obs else 0.0
     thr = float(chi2.ppf(0.999, max(len(obs), 1)))
-    warns = []
     mismatch = bool(obs) and best > thr
     if mismatch:
         warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations (best chi-square "
                      f"{best:.1f} > 99.9% threshold {thr:.1f}). Predictions are not reliable.")
-    cm = w.sum(axis=0)
-    edge = float(cm[:2].sum() + cm[-2:].sum())
-    if obs and edge > 0.2:
-        warns.append("Posterior weight piles up at the edge of the exposure-concentration range; "
-                     "the true history may lie outside the modelled range.")
+    edges = _edge_masses(ens, w)
+    edge = float(sum(edges["C_exp"]))
+    all_nd = bool(obs) and all(o[1] is None for o in obs)
+    if obs:
+        for name, (lo_m, hi_m) in edges.items():
+            for side, m in (("lower", lo_m), ("upper", hi_m)):
+                if m <= EDGE_ALARM:
+                    continue
+                if name == "C_exp" and side == "lower" and all_nd:
+                    warns.append("The non-detects are consistent with exposures at or below the lowest "
+                                 f"modelled level ({ens.prior.C_exp[0]:g}); this is NOT proof of absence.")
+                elif name != "K":
+                    warns.append(f"Posterior weight piles up at the {side} edge of the {name} range "
+                                 f"({m:.0%} of weight in the outer 10%); the true history may lie outside "
+                                 "the modelled range, and forecasts may be biased.")
+                else:
+                    warns.append(f"Posterior weight piles up at the {side} edge of the partition-coefficient "
+                                 "range; the pipe material may differ from the HDPE/PEX-b data in the paper.")
     if obs and ess < 20:
-        warns.append(f"Only ~{ess:.0f} effective scenarios remain; results are coarse.")
-    return FitDiagnostics(len(obs), ess, best, thr, mismatch, edge, warns)
+        warns.append(f"Only ~{ess:.0f} effective physics scenarios remain; results are coarse.")
+    if all_nd:
+        warns.append("All results are non-detects. A non-detect is NOT proof of absence; "
+                     "rebound after longer stagnation remains possible within the modelled range.")
+    return FitDiagnostics(len(obs), ess, best, thr, mismatch, edge, warns, ess_grid, float(sigma), edges)
 
 
 def weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs) -> np.ndarray:
@@ -267,9 +359,16 @@ def weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs) -> np.ndarra
     return np.interp(qs, cw, v[o])
 
 
-def predictive_summary(ens: Ensemble, j: int, qs=(0.05, 0.5, 0.95), threshold: float | None = None) -> dict:
+def forecast(ens: Ensemble, query, extra_schedule=()) -> np.ndarray:
+    """Predictions (P, C) for a future test, chained after the observed (and extra) tests."""
+    sched = ens.executed_tests() + list(extra_schedule) + [query]
+    return ens.predict(sched)[:, :, -1]
+
+
+def predictive_summary(ens: Ensemble, query, qs=(0.05, 0.5, 0.95), threshold: float | None = None,
+                       extra_schedule=()) -> dict:
     w = ens.weights()
-    p = ens.pred(j)
+    p = forecast(ens, query, extra_schedule)
     q = weighted_quantiles(p, w, qs)
     out = {"quantiles": {float(a): float(b) for a, b in zip(qs, q)}, "mean": float((w * p).sum())}
     if threshold is not None:

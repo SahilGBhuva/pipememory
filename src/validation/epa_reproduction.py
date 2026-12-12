@@ -18,10 +18,12 @@ Three separate things are done here and must not be conflated:
 3. FIG1 ERROR MODEL: measured vs paper-model concentrations for all 30 pipe
    segments, giving an empirical log-scale sigma and the paper's regression.
 
-Geometry is NOT in the accessible paper (Table S1 unavailable). Inner
-diameters follow ASTM D2239 SIDR nominal values; wall thickness and the PEX
-inner diameter are INFERRED by matching the paper's model columns (see
-`geometry_scan`). Everything here is deterministic (no random numbers).
+Geometry: MEASURED inner radius and wall thickness from the paper's
+Supporting Information, Table S1 (PMC10569255 supplementary PDF, p.9), see
+TABLE_S1. Earlier versions used nominal ASTM SIDR inside diameters, an
+inferred 0.4 cm wall and an inferred 0.495 in PEX ID; `geometry_scan` keeps a
+sensitivity scan around the measured values. Everything here is
+deterministic (no random numbers).
 """
 from __future__ import annotations
 
@@ -52,13 +54,38 @@ PAPER_DOI = "10.1021/acsestwater.3c00040"
 # ---------------------------------------------------------------------------
 # Geometry assumptions (all lengths in inches unless noted)
 # ---------------------------------------------------------------------------
-ID_HALF_SIDR = 0.622  # ASTM D2239 1/2" SIDR inside diameter
-ID_3Q_SIDR = 0.824  # ASTM D2239 3/4" SIDR inside diameter
-PEX_CTS_SDR9_ID = 0.485  # nominal 1/2" CTS SDR-9 PEX (OD 0.625 in, wall 0.070 in)
-# Default wall used for all runs. The paper's model columns are reproduced only
-# when the wall is thick enough that the outer sink is not felt within ~41 days
-# (>= ~0.25-0.3 cm); results are flat above that. 0.4 cm sits on that plateau.
-DEFAULT_WALL_CM = 0.40
+# Haupert et al. 2023 SI Table S1, measured: pipe -> (inner radius r_a cm, wall L cm, density g/mL)
+TABLE_S1 = {
+    "HDPE A 1/2in SIDR-11.5": (0.794, 0.239, 0.958),
+    "HDPE A 3/4in SIDR-11.5": (1.028, 0.308, 0.953),
+    "HDPE A 1in SIDR-11.5": (1.300, 0.239, 0.952),
+    "HDPE B 1/2in SIDR-11.5": (0.794, 0.160, 0.956),
+    "HDPE C 1/2in SDR-13.5": (0.913, 0.218, 0.949),
+    "HDPE field": (1.072, 0.318, 0.946),
+    "PEX-b 1/2in CTS": (0.603, 0.190, 0.949),
+    "PEX-b 1in CTS": (1.082, 0.337, 0.931),
+}
+
+
+def s1_id_in(pipe: str) -> float:
+    """Measured inner diameter (inches) of a Table S1 pipe."""
+    return 2.0 * TABLE_S1[pipe][0] / INCH_CM
+
+
+def s1_wall_cm(pipe: str) -> float:
+    return TABLE_S1[pipe][1]
+
+
+ID_HALF = s1_id_in("HDPE A 1/2in SIDR-11.5")  # 0.625 in
+WALL_HALF = s1_wall_cm("HDPE A 1/2in SIDR-11.5")
+ID_3Q = s1_id_in("HDPE A 3/4in SIDR-11.5")  # 0.809 in
+WALL_3Q = s1_wall_cm("HDPE A 3/4in SIDR-11.5")
+# Superseded assumptions, kept only for the sensitivity scan / comparison:
+ID_HALF_SIDR = 0.622  # ASTM D2239 1/2" SIDR nominal inside diameter
+ID_3Q_SIDR = 0.824  # ASTM D2239 3/4" SIDR nominal inside diameter
+PEX_CTS_SDR9_ID = 0.485  # nominal 1/2" CTS SDR-9 PEX
+LEGACY_INFERRED_WALL_CM = 0.40  # previously inferred wall (retired)
+LEGACY_INFERRED_PEX_ID_IN = 0.495  # previously inferred PEX ID (retired)
 N_CELLS = 40
 GRID_STRETCH = 1.5
 WALL_SCAN_CM = [0.137, 0.182, 0.20, 0.22, 0.25, 0.30, 0.40, 0.60, 1.00]
@@ -81,26 +108,27 @@ class Fig2Meta:
     table1_row: int
     K: float
     D_cm2_s: float
-    id_in_nominal: float | None  # None -> scanned (PEX)
+    id_in: float  # measured (Table S1)
+    wall_cm: float  # measured (Table S1)
 
 
 FIG2 = [
-    Fig2Meta("Fig2a", "HDPE", '3/4"', "A", 2, 4, 26.0, 2.35e-9, ID_3Q_SIDR),
-    Fig2Meta("Fig2b", "HDPE", '1/2"', "A", 8, 1, 23.0, 1.48e-9, ID_HALF_SIDR),
-    Fig2Meta("Fig2c", "PEX-b", '1/2"', "-", 2, 9, 25.0, 1.84e-9, None),
-    # Field-pipe size is not given in the main text; 3/4" SIDR is ASSUMED
-    # (it matches the paper model; see geometry scan).
-    Fig2Meta("Fig2d", "HDPE", "field (assumed 3/4\")", "field", 2, 8, 23.0, 3.26e-9, ID_3Q_SIDR),
+    Fig2Meta("Fig2a", "HDPE", '3/4"', "A", 2, 4, 26.0, 2.35e-9, ID_3Q, WALL_3Q),
+    Fig2Meta("Fig2b", "HDPE", '1/2"', "A", 8, 1, 23.0, 1.48e-9, ID_HALF, WALL_HALF),
+    Fig2Meta("Fig2c", "PEX-b", '1/2"', "-", 2, 9, 25.0, 1.84e-9, s1_id_in("PEX-b 1/2in CTS"),
+             s1_wall_cm("PEX-b 1/2in CTS")),
+    Fig2Meta("Fig2d", "HDPE", "field", "field", 2, 8, 23.0, 3.26e-9, s1_id_in("HDPE field"), s1_wall_cm("HDPE field")),
 ]
 
-# (sheet, column index, label, ID in, D cm2/s, K, soak days)
+# (sheet, column index, label, ID in, D cm2/s, K, soak days, wall cm); Fig3 is labelled 3/4in,
+# Fig4 compares 3/4" and 1/2" (assumed HDPE A, Table S1).
 OTHER_MODEL_CURVES = [
-    ("Fig3a", 1, "Low K=21, D=2.31e-9, 3/4in", ID_3Q_SIDR, 2.31e-9, 21.0, 14),
-    ("Fig3a", 2, "High K=27, D=2.31e-9, 3/4in", ID_3Q_SIDR, 2.31e-9, 27.0, 14),
-    ("Fig3b", 1, "Low D=0.33e-9, K=24, 3/4in", ID_3Q_SIDR, 0.33e-9, 24.0, 14),
-    ("Fig3b", 2, "High D=4.29e-9, K=24, 3/4in", ID_3Q_SIDR, 4.29e-9, 24.0, 14),
-    ("Fig4", 1, '3/4" D=2.4e-9, K=26', ID_3Q_SIDR, 2.4e-9, 26.0, 14),
-    ("Fig4", 2, '1/2" D=2.4e-9, K=26', ID_HALF_SIDR, 2.4e-9, 26.0, 14),
+    ("Fig3a", 1, "Low K=21, D=2.31e-9, 3/4in", ID_3Q, 2.31e-9, 21.0, 14, WALL_3Q),
+    ("Fig3a", 2, "High K=27, D=2.31e-9, 3/4in", ID_3Q, 2.31e-9, 27.0, 14, WALL_3Q),
+    ("Fig3b", 1, "Low D=0.33e-9, K=24, 3/4in", ID_3Q, 0.33e-9, 24.0, 14, WALL_3Q),
+    ("Fig3b", 2, "High D=4.29e-9, K=24, 3/4in", ID_3Q, 4.29e-9, 24.0, 14, WALL_3Q),
+    ("Fig4", 1, '3/4" D=2.4e-9, K=26', ID_3Q, 2.4e-9, 26.0, 14, WALL_3Q),
+    ("Fig4", 2, '1/2" D=2.4e-9, K=26', ID_HALF, 2.4e-9, 26.0, 14, WALL_HALF),
 ]
 
 
@@ -127,7 +155,7 @@ def fig2_long(book: dict[str, pd.DataFrame]) -> pd.DataFrame:
 # Forward model (normalised: C0 = 1 -> output is 100*C/C0; model is linear in C0)
 # ---------------------------------------------------------------------------
 def simulate_pct(id_in: float, D_cm2_s: float, K: float, soak_days: float, days,
-                 wall_cm: float = DEFAULT_WALL_CM) -> np.ndarray:
+                 wall_cm: float) -> np.ndarray:
     """100*Cw/C0 at each requested extraction day.
 
     If the requested days are a subset of FULL_SCHEDULE that omits intermediate
@@ -158,65 +186,53 @@ def curve_metrics(pred, ref) -> dict:
 # ---------------------------------------------------------------------------
 # 1. Code verification against the paper's model columns
 # ---------------------------------------------------------------------------
+def _all_curves():
+    """(key, sheet, col, ID in, D, K, soak days, wall cm) for every published model curve."""
+    out = [(m.sheet, m.sheet, 2, m.id_in, m.D_cm2_s, m.K, 7 * m.soak_weeks, m.wall_cm) for m in FIG2]
+    out += [(f"{sh}:{lab}", sh, col, i, D, K, soak, w) for sh, col, lab, i, D, K, soak, w in OTHER_MODEL_CURVES]
+    return out
+
+
 def geometry_scan(book) -> dict:
-    """Sensitivity of code-verification RMS to the assumed wall and PEX ID."""
-    wall = {}
-    curves = [(m.sheet, 2, m.sheet, m.id_in_nominal or ID_HALF_SIDR, m.D_cm2_s, m.K, 7 * m.soak_weeks)
-              for m in FIG2] + OTHER_MODEL_CURVES
-    for sheet, col, label, idin, D, K, soak in curves:
+    """Sensitivity of code-verification RMS to wall thickness (at measured ID) and to PEX ID
+    (at measured wall), plus the retired assumed geometry for comparison."""
+    wall, legacy = {}, {}
+    for key, sheet, col, idin, D, K, soak, w_meas in _all_curves():
         df = book[sheet]
         days, ref = df.iloc[:, 0].values, df.iloc[:, col].values
-        wall[f"{sheet}:{label}" if sheet != label else sheet] = {
-            f"{w:.3f}": curve_metrics(simulate_pct(idin, D, K, soak, days, w), ref)["rms_log"]
-            for w in WALL_SCAN_CM}
-    # PEX inner-diameter scan at the default wall
+        wall[key] = {f"{w:.3f}": curve_metrics(simulate_pct(idin, D, K, soak, days, w), ref)["rms_log"]
+                     for w in WALL_SCAN_CM}
+        legacy_id = {"Fig2c": LEGACY_INFERRED_PEX_ID_IN}.get(sheet, ID_HALF_SIDR if abs(idin - ID_HALF) < 1e-9
+                                                             else ID_3Q_SIDR)
+        legacy[key] = curve_metrics(simulate_pct(legacy_id, D, K, soak, days, LEGACY_INFERRED_WALL_CM), ref)["rms_log"]
     pex = FIG2[2]
     df = book[pex.sheet]
     days, ref = df.iloc[:, 0].values, df.iloc[:, 2].values
-    pex_rms = [curve_metrics(simulate_pct(i, pex.D_cm2_s, pex.K, 14, days), ref)["rms_log"]
+    pex_rms = [curve_metrics(simulate_pct(i, pex.D_cm2_s, pex.K, 14, days, pex.wall_cm), ref)["rms_log"]
                for i in PEX_ID_SCAN_IN]
     best = int(np.argmin(pex_rms))
-    # same 1-D ID scan for the two HDPE 1/2" and field curves (consistency check)
-    id_checks = {}
-    for m in (FIG2[0], FIG2[1], FIG2[3]):
-        dfm = book[m.sheet]
-        r = [curve_metrics(simulate_pct(i, m.D_cm2_s, m.K, 7 * m.soak_weeks, dfm.iloc[:, 0].values),
-                           dfm.iloc[:, 2].values)["rms_log"] for i in np.round(np.arange(0.4, 1.0001, 0.005), 3)]
-        ids = np.round(np.arange(0.4, 1.0001, 0.005), 3)
-        id_checks[m.sheet] = dict(best_id_in=float(ids[int(np.argmin(r))]), best_rms_log=float(min(r)),
-                                  nominal_id_in=m.id_in_nominal,
-                                  rms_log_at_nominal=float(curve_metrics(
-                                      simulate_pct(m.id_in_nominal, m.D_cm2_s, m.K, 7 * m.soak_weeks,
-                                                   dfm.iloc[:, 0].values), dfm.iloc[:, 2].values)["rms_log"]))
     return dict(
         wall_cm_scan_rms_log=wall,
-        nominal_sidr11p5_walls_cm={'1/2"': round(ID_HALF_SIDR * INCH_CM / 11.5, 4),
-                                   '3/4"': round(ID_3Q_SIDR * INCH_CM / 11.5, 4)},
-        pex_id_scan=dict(id_in=PEX_ID_SCAN_IN.tolist(), rms_log=pex_rms,
-                         best_id_in=float(PEX_ID_SCAN_IN[best]), best_rms_log=float(pex_rms[best]),
-                         rms_log_at_0p622=float(curve_metrics(
-                             simulate_pct(ID_HALF_SIDR, pex.D_cm2_s, pex.K, 14, days), ref)["rms_log"]),
-                         rms_log_at_cts_sdr9_0p485=float(curve_metrics(
-                             simulate_pct(PEX_CTS_SDR9_ID, pex.D_cm2_s, pex.K, 14, days), ref)["rms_log"])),
-        hdpe_id_scan=id_checks,
+        legacy_assumed_geometry_rms_log=legacy,
+        pex_id_scan=dict(id_in=PEX_ID_SCAN_IN.tolist(), rms_log=pex_rms, measured_id_in=pex.id_in,
+                         measured_wall_cm=pex.wall_cm, best_id_in=float(PEX_ID_SCAN_IN[best]),
+                         best_rms_log=float(pex_rms[best]),
+                         rms_log_at_measured=float(curve_metrics(
+                             simulate_pct(pex.id_in, pex.D_cm2_s, pex.K, 14, days, pex.wall_cm), ref)["rms_log"])),
     )
 
 
-def code_verification(book, pex_id_in: float) -> list[dict]:
+# ---------------------------------------------------------------------------
+# 1. Code verification against the paper's model columns
+# ---------------------------------------------------------------------------
+def code_verification(book) -> list[dict]:
     out = []
-    for m in FIG2:
-        df = book[m.sheet]
-        idin = m.id_in_nominal if m.id_in_nominal else pex_id_in
-        pred = simulate_pct(idin, m.D_cm2_s, m.K, 7 * m.soak_weeks, df.iloc[:, 0].values)
-        out.append(dict(curve=m.sheet, label=f"{m.material} {m.size} {m.soak_weeks}wk (Table1 row {m.table1_row})",
-                        id_in=idin, wall_cm=DEFAULT_WALL_CM, D_cm2_s=m.D_cm2_s, K=m.K,
-                        id_inferred=m.id_in_nominal is None or m.source == "field",
-                        **curve_metrics(pred, df.iloc[:, 2].values)))
-    for sheet, col, label, idin, D, K, soak in OTHER_MODEL_CURVES:
+    labels = {m.sheet: f"{m.material} {m.size} {m.soak_weeks}wk (Table1 row {m.table1_row})" for m in FIG2}
+    for key, sheet, col, idin, D, K, soak, w in _all_curves():
         df = book[sheet]
-        pred = simulate_pct(idin, D, K, soak, df.iloc[:, 0].values)
-        out.append(dict(curve=f"{sheet}[{df.columns[col].split('[')[-1].rstrip(']')}]", label=label,
-                        id_in=idin, wall_cm=DEFAULT_WALL_CM, D_cm2_s=D, K=K, id_inferred=False,
+        pred = simulate_pct(idin, D, K, soak, df.iloc[:, 0].values, w)
+        out.append(dict(curve=key, label=labels.get(key, key.split(":", 1)[-1]), id_in=idin, wall_cm=w,
+                        D_cm2_s=D, K=K, geometry="measured (SI Table S1)",
                         **curve_metrics(pred, df.iloc[:, col].values)))
     return out
 
@@ -227,7 +243,7 @@ def code_verification(book, pex_id_in: float) -> list[dict]:
 LOG10_D_BOUNDS = (-11.0, -7.5)
 
 
-def fit_log_d(idin, K, soak_days, days, y_meas, fit_scale: bool) -> dict:
+def fit_log_d(idin, K, soak_days, days, y_meas, fit_scale: bool, wall_cm: float) -> dict:
     """Least squares on log residuals over log10 D (K fixed).
 
     fit_scale=True also fits a multiplicative factor on the normalised data
@@ -237,7 +253,7 @@ def fit_log_d(idin, K, soak_days, days, y_meas, fit_scale: bool) -> dict:
     ly = np.log(np.asarray(y_meas, float))
 
     def resid(log10D):
-        lp = np.log(simulate_pct(idin, 10.0 ** log10D, K, soak_days, days))
+        lp = np.log(simulate_pct(idin, 10.0 ** log10D, K, soak_days, days, wall_cm))
         r = ly - lp
         s = float(np.mean(r)) if fit_scale else 0.0
         return r - s, s
@@ -256,14 +272,17 @@ def _rebound_mask(days_all: np.ndarray, sel: np.ndarray) -> np.ndarray:
 
 
 def holdout_experiment(m: Fig2Meta, df: pd.DataFrame, idin: float, cal_max_day: int,
-                       fit_scale: bool, fig1_sigma: float) -> dict:
+                       fit_scale: bool, fig1_sigma: float, wall_cm: float | None = None) -> dict:
+    """idin/wall_cm default to the measured Table S1 geometry of m (pass idin=None to use it)."""
+    idin = m.id_in if idin is None else idin
+    wall_cm = m.wall_cm if wall_cm is None else wall_cm
     days = df.iloc[:, 0].values.astype(int)
     y = df.iloc[:, 1].values.astype(float)
     cal = days <= cal_max_day
     hold = days > cal_max_day
     soak = 7 * m.soak_weeks
-    fit = fit_log_d(idin, m.K, soak, days[cal], y[cal], fit_scale)
-    pred = simulate_pct(idin, fit["D_cm2_s"], m.K, soak, days) * fit["scale"]
+    fit = fit_log_d(idin, m.K, soak, days[cal], y[cal], fit_scale, wall_cm)
+    pred = simulate_pct(idin, fit["D_cm2_s"], m.K, soak, days, wall_cm) * fit["scale"]
     n_par = 2 if fit_scale else 1
     dof = int(cal.sum()) - n_par
     r_cal = np.asarray(fit["cal_residuals"])
@@ -324,13 +343,12 @@ def _pool(rows: list[dict]) -> dict:
                 cov80_fig1_sigma=float(np.mean(f80)), cov95_fig1_sigma=float(np.mean(f95)))
 
 
-def published_parameter_errors(book, pex_id_in: float) -> list[dict]:
+def published_parameter_errors(book) -> list[dict]:
     out = []
     for m in FIG2:
         df = book[m.sheet]
-        idin = m.id_in_nominal if m.id_in_nominal else pex_id_in
         days, y, paper = df.iloc[:, 0].values, df.iloc[:, 1].values, df.iloc[:, 2].values
-        pred = simulate_pct(idin, m.D_cm2_s, m.K, 7 * m.soak_weeks, days)
+        pred = simulate_pct(m.id_in, m.D_cm2_s, m.K, 7 * m.soak_weeks, days, m.wall_cm)
         ours = curve_metrics(pred, y)
         theirs = curve_metrics(paper, y)
         late = days >= 6
@@ -381,22 +399,21 @@ def fig1_analysis(book, jump_ratio: float = 4.0) -> dict:
 def run_all(book=None) -> dict:
     book = book if book is not None else load_workbook()
     scan = geometry_scan(book)
-    pex_id = scan["pex_id_scan"]["best_id_in"]
-    verif = code_verification(book, pex_id)
+    verif = code_verification(book)
     f1 = fig1_analysis(book)
-    pub = published_parameter_errors(book, pex_id)
+    pub = published_parameter_errors(book)
     holdouts = {}
     for cal_max in (3, 7):
         for fit_scale in (False, True):
             key = f"cal_days_0-{cal_max}_" + ("fit_D_and_C0scale" if fit_scale else "fit_D_only")
-            rows = [holdout_experiment(m, book[m.sheet], m.id_in_nominal or pex_id, cal_max,
+            rows = [holdout_experiment(m, book[m.sheet], None, cal_max,
                                        fit_scale, f1["log_resid_sd"]) for m in FIG2]
             holdouts[key] = dict(per_curve=rows, pooled=_pool(rows))
     return dict(
         meta=dict(dataset_doi=DATASET_DOI, paper_doi=PAPER_DOI,
                   solver="src/physics/pipe_wall.py finite volume + matrix exponential",
                   n_cells=N_CELLS, grid_stretch=GRID_STRETCH, outer_bc="sink",
-                  default_wall_cm=DEFAULT_WALL_CM, pex_id_in_inferred=pex_id,
+                  geometry="measured, Haupert et al. 2023 SI Table S1", table_s1=TABLE_S1,
                   units="100*C/C0 (model is linear in C0, so C0 cancels; measured values are "
                         "normalised by the paper's fitted C0)",
                   deterministic=True),
@@ -421,31 +438,35 @@ def write_markdown(res: dict, path: Path):
     a("Units: 100*C/C0. The model is linear in C0, so C0 cancels. The measured values in the dataset are "
       "normalised by the paper's *fitted* C0.\n")
     g = res["geometry_scan"]
-    a("## 0. Geometry assumptions (inferred; Table S1 not accessible)\n")
-    a(f"- 1/2\" HDPE ID {ID_HALF_SIDR} in, 3/4\" HDPE ID {ID_3Q_SIDR} in (ASTM D2239 SIDR nominal). "
-      "Field pipe assumed 3/4\" SIDR.")
-    a(f"- Wall thickness {DEFAULT_WALL_CM} cm (inferred). Nominal SIDR-11.5 walls "
-      f"({g['nominal_sidr11p5_walls_cm']}) do NOT reproduce the paper's model at late days: the outer C=0 sink "
-      "is felt and late extractions are underpredicted. RMS log error vs wall (cm):\n")
+    a("## 0. Geometry (MEASURED: Haupert et al. 2023 SI Table S1)\n")
+    a("| pipe | inner radius cm | ID in | wall cm | density g/mL |")
+    a("|---|---|---|---|---|")
+    for k, (ra, wl, rho) in TABLE_S1.items():
+        a(f"| {k} | {ra} | {2 * ra / INCH_CM:.3f} | {wl} | {rho} |")
+    a("\nFig2a = HDPE A 3/4\", Fig2b = HDPE A 1/2\", Fig2c = PEX-b 1/2\", Fig2d = HDPE field; Fig3 curves use the "
+      "3/4\" HDPE A pipe and Fig4 the 3/4\" and 1/2\" HDPE A pipes (assumed from the sheet labels).\n")
+    a(f"Retired assumptions (nominal SIDR ID, inferred {LEGACY_INFERRED_WALL_CM} cm wall, inferred PEX ID "
+      f"{LEGACY_INFERRED_PEX_ID_IN} in) vs measured geometry, RMS log error against the published model:\n")
+    a("| curve | retired assumed geometry | measured geometry |")
+    a("|---|---|---|")
+    meas = {c["curve"]: c["rms_log"] for c in res["code_verification"]}
+    for k, v in g["legacy_assumed_geometry_rms_log"].items():
+        a(f"| {k} | {_fmt(v, 4)} | {_fmt(meas[k], 4)} |")
     walls = list(next(iter(g["wall_cm_scan_rms_log"].values())).keys())
+    a("\nSensitivity: RMS log error vs wall thickness (cm) at the measured ID:\n")
     a("| curve | " + " | ".join(walls) + " |")
     a("|---|" + "---|" * len(walls))
     for k, v in g["wall_cm_scan_rms_log"].items():
         a(f"| {k} | " + " | ".join(_fmt(v[w]) for w in walls) + " |")
     p = g["pex_id_scan"]
-    a(f"\n- PEX-b 1/2\" ID scanned against the paper's Fig2c model column: best ID {p['best_id_in']} in "
-      f"(RMS log {_fmt(p['best_rms_log'], 4)}); at 0.622 in RMS {_fmt(p['rms_log_at_0p622'], 4)}; at nominal "
-      f"CTS SDR-9 0.485 in RMS {_fmt(p['rms_log_at_cts_sdr9_0p485'], 4)}. The best-fit ID is an INFERRED "
-      "assumption, consistent with copper-tube-size PEX.")
-    a("- 1-D ID scans for HDPE curves (same wall): " + "; ".join(
-        f"{k}: best {v['best_id_in']} in (RMS {_fmt(v['best_rms_log'], 4)}) vs nominal {v['nominal_id_in']} in "
-        f"(RMS {_fmt(v['rms_log_at_nominal'], 4)})" for k, v in g["hdpe_id_scan"].items()) + "\n")
+    a(f"\n- PEX-b 1/2\" ID scan at the measured wall: best {p['best_id_in']} in (RMS log {_fmt(p['best_rms_log'], 4)}); "
+      f"measured {p['measured_id_in']:.3f} in gives RMS log {_fmt(p['rms_log_at_measured'], 4)}.\n")
 
     a("## 1. Code verification (agreement with the PUBLISHED MODEL, not with experiments)\n")
     a("| curve | label | ID in | D cm2/s | K | RMS log err | max rel err |")
     a("|---|---|---|---|---|---|---|")
     for c in res["code_verification"]:
-        a(f"| {c['curve']} | {c['label']} | {c['id_in']}{' (inferred)' if c['id_inferred'] else ''} | "
+        a(f"| {c['curve']} | {c['label']} | {c['id_in']:.3f} | "
           f"{c['D_cm2_s']:.3g} | {c['K']:g} | {_fmt(c['rms_log'], 4)} | {_fmt(c['max_abs_rel'], 4)} |")
     a("\nFig3/Fig4 sheets omit day 8; they are simulated with a day-8 changeout (the published values "
       "match that schedule) and day 8 is not compared.\n")
@@ -513,8 +534,8 @@ def write_markdown(res: dict, path: Path):
       "soak. Not field validation; no flow, no fittings, no temperature variation.")
     a("- Retrospective: the data were already used by the paper to fit D and C0; our hold-out only "
       "withholds later extractions from our own D fit.")
-    a("- Pipe geometry (wall thickness, PEX ID, field pipe size) is assumed/inferred from the paper's model "
-      "columns, not measured.")
+    a("- Pipe geometry is the MEASURED inner radius and wall from the paper's SI Table S1; Table S1 gives "
+      "segment dimensions, not per-replicate measurements, and the outer-wall sink is assumed as in the paper.")
     a("- The paper's model has the same physics as ours, so code verification shows implementation agreement, "
       "not physical correctness.")
     a("- Fig2 measured values are (presumably triplicate-mean) values normalised by the paper's fitted C0; Fig1 is the only "
