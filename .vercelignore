@@ -19,3 +19,5 @@ CLAUDE.md
 PROGRESS.md
 requirements-dev.txt
 pytest.ini
+.env*
+.vercel/
