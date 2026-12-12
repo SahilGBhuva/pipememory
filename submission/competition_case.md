@@ -73,7 +73,7 @@ The EPA reference model is "available upon request", and the WRF plan is paywall
   - **0.112 only with the paper's C0**, which was fitted on all days and so leaks later information (a leak of 0.051). Never quote 0.112 alone.
   - **Why the leak-free fit is worse:** log D and log C0 correlate at 0.72–0.92 on 4 calibration points.
   - **Intervals:** plug-in intervals under-cover (80/95% coverage 0.73/0.92). Propagating parameter uncertainty restores 0.94/0.97, but with wider bands (log SD 0.315). Residuals are autocorrelated (Durbin–Watson down to 0.37), so the effective n is about 31–42, and coverage is uncertain by about ±0.1.
-  - **Physics vs naive fits:** the physics clearly beats naive decay curves (best empirical baseline with the same days 0–3 calibration: 0.420; on the rebound points 0.395 vs 0.128).
+  - **Physics vs naive fits:** the physics clearly beats naive decay curves (best empirical baseline with the same days 0–3 calibration: 0.420; on the rebound points 0.414 vs 0.128).
   - **Real-data evidence for the ensemble:** when C0 is unknown, soak duration is **not identifiable** (the 95% interval covers the full 3–60 day grid on all four curves), and assuming a wrong soak gives 2–4× larger errors. That is real-data support for keeping an ensemble of histories and choosing discriminating measurements, rather than trusting one best fit.
 - **Engine tests.** The main session's tests plus independent adversarial tests (`tests/test_adversarial_engine.py`). Findings and their fix status are in `results/adversarial_engine_findings.md`.
 

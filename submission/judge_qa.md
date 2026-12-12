@@ -76,7 +76,7 @@ Benchmark results, including cases where baselines win, are in BENCH *(pending: 
 No, and real data show it. On EPA's lab curves with unknown C0, the 95% interval on soak duration spans the whole 3–60 day grid, and assuming the wrong soak gives held-out errors 2–4× larger (AUD). That is why PIPEMEMORY keeps an ensemble and chooses measurements that discriminate between histories.
 
 **Q14. Does the physics model beat a simple curve fit?**
-Yes, on held-out lab data. RMS log is 0.163 for the leak-free physics against 0.420 for the best naive decay fit calibrated on the same days 0–3. On the weekend-rebound points it is 0.128 against 0.395 (AUD; the baselines were deliberately simple).
+Yes, on held-out lab data. RMS log is 0.163 for the leak-free physics against 0.420 for the best naive decay fit calibrated on the same days 0–3. On the weekend-rebound points it is 0.128 against 0.414 for the same naive fit (AUD; the baselines were deliberately simple).
 
 **Q15. What happens with a perfectly clean pipe and all nondetects?**
 - *Fixed:* the tool always warns that a nondetect is not proof of absence.
