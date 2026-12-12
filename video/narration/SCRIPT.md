@@ -1,4 +1,4 @@
-# Narration (228 words)
+# Narration (227 words)
 
 Record one file per block, named after its id.
 
@@ -67,10 +67,10 @@ Record one file per block, named after its id.
 
 ### s10  ·  01:23–01:34
 
-**On four EPA lab curves, it's effectively a tie with the usual seventy-two hour schedule. In simulation it often helps, and sometimes loses.**
+**In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.**
 
 *On screen:* App: benchmark, wins and losses (replaceable)  
-*Evidence:* PENDING benchmark v2; app scene 7 currently shows 8.0% vs 8.6% (n=4) and superseded v1 rows
+*Evidence:* SIMULATED benchmark v2 at 431de04, results/FINDINGS.md section 3: 12 W/0 T/0 L vs back-to-back 72 h; 1/8/3 vs best fixed schedule in hindsight
 
 ### s11  ·  01:36–01:46
 

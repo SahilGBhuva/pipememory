@@ -1,5 +1,5 @@
 {
-  "status": "draft 1: timings are planned, not yet locked to the picture; segment s10 waits for benchmark v2",
+  "status": "draft 1: timings are planned; s10 carries benchmark v2",
   "segments": [
     {"id": "s01", "start": 0.5, "end": 11.0, "visual": "Cold open: real field evidence, typography over dark",
      "text": "Eleven weeks after California's Camp Fire, one plastic water line still measured twenty-two hundred parts per billion of benzene. The federal limit is five.",
@@ -29,8 +29,8 @@
      "text": "Then we reveal that real result. The forecast tightens, the plan changes, and the later measurement still lands inside.",
      "claim_source": "Retrospective lab replay: 90% interval 1.64-5.58 to 2.97-5.01 mg/L, measured day 27 3.23"},
     {"id": "s10", "start": 83.0, "end": 94.0, "visual": "App: benchmark, wins and losses (replaceable)",
-     "text": "On four EPA lab curves, it's effectively a tie with the usual seventy-two hour schedule. In simulation it often helps, and sometimes loses.",
-     "claim_source": "PENDING benchmark v2; app scene 7 currently shows 8.0% vs 8.6% (n=4) and superseded v1 rows"},
+     "text": "In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.",
+     "claim_source": "SIMULATED benchmark v2 at 431de04, results/FINDINGS.md section 3: 12 W/0 T/0 L vs back-to-back 72 h; 1/8/3 vs best fixed schedule in hindsight"},
     {"id": "s11", "start": 96.0, "end": 106.0, "visual": "Scope and limits",
      "text": "A research prototype, checked only against EPA lab data: benzene, polyethylene, still water. It never certifies water safe, or replaces required testing.",
      "claim_source": "CLAUDE.md section 13"},

@@ -11,7 +11,7 @@ ROOT="$(dirname "$V")"
 PY="$ROOT/.venv/bin/python"
 BLENDER="${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}"
 APP_URL="${APP_URL:-http://localhost:8010/?cinema&rec}"
-TAKE="${TAKE:-build/cinema_rec}"
+TAKE="${TAKE:-build/cinema_rec2}"
 APP="${APP:-build/app2}"
 
 render() { node "$V/render.mjs" --plates build/plates --app "$APP" "$@"; }

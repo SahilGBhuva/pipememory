@@ -75,26 +75,22 @@ Then we reveal that real result.
 The forecast tightens, the plan changes, and the later measurement still lands inside.
 
 20
-00:01:23,000 --> 00:01:30,014
-On four EPA lab curves, it's effectively a tie with the usual seventy-two hour schedule.
+00:01:23,000 --> 00:01:34,000
+In simulation it beat back-to-back seventy-two hour testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.
 
 21
-00:01:30,014 --> 00:01:34,000
-In simulation it often helps, and sometimes loses.
-
-22
 00:01:36,000 --> 00:01:42,053
 A research prototype, checked only against EPA lab data: benzene, polyethylene, still water.
 
-23
+22
 00:01:42,053 --> 00:01:46,000
 It never certifies water safe, or replaces required testing.
 
-24
+23
 00:01:47,500 --> 00:01:51,719
 The wildfire is gone, but the pipes remember.
 
-25
+24
 00:01:51,719 --> 00:01:55,000
 Now we can decide what to ask them.
 
