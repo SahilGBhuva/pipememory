@@ -813,13 +813,14 @@ def test_huang2018_structural_vs_default():
             assert d3.mismatch  # the 3rd sample still exposes the mismatch with the structural ensemble
 
 
-@pytest.mark.xfail(strict=True, reason="LIMITATION: with 2 samples neither ensemble can detect the Huang 2018 "
-                   "mismatch (0/3 forecasts covered, no warning); the structural ensemble does not change this")
 def test_huang2018_two_samples_not_silent():
+    """Huang 2018 with 2 samples: the mismatch is undetectable from the data (0/3 forecasts covered), so the
+    engine must at least say the forecast is provisional. Fixed on main by the <3-detects warning."""
     d, cov, sp = _huang_fit("0.05pct", "HDPE", [3, 6], True)
     measure(f"verify-huang 2 samples structural: warnings={d.warnings} covered={sum(cov)}/{len(cov)} "
             f"top structure={max(sp, key=sp.get)} ({max(sp.values()):.2f})")
-    assert d.warnings or sum(cov) >= 2
+    assert not d.mismatch  # still undetectable from the data itself (documented limitation L15)
+    assert any("cannot be detected" in w and "provisional" in w for w in d.warnings)
 
 
 def test_huang2018_omitted_flushes_absorbed_by_flow_structure():
