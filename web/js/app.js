@@ -394,8 +394,8 @@ async function renderHistList() {
     svg.append("line").attr("x1", 0).attr("x2", W).attr("y1", H - 12).attr("y2", H - 12).attr("stroke", "var(--rule-2)");
     const lo = h.edges[0], hi = h.edges.at(-1);
     const lab = (v) => (k === "D_cm2_s" ? fmtD(v) : fmt(v, 2));
-    svg.append("text").attr("x", 0).attr("y", H - 1).attr("fill", "var(--ink-3)").style("font-size", "10px").style("font-family", "var(--mono)").text(lab(lo));
-    svg.append("text").attr("x", W).attr("y", H - 1).attr("text-anchor", "end").attr("fill", "var(--ink-3)").style("font-size", "10px").style("font-family", "var(--mono)").text(lab(hi));
+    svg.append("text").attr("x", 0).attr("y", H - 1).attr("fill", "var(--ink-3)").style("font-size", "var(--fs-xs)").style("font-family", "var(--mono)").text(lab(lo));
+    svg.append("text").attr("x", W).attr("y", H - 1).attr("text-anchor", "end").attr("fill", "var(--ink-3)").style("font-size", "var(--fs-xs)").style("font-family", "var(--mono)").text(lab(hi));
     if (truth) { const tv = truth[k]; const pos = h.log ? (Math.log(tv) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : (tv - lo) / (hi - lo);
       svg.append("line").attr("x1", pos * W).attr("x2", pos * W).attr("y1", 0).attr("y2", H - 12).attr("stroke", "var(--teal)").attr("stroke-dasharray", "2 2").append("title").text(`Lab protocol / Table 1: ${lab(tv)} (C0 and D are the paper's fitted values)`); }
     mg.appendChild(div);
@@ -417,7 +417,7 @@ function drawCandidates() {
     const y = d3.scaleLinear([0, d3.max(c, (d) => d.reduction) * 1.15 || 1], [H - m.b, m.t]);
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3, "~g").tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected information value if analysed alone (relative ranking score)");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected information if analysed alone (relative score)");
     svg.append("text").attr("class", "axlabel").attr("x", W - m.r).attr("y", H - 2).attr("text-anchor", "end").text("extraction day");
     const rank = Object.fromEntries(r.plan.map((p) => [p.day, p.rank]));
     svg.selectAll("rect.b").data(c).join("rect").attr("x", (d) => x(d.day)).attr("width", x.bandwidth()).attr("y", (d) => y(Math.max(0, d.reduction))).attr("height", (d) => y(0) - y(Math.max(0, d.reduction)))
@@ -605,6 +605,36 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classLis
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
 window.PM = { S, R, U, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
+
+// First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.
+function showIntro() {
+  const el = document.createElement("div");
+  el.className = "intro"; el.setAttribute("role", "dialog"); el.setAttribute("aria-labelledby", "intro-h");
+  el.innerHTML = `<div class="intro-card">
+    <div class="kicker">PIPEMEMORY · research prototype</div>
+    <h2 id="intro-h">After a wildfire, which water sample should the lab analyse next?</h2>
+    <p class="intro-lede">Plastic pipe walls soak up benzene and release it again after flushing. The contamination history is unknown, so the same results fit several pasts. This tool works out which next measurement would tell you the most.</p>
+    <ol class="intro-steps">
+      <li><b>The pipe</b><span>Benzene stored in the wall, computed by our solver for one plausible history. Simulated.</span></li>
+      <li><b>The chart</b><span>Teal dots are real EPA lab measurements. The amber band is the simulated forecast and its uncertainty.</span></li>
+      <li><b>The right panel</b><span>Competing histories, the recommended next analysis and why, and how it compares with the usual 72-hour schedule.</span></li>
+    </ol>
+    <div class="intro-acts"><button class="btn primary" data-intro="tour">Take the guided demo · 7 steps</button><button class="btn" data-intro="explore">Explore on my own</button></div>
+    <p class="intro-foot">Decision support only. It does not certify water as safe or replace required sampling.</p></div>`;
+  document.body.appendChild(el);
+  const close = (go) => { try { localStorage.setItem("pm-intro-seen", "1"); } catch {} el.classList.add("out"); setTimeout(() => el.remove(), 260); if (go) tourGo(0); };
+  el.querySelector('[data-intro="tour"]').onclick = () => close(true);
+  el.querySelector('[data-intro="explore"]').onclick = () => close(false);
+  el.addEventListener("click", (e) => { if (e.target === el) close(false); });
+  addEventListener("keydown", function k(e) { if (e.key === "Escape" && document.body.contains(el)) { close(false); removeEventListener("keydown", k); } });
+  requestAnimationFrame(() => el.classList.add("on"));
+  el.querySelector('[data-intro="tour"]').focus();
+}
+addEventListener("pm:ready", () => {
+  const q = new URLSearchParams(location.search);
+  let seen = false; try { seen = localStorage.getItem("pm-intro-seen") === "1"; } catch {}
+  if (!q.has("cinema") && !q.has("tour") && (!seen || q.has("intro"))) showIntro();
+});
 const CINEMA = new URLSearchParams(location.search).has("cinema");
 if (CINEMA) document.body.classList.add("cinema");
 (async function boot() {
