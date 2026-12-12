@@ -1,0 +1,600 @@
+// PIPEMEMORY front end. Every number drawn here comes from the /api backend (solver,
+// ensemble inference, Bayesian design). Nothing is precomputed or invented client-side.
+import * as d3 from "d3";
+import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
+
+const $ = (s) => document.querySelector(s);
+const HIST_COLORS = ["#7fb4ff", "#9b7bd8", "#e58fb6", "#7fd6c2", "#c9b26b"];
+const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+tau.toFixed(1)} d`);
+
+const S = {
+  mode: "epa", meta: null,
+  epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
+  field: { obs: null, budget: 3, objective: "exceed", threshold: 5, res: null },
+  hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
+};
+
+// ------------------------------------------------------------------ utils
+const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
+const fmtD = (v) => `${(v * 1e9).toFixed(2)}×10⁻⁹`;
+let busyN = 0;
+function busy(on) { busyN += on ? 1 : -1; $("#busy").classList.toggle("on", busyN > 0); }
+function toast(msg, err = false) {
+  const t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => (t.className = "toast"), err ? 6000 : 3200);
+}
+async function api(path, body) {
+  busy(true);
+  try {
+    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail || r.statusText));
+    return j;
+  } finally { busy(false); }
+}
+const tip = $("#tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 14, innerWidth - 300) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.opacity = 0; }
+const R = () => (S.mode === "epa" ? S.epa.res : S.field.res);
+const U = () => (S.mode === "epa" ? "mg/L" : "µg/L");
+
+// ------------------------------------------------------------------ 3D stage
+const pipe = new PipeScene($("#pipe"), { background: "transparent" });
+$("#legend-bar").style.background = `linear-gradient(90deg, ${COLORMAP_STOPS.map(([t, c]) => `${c} ${t * 100}%`).join(",")})`;
+
+function scaleMaxFor(h) { return h.K * h.C_exp; }
+function framesKey(h) { return S.mode + JSON.stringify([h.D_cm2_s, h.K, h.C_exp, h.T_exp_days, S.mode === "epa" ? S.epa.sheet : fieldTests()]); }
+async function fetchFrames(h) {
+  const key = framesKey(h);
+  let fr = S.frameCache.get(key);
+  if (!fr) {
+    const r = R();
+    fr = S.mode === "epa"
+      ? await api("/api/epa/frames", { sheet: S.epa.sheet, D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days })
+      : await api("/api/field/frames", { D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days, tests: fieldTests(), ...r.geometry });
+    S.frameCache.set(key, fr);
+  }
+  return fr;
+}
+
+async function loadFrames(keepFrame = false) {
+  const r = R(); if (!r || !r.histories.length) return;
+  const h = r.histories[Math.min(S.hist, r.histories.length - 1)];
+  const fr = await fetchFrames(h);
+  const frac = S.frames ? S.f / (S.frames.frames.length - 1) : 0;
+  S.frames = fr; S.frames.h = h; S.frames.scaleMax = scaleMaxFor(h);
+  pipe.setGeometry({ inner_radius_cm: fr.inner_radius_cm, outer_radius_cm: fr.outer_radius_cm, r_faces: fr.r_faces });
+  $("#pipe-loading").style.display = "none";
+  buildTimeline();
+  const i0 = fr.frames.findIndex((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start");
+  setFrame((S.playing || keepFrame) && frac > 0 ? frac * (fr.frames.length - 1) : Math.max(0, i0));
+  renderLegend();
+  renderStageText();
+}
+function fieldTests() {
+  const r = S.field.res; if (!r) return [];
+  const t = r.observations.map((o) => ({ t_start: o.t_start, tau: o.tau }));
+  r.plan.forEach((p) => t.push({ t_start: p.t_start, tau: p.tau }));
+  return t;
+}
+
+function renderLegend() {
+  const m = S.frames.scaleMax, u = U();
+  $("#legend-title").innerHTML = `Benzene in polymer C<sub>p</sub> (${u}-equivalent), log scale`;
+  $("#legend-ticks").innerHTML = [3, 2, 1, 0].map((k) => `<span>${fmt(m / 10 ** k, 2)}</span>`).join("");
+}
+
+function setFrame(i) {
+  const fr = S.frames; if (!fr) return;
+  S.f = Math.max(0, Math.min(fr.frames.length - 1, i));
+  const k = Math.floor(S.f), a = fr.frames[k], b = fr.frames[Math.min(k + 1, fr.frames.length - 1)], w = S.f - k;
+  const Cp = a.Cp.map((v, j) => v + (b.Cp[j] - v) * w);
+  const Cw = a.Cw + (b.Cw - a.Cw) * w;
+  pipe.setState({ Cp, Cw, K: fr.K, scaleMax: fr.scaleMax, decades: 3, phase: b.phase === "flush" ? "flush" : a.phase });
+  const t = a.t + (b.t - a.t) * w + fr.t_offset;
+  $("#head").style.left = (S.f / (fr.frames.length - 1)) * 100 + "%";
+  const phaseName = { start: "clean pipe", expose: "contaminated water held", expose_batch: "contaminated soak", stagnate: "stagnant water", flow: "normal flowing service", flush: "flush / changeout", fill: "refill" }[a.phase] || a.phase;
+  S.phaseName = phaseName; S.tNow = t; S.CwNow = Cw;
+  $("#tl-meta").innerHTML = `<b>day ${t >= 0 ? "+" : ""}${t.toFixed(t < -1 || t > 10 ? 1 : 2)}</b> · ${phaseName}`;
+  const wallMax = d3.max(fr.frames, (x) => x.wall_mass) || 1;
+  const wm = a.wall_mass + (b.wall_mass - a.wall_mass) * w, wat = a.water_mass + (b.water_mass - a.water_mass) * w;
+  const vol = fr.r_centres.map((r, j) => Math.PI * (fr.r_faces[j + 1] ** 2 - fr.r_faces[j] ** 2));
+  const tot = d3.sum(Cp, (v, j) => v * vol[j]); let acc = 0, d90 = 0;
+  for (let j = 0; j < Cp.length; j++) { acc += Cp[j] * vol[j]; if (acc >= 0.9 * tot) { d90 = fr.r_faces[j + 1] - fr.inner_radius_cm; break; } }
+  S.wallPct = tot > 0 ? (100 * wm) / wallMax : 0; S.wallShare = wm + wat > 0 ? (100 * wm) / (wm + wat) : 0;
+  $("#readouts").innerHTML = `
+    <dt>Water C<sub>w</sub></dt><dd>${fmt(Cw)} ${U()}</dd>
+    <dt>Wall inventory</dt><dd>${tot > 0 ? fmt(S.wallPct, 3) : "0"}% of peak</dd>
+    <dt>Mass in wall / water</dt><dd>${Math.round(S.wallShare)}% / ${Math.round(100 - S.wallShare)}%</dd>
+    <dt>90% of wall mass within</dt><dd>${tot > 0 ? (d90 * 10).toFixed(2) + " mm" : "–"}</dd>
+    <dt>Mass-ledger error</dt><dd>${fmt(fr.max_rel_ledger_error, 2)}</dd>`;
+  drawProfile(Cp, Cw, fr);
+  moveEvidencePlayhead(t);
+  window.dispatchEvent(new CustomEvent("pm:frame", { detail: { t, phase: a.phase, Cw } }));
+}
+
+function drawProfile(Cp, Cw, fr) {
+  const svg = d3.select("#profile-svg"), W = 250, H = 96, m = { l: 26, r: 6, t: 6, b: 18 };
+  const wall = (fr.outer_radius_cm - fr.inner_radius_cm) * 10;
+  const x = d3.scaleLinear([-wall * 0.18, wall], [m.l, W - m.r]);
+  const y = d3.scaleLinear([0, fr.scaleMax], [H - m.b, m.t]).clamp(true);
+  const pts = fr.r_centres.map((r, j) => [(r - fr.inner_radius_cm) * 10, Cp[j]]);
+  const line = [[0, Cw * fr.K], ...pts];
+  svg.selectAll("*").remove();
+  svg.append("rect").attr("class", "water").attr("x", x(-wall * 0.18)).attr("width", x(0) - x(-wall * 0.18)).attr("y", y(Cw * fr.K)).attr("height", H - m.b - y(Cw * fr.K));
+  svg.append("path").attr("class", "area").attr("d", d3.area().x((d) => x(d[0])).y0(H - m.b).y1((d) => y(d[1]))(line));
+  svg.append("path").attr("class", "curve").attr("d", d3.line().x((d) => x(d[0])).y((d) => y(d[1]))(line));
+  svg.append("line").attr("class", "ax").attr("x1", m.l).attr("x2", W - m.r).attr("y1", H - m.b).attr("y2", H - m.b);
+  svg.append("line").attr("class", "ax").attr("x1", x(0)).attr("x2", x(0)).attr("y1", m.t).attr("y2", H - m.b);
+  svg.append("text").attr("x", x(0) + 3).attr("y", H - 5).text("inner wall");
+  svg.append("text").attr("x", W - m.r).attr("y", H - 5).attr("text-anchor", "end").text(`outer · ${wall.toFixed(1)} mm`);
+  svg.append("text").attr("x", m.l - 3).attr("y", m.t + 8).attr("text-anchor", "end").text("K·C₀");
+  svg.append("text").attr("x", x(-wall * 0.09)).attr("y", m.t + 8).attr("text-anchor", "middle").text("water");
+  $("#profile-depth").textContent = "Cp vs depth (linear)";
+}
+
+// ------------------------------------------------------------------ timeline
+function idxAtT(fr, t) { const n = fr.frames.length - 1; const i = fr.frames.findIndex((x) => x.t >= t - 1e-9); return i < 0 ? n : i; }
+function buildTimeline() {
+  const fr = S.frames, n = fr.frames.length - 1;
+  const segs = $("#segs"); segs.innerHTML = "";
+  fr.segments.filter((s) => s.t1 > s.t0).forEach((s) => {
+    const i0 = idxAtT(fr, s.t0), i1 = idxAtT(fr, s.t1);
+    const el = document.createElement("div"); el.className = "seg-b"; el.dataset.k = s.kind;
+    el.style.left = (i0 / n) * 100 + "%"; el.style.width = Math.max(0.2, ((i1 - i0) / n) * 100 - 0.15) + "%"; el.title = s.label;
+    segs.appendChild(el);
+  });
+  fr.samples.forEach((s) => { const el = document.createElement("div"); el.className = "sample"; el.style.left = (idxAtT(fr, s.t) / n) * 100 + "%"; segs.appendChild(el); });
+  const ticks = $("#ticks"); ticks.innerHTML = "";
+  const want = S.mode === "epa" ? [0, 3, 6, 13, 20, 27] : [0, 7, 14, 28, 42, 56, 90];
+  const tStart = fr.frames[0].t + fr.t_offset;
+  [tStart, ...want].forEach((d, k) => {
+    if (k && (d - fr.t_offset) > fr.frames[n].t + 1e-6) return;
+    const i = k === 0 ? 0 : idxAtT(fr, d - fr.t_offset);
+    const sp = document.createElement("span"); sp.style.left = (i / n) * 100 + "%"; sp.textContent = k === 0 ? `day ${Math.round(d)}` : `${d}`;
+    if (k === 0) sp.style.transform = "none";
+    ticks.appendChild(sp);
+  });
+}
+function trackPos(e) { const r = $("#track").getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); }
+$("#track").addEventListener("pointerdown", (e) => {
+  if (!S.frames) return; pause();
+  const mv = (ev) => setFrame(trackPos(ev) * (S.frames.frames.length - 1));
+  mv(e); $("#track").setPointerCapture(e.pointerId);
+  $("#track").onpointermove = mv; $("#track").onpointerup = () => ($("#track").onpointermove = null);
+});
+$("#track").addEventListener("keydown", (e) => { if (!S.frames) return; if (e.key === "ArrowRight") setFrame(S.f + 1); if (e.key === "ArrowLeft") setFrame(S.f - 1); if (e.key === " ") { e.preventDefault(); toggle(); } });
+let last = 0;
+function loop(ts) {
+  if (S.playing && S.frames) {
+    const dt = Math.min(0.05, (ts - last) / 1000);
+    const n = S.frames.frames.length - 1;
+    let f = S.f + dt * S.speed * (n / S.playSeconds);
+    if (S.playUntil != null && f >= S.playUntil) { f = S.playUntil; pause(); }
+    if (f >= n) { f = n; pause(); }
+    setFrame(f);
+  }
+  last = ts; requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function play(until = null) { if (!S.frames) return; S.playUntil = until; if (S.f >= S.frames.frames.length - 1) S.f = 0; S.playing = true; $("#play-icon").setAttribute("d", "M2 1h3v10H2zM7 1h3v10H7z"); }
+function pause() { S.playing = false; $("#play-icon").setAttribute("d", "M2 1l9 5-9 5z"); }
+function toggle() { S.playing ? pause() : play(); }
+$("#play").onclick = toggle;
+
+function renderStageText() {
+  const h = S.frames.h, r = R();
+  const epa = S.mode === "epa";
+  $("#stage-title").textContent = epa ? r.case.label : `¾″ HDPE service line · simulated site`;
+  $("#stage-sub").innerHTML = `Plausible history ${S.hist + 1} of ${r.histories.length}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}`;
+  renderChips();
+}
+function renderChips() {
+  const r = R(); const box = $("#chips"); box.innerHTML = "";
+  r.histories.forEach((h, i) => {
+    const b = document.createElement("button"); b.className = "chip"; b.setAttribute("aria-pressed", i === S.hist);
+    b.innerHTML = `<span class="sw" style="background:${HIST_COLORS[i]}"></span>History ${i + 1} <span class="mono">${fmt(h.T_exp_days, 2)} d</span>`;
+    b.onclick = () => selectHist(i); box.appendChild(b);
+  });
+}
+async function selectHist(i) { S.hist = i; await loadFrames(true); renderHistList(); drawEvidence(); }
+
+// ------------------------------------------------------------------ evidence chart
+let EV = null;
+function drawEvidence() {
+  const r = R(); if (!r) return;
+  const svg = d3.select("#ev-svg"); const box = $(".evidence");
+  const W = box.clientWidth - 28, H = box.clientHeight - 30;
+  svg.attr("width", W).attr("height", H); svg.selectAll("*").remove();
+  const m = { l: 52, r: 16, t: 8, b: 24 };
+  const epa = S.mode === "epa";
+  let series, pts = [];
+  if (epa) {
+    series = r.days.map((d, j) => ({ x: d, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][j]])), p05: r.prior_bands.q05[j], p95: r.prior_bands.q95[j] }));
+    r.points.forEach((p) => {
+      const isRev = S.epa.revealed.includes(p.day);
+      if (p.role === "observed") pts.push({ x: p.day, y: p.value, cls: isRev ? "pt-revealed" : "pt-obs", lab: isRev ? "MEASURED (EPA) · revealed and used" : "MEASURED (EPA) · used" });
+      else if (p.role === "holdout" && S.epa.showHoldout) pts.push({ x: p.day, y: p.value, cls: "pt-hold", lab: "MEASURED (EPA) · held out, not used" });
+      else if (p.role === "target" && r.qoi.measured != null) pts.push({ x: p.day, y: r.qoi.measured, cls: "pt-revealed", lab: "MEASURED (EPA) · day-27 target revealed" });
+    });
+  } else {
+    const sp = r.specs.filter((s) => Math.abs(s.tau - 3) < 1e-6 && s.t_start <= 56);
+    series = sp.map((s) => ({ x: s.t_start + s.tau, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][s.j]])), p05: r.prior_bands.q05[s.j], p95: r.prior_bands.q95[s.j] }));
+    r.observations.forEach((o) => pts.push({ x: o.t_start + o.tau, y: o.value ?? o.dl, nd: o.value == null, cls: "pt-obs", lab: `SIMULATED ${TAU_LABEL(o.tau)}-stagnation result${o.value == null ? " (non-detect, plotted at DL)" : ""}` }));
+  }
+  const allY = series.flatMap((s) => [s.q05, s.q95, s.p05, s.p95]).concat(pts.map((p) => p.y)).filter((v) => v > 0);
+  if (!epa) allY.push(r.thresholds.california_mcl, r.qoi.quantiles.q05 || 0.01, r.qoi.quantiles.q95);
+  const ymin = Math.max(d3.min(allY) * 0.6, epa ? 0.05 : 0.01), ymax = d3.max(allY) * 1.6;
+  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : 96], [m.l, W - m.r]);
+  const y = d3.scaleLog([ymin, ymax], [H - m.b, m.t]).clamp(true);
+  EV = { x, y, m, H, W };
+  svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(""));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(epa ? 10 : 12).tickSizeOuter(0));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4, "~g").tickSizeOuter(0));
+  svg.append("text").attr("class", "axlabel").attr("x", 6).attr("y", m.t + 2).attr("transform", `rotate(-90 6 ${m.t + 2})`).attr("text-anchor", "end").text(U());
+  const curve = epa ? d3.curveLinear : d3.curveMonotoneX;
+  const area = (lo, hi) => d3.area().x((d) => x(d.x)).y0((d) => y(d[lo])).y1((d) => y(d[hi])).curve(curve);
+  svg.append("path").datum(series).attr("class", "priorband").attr("d", area("p05", "p95"));
+  svg.append("path").datum(series).attr("class", "band90").attr("d", area("q05", "q95"));
+  svg.append("path").datum(series).attr("class", "band50").attr("d", area("q25", "q75"));
+  svg.append("path").datum(series).attr("class", "median").attr("d", d3.line().x((d) => x(d.x)).y((d) => y(d.q50)).curve(curve));
+  const glyph = (gx, q, label) => {
+    svg.append("line").attr("x1", gx).attr("x2", gx).attr("y1", y(q.q05)).attr("y2", y(q.q95)).attr("stroke", "var(--amber)").attr("stroke-width", 6).attr("opacity", 0.35);
+    svg.append("line").attr("x1", gx - 6).attr("x2", gx + 6).attr("y1", y(q.q50)).attr("y2", y(q.q50)).attr("stroke", "var(--amber)").attr("stroke-width", 1.6);
+    svg.append("text").attr("class", "plan-num").attr("x", gx - 8).attr("y", y(q.q95) - 5).attr("text-anchor", "end").attr("fill", "var(--amber)").text(label);
+  };
+  if (epa) {
+    r.histories.forEach((h, i) => svg.append("path").attr("class", "hist-line").attr("stroke", HIST_COLORS[i]).attr("stroke-width", i === S.hist ? 1.8 : 0.9)
+      .attr("opacity", i === S.hist ? 0.95 : 0.45).attr("d", d3.line().x((d, j) => x(r.days[j])).y((d) => y(d))(h.curve)));
+    glyph(x(27), r.qoi.quantiles, "forecast · day 27 (simulated)");
+    r.plan.forEach((p) => { const j = r.days.indexOf(p.day); const yy = y(r.bands.q50[j]);
+      svg.append("circle").attr("class", "plan-mark").attr("cx", x(p.day)).attr("cy", yy).attr("r", 7);
+      svg.append("text").attr("class", "plan-num").attr("x", x(p.day)).attr("y", yy - 10).attr("text-anchor", "middle").text(p.rank); });
+  } else {
+    [[r.thresholds.federal_mcl, "5 µg/L federal MCL"], [r.thresholds.california_mcl, "1 µg/L CA MCL"]].forEach(([v, l]) => {
+      svg.append("line").attr("class", "thr").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v));
+      svg.append("text").attr("class", "thr-l").attr("x", W - m.r - 2).attr("y", y(v) - 3).attr("text-anchor", "end").text(l);
+    });
+    glyph(x(93), r.qoi.quantiles, "forecast · day 90 + 72 h");
+    r.plan.forEach((p) => { const cx = x(p.t_start + p.tau);
+      svg.append("line").attr("class", "plan-mark").attr("x1", cx).attr("x2", cx).attr("y1", m.t + 10).attr("y2", H - m.b).attr("stroke-dasharray", "2 3");
+      svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6).attr("text-anchor", "middle").text(`${p.rank}·${TAU_LABEL(p.tau)}`); });
+  }
+  const ov = svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent");
+  ov.on("mousemove", (e) => { const xv = x.invert(d3.pointer(e)[0]); const s = series.reduce((a, b) => (Math.abs(b.x - xv) < Math.abs(a.x - xv) ? b : a));
+    showTip(e, `<b>${epa ? "day " + s.x : "72-h test drawn day " + fmt(s.x)}</b> · SIMULATED forecast<br>median ${fmt(s.q50)} ${U()}<br>90% interval ${fmt(s.q05)} – ${fmt(s.q95)}<br><span style="color:var(--ink-3)">prior 90%: ${fmt(s.p05)} – ${fmt(s.p95)}</span>`); })
+    .on("mouseleave", hideTip);
+  const dots = svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", (d) => (d.nd ? "pt-hold" : d.cls)).attr("cx", (d) => x(d.x)).attr("cy", (d) => y(d.y)).attr("r", 4.2);
+  dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
+  svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
+  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : "72-h stagnation first draw · forecast";
+  $("#ev-sub").textContent = epa ? "days after soak · each point = water after the preceding stagnation" : "day the sample is drawn · simulated site";
+  $("#ev-key").innerHTML = epa
+    ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(150,175,205,.07);border-color:rgba(150,175,205,.3)"></i>prior</span>`
+    : `<span><i class="k-dot" style="background:var(--violet)"></i>simulated result</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`;
+  if (!epa) svg.selectAll(".pt-obs").style("fill", "var(--violet)");
+  if (S.frames) moveEvidencePlayhead(S.tNow ?? -1);
+}
+function moveEvidencePlayhead(t) {
+  if (!EV) return; const el = document.getElementById("ev-play"); if (!el) return;
+  const xx = t >= 0 ? EV.x(S.mode === "epa" ? t : t) : -10; el.setAttribute("x1", xx); el.setAttribute("x2", xx);
+}
+addEventListener("resize", () => { drawEvidence(); drawCandidates(); });
+
+// ------------------------------------------------------------------ chapter 2: evidence
+function renderCh2() {
+  const r = R(), body = $("#ch2-body");
+  if (S.mode === "epa") {
+    $("#ch2-title").textContent = "Real EPA measurements, deliberately sparse.";
+    const cases = S.meta.epa_cases.map((c) => `<option value="${c.sheet}" ${c.sheet === S.epa.sheet ? "selected" : ""}>${c.sheet} · ${c.label}</option>`).join("");
+    body.innerHTML = `
+      <p>US EPA researchers soaked pipe segments in benzene-contaminated water and then measured how much came back out after repeated water changes (Haupert et al., 2023). The data are <b>public domain</b>. We give the model only the first days and keep the rest hidden, to test it the way a field investigation would work.</p>
+      <div class="ctl"><label for="sheet">Pipe experiment</label><select id="sheet">${cases}</select></div>
+      <div class="callout ok"><b>${r.observed_days.length} measured values in use</b> (days ${r.observed_days.join(", ")}). Day 27 is the hidden forecast target. Tick a day to add it; untick to remove it.</div>
+      <div class="scroll-table"><table class="data"><thead><tr><th>use</th><th>day</th><th>stagnation before</th><th>measured mg/L</th><th></th></tr></thead><tbody>
+      ${r.points.map((p, i) => { const prev = i ? r.days[i] - r.days[i - 1] : null; const hidden = p.role !== "observed" && !S.epa.showHoldout && !(p.role === "target" && r.qoi.measured != null);
+        return `<tr class="${p.role === "observed" ? "is-obs" : p.role === "target" ? "is-target" : ""}"><td>${p.role === "target" ? "–" : `<input type="checkbox" data-day="${p.day}" ${p.role === "observed" ? "checked" : ""} aria-label="use day ${p.day}">`}</td>
+        <td>${p.day}</td><td>${prev == null ? "end of soak" : prev + " d"}</td><td>${hidden ? "<span style='color:var(--ink-3)'>hidden</span>" : fmt(p.value)}</td>
+        <td class="txt">${p.role === "target" ? "forecast target" : S.epa.revealed.includes(p.day) ? "revealed" : ""}</td></tr>`; }).join("")}
+      </tbody></table></div>
+      <p><label class="note"><input type="checkbox" id="show-hold" ${S.epa.showHoldout ? "checked" : ""}> Show held-out EPA measurements on the chart (they stay out of the model)</label></p>
+      <p class="small">The dataset reports values as % of C₀. We convert them to mg/L using the paper's Table 1 fitted C₀ (${r.case.C0} mg/L). The ${r.case.wall_cm} cm wall thickness is inferred, because the supporting information was not accessible. The ${r.diagnostics.dl} mg/L detection limit is an assumption.</p>`;
+    $("#sheet").onchange = (e) => { S.epa.sheet = e.target.value; S.epa.observed = [0, 1, 2, 3]; S.epa.revealed = []; S.hist = 0; $("#reveal-out").innerHTML = ""; refresh(); };
+    body.querySelectorAll("input[data-day]").forEach((cb) => (cb.onchange = () => {
+      const d = +cb.dataset.day; S.epa.observed = cb.checked ? [...S.epa.observed, d] : S.epa.observed.filter((x) => x !== d);
+      if (!S.epa.observed.length) { cb.checked = true; S.epa.observed = [d]; toast("Keep at least one measurement.", true); return; }
+      refresh();
+    }));
+    $("#show-hold").onchange = (e) => { S.epa.showHoldout = e.target.checked; renderCh2(); drawEvidence(); };
+  } else {
+    $("#ch2-title").textContent = "A simulated service line you can edit.";
+    body.innerHTML = `
+      <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
+      <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
+      <table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
+      ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-label="flush day"></td>
+        <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3, 7].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
+        <td><input type="text" value="${o.value ?? ""}" placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
+        <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove">×</button></td></tr>`).join("")}
+      </tbody></table>
+      <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
+      <div class="ctl"><label for="objective">Decision focus</label><select id="objective"><option value="exceed" ${S.field.objective === "exceed" ? "selected" : ""}>Would a 72-h first draw on day 90 exceed the threshold? (modelled)</option><option value="qoi_var" ${S.field.objective === "qoi_var" ? "selected" : ""}>Narrow the day-90 72-h forecast</option></select></div>
+      <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
+      <p class="small">Pipe: ¾″ HDPE, inner diameter ${r.geometry.id_in} in, wall ${r.geometry.wall_cm} cm (assumed). The 0.5 µg/L detection limit is an assumption; no source states one.</p>`;
+    body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
+      const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
+      if (k === "value") {
+        if (v === "" || /^nd$/i.test(v)) o.value = null;
+        else if (!isFinite(+v) || +v < 0) { toast("Enter a non-negative number, or leave blank for a non-detect.", true); el.value = o.value ?? ""; return; }
+        else o.value = +v;
+      } else o[k] = +el.value;
+      o.source = "user";
+    }));
+    body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true); S.field.obs.splice(+b.dataset.del, 1); refresh(); }));
+    $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(365, (lastO?.t_start ?? 0) + 7), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
+    $("#rerun").onclick = refresh;
+    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); refresh(); };
+    $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
+    $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
+  }
+}
+
+// ------------------------------------------------------------------ chapter 3: histories
+function ringCanvas(cv, Cp, fr, scaleMax, size = 58) {
+  const dpr = 2, s = size; cv.width = s * dpr; cv.height = s * dpr; cv.style.width = s + "px"; cv.style.height = s + "px";
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ro = fr.outer_radius_cm, k = (s / 2 - 1) / ro;
+  g.clearRect(0, 0, s, s);
+  for (let j = Cp.length - 1; j >= 0; j--) {
+    const v = Cp[j], t = v > 0 ? Math.max(0, Math.min(1, (Math.log10(v / scaleMax) + 3) / 3)) : 0;
+    const [r, gg, b] = contaminationColor(t);
+    g.beginPath(); g.arc(s / 2, s / 2, fr.r_faces[j + 1] * k, 0, Math.PI * 2); g.fillStyle = `rgb(${r * 255},${gg * 255},${b * 255})`; g.fill();
+  }
+  g.beginPath(); g.arc(s / 2, s / 2, fr.inner_radius_cm * k, 0, Math.PI * 2); g.fillStyle = "#0a1322"; g.fill();
+  g.strokeStyle = "rgba(200,215,235,.35)"; g.lineWidth = 0.6; g.stroke();
+}
+function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start") || fr.frames.at(-1); }
+async function renderHistList() {
+  const r = R(), box = $("#hist-list"); box.innerHTML = "";
+  const d = r.diagnostics;
+  $("#ch3-diag").innerHTML = `<div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">histories simulated</div></div>
+    <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective histories still consistent</div></div>
+    <div><div class="v">${d.mismatch ? "yes" : "no"}</div><div class="l">model mismatch (χ² ${fmt(d.best_chi2, 2)} vs ${fmt(d.chi2_threshold, 3)})</div></div></div>
+    ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
+  for (const [i, h] of r.histories.entries()) {
+    const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
+    row.innerHTML = `<canvas></canvas><div><div class="t"><span style="color:${HIST_COLORS[i]}">●</span> History ${i + 1}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days</div>
+      <div class="m">D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)} · relative weight ${fmt(h.rel_weight, 2)}</div></div>`;
+    row.onclick = () => selectHist(i); box.appendChild(row);
+  }
+  await Promise.all(r.histories.map(async (h, i) => {
+    try { const fr = await fetchFrames(h); const cv = box.children[i]?.querySelector("canvas"); if (cv) ringCanvas(cv, startFrame(fr).Cp, fr, scaleMaxFor(h)); } catch {}
+  }));
+  const mh = r.marginal_hists, names = { C_exp: `exposure conc. (${U()})`, T_exp_days: "exposure duration (d)", D_cm2_s: "diffusivity D (cm²/s)", K: "partition K" };
+  const truth = S.mode === "epa" ? { C_exp: r.truth_protocol.C0_mgL_fitted, T_exp_days: r.truth_protocol.soak_days, D_cm2_s: r.truth_protocol.D_cm2_s, K: r.truth_protocol.K } : null;
+  const mg = $("#marg"); mg.innerHTML = "";
+  for (const k of ["C_exp", "T_exp_days", "D_cm2_s", "K"]) {
+    const h = mh[k], q = r.marginals[k];
+    const div = document.createElement("div");
+    div.innerHTML = `<div class="mt"><span>${names[k]}</span><span class="mono">${k === "D_cm2_s" ? fmtD(q[1]) : fmt(q[1])}</span></div>`;
+    const W = 190, H = 46, svg = d3.select(div).append("svg").attr("width", W).attr("height", H);
+    const n = h.post.length, x = d3.scaleLinear([0, n], [0, W]), ym = Math.max(d3.max(h.post), d3.max(h.prior));
+    const y = d3.scaleLinear([0, ym], [H - 12, 2]);
+    svg.selectAll(".p").data(h.prior).join("rect").attr("x", (d, i) => x(i)).attr("width", W / n - 1).attr("y", (d) => y(d)).attr("height", (d) => H - 12 - y(d)).attr("fill", "rgba(150,175,205,.13)");
+    svg.selectAll(".q").data(h.post).join("rect").attr("x", (d, i) => x(i) + 1).attr("width", W / n - 3).attr("y", (d) => y(d)).attr("height", (d) => H - 12 - y(d)).attr("fill", "rgba(240,176,76,.75)");
+    svg.append("line").attr("x1", 0).attr("x2", W).attr("y1", H - 12).attr("y2", H - 12).attr("stroke", "var(--rule-2)");
+    const lo = h.edges[0], hi = h.edges.at(-1);
+    const lab = (v) => (k === "D_cm2_s" ? fmtD(v) : fmt(v, 2));
+    svg.append("text").attr("x", 0).attr("y", H - 1).attr("fill", "var(--ink-3)").style("font-size", "10px").style("font-family", "var(--mono)").text(lab(lo));
+    svg.append("text").attr("x", W).attr("y", H - 1).attr("text-anchor", "end").attr("fill", "var(--ink-3)").style("font-size", "10px").style("font-family", "var(--mono)").text(lab(hi));
+    if (truth) { const tv = truth[k]; const pos = h.log ? (Math.log(tv) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : (tv - lo) / (hi - lo);
+      svg.append("line").attr("x1", pos * W).attr("x2", pos * W).attr("y1", 0).attr("y2", H - 12).attr("stroke", "var(--teal)").attr("stroke-dasharray", "2 2").append("title").text(`Lab protocol / Table 1: ${lab(tv)} (C0 and D are the paper's fitted values)`); }
+    mg.appendChild(div);
+  }
+  mg.insertAdjacentHTML("beforeend", truth
+    ? `<p class="small" style="grid-column:1/-1">Amber shows the posterior given the data, grey the prior. The dashed teal line is the lab's actual protocol (Table 1), which the model never sees. The amber stays wide on exposure duration: <em>the data alone do not determine the history.</em></p>`
+    : `<p class="small" style="grid-column:1/-1">Amber shows the posterior, grey the prior. The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
+}
+
+// ------------------------------------------------------------------ chapter 4: optimizer
+function drawCandidates() {
+  const r = R(); if (!r) return; const svg = d3.select("#cand-svg"); svg.selectAll("*").remove();
+  const W = Math.max(280, $("#ch-4").clientWidth - 60);
+  if (!r.candidates.length) { svg.attr("height", 0); return; }
+  if (S.mode === "epa") {
+    const H = 150, m = { l: 40, r: 6, t: 16, b: 30 };
+    svg.attr("width", W).attr("height", H);
+    const c = r.candidates, x = d3.scaleBand(c.map((d) => d.day), [m.l, W - m.r]).padding(0.25);
+    const y = d3.scaleLinear([0, d3.max(c, (d) => d.reduction) * 1.15 || 1], [H - m.b, m.t]);
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3, "~g").tickSizeOuter(0));
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected reduction in forecast variance, if analysed alone");
+    svg.append("text").attr("class", "axlabel").attr("x", W - m.r).attr("y", H - 2).attr("text-anchor", "end").text("extraction day");
+    const rank = Object.fromEntries(r.plan.map((p) => [p.day, p.rank]));
+    svg.selectAll("rect.b").data(c).join("rect").attr("x", (d) => x(d.day)).attr("width", x.bandwidth()).attr("y", (d) => y(Math.max(0, d.reduction))).attr("height", (d) => y(0) - y(Math.max(0, d.reduction)))
+      .attr("fill", (d) => (rank[d.day] ? "var(--teal)" : "rgba(150,175,205,.28)"))
+      .on("mousemove", (e, d) => showTip(e, `<b>Day ${d.day}</b>${rank[d.day] ? ` · plan pick ${rank[d.day]}` : ""}<br>variance reduction ${fmt(d.reduction)}<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} mg/L (simulated)`)).on("mouseleave", hideTip);
+    svg.selectAll("text.r").data(c.filter((d) => rank[d.day])).join("text").attr("class", "plan-num").attr("x", (d) => x(d.day) + x.bandwidth() / 2).attr("y", (d) => y(Math.max(0, d.reduction)) - 4).attr("text-anchor", "middle").text((d) => rank[d.day]);
+  } else {
+    const starts = [...new Set(r.candidates.map((c) => c.t_start))].sort((a, b) => a - b), taus = [...new Set(r.candidates.map((c) => c.tau))].sort((a, b) => a - b);
+    const H = 44 + taus.length * 24, m = { l: 48, r: 6, t: 18, b: 22 };
+    svg.attr("width", W).attr("height", H);
+    const x = d3.scaleBand(starts, [m.l, W - m.r]).padding(0.08), y = d3.scaleBand(taus, [m.t, H - m.b]).padding(0.1);
+    const mx = d3.max(r.candidates, (d) => d.reduction) || 1, col = d3.scaleLinear([0, mx], ["rgba(67,198,182,0.05)", "rgba(67,198,182,0.85)"]);
+    const chosen = Object.fromEntries(r.plan.map((p) => [`${p.t_start}|${p.tau}`, p.rank]));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
+    svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat(TAU_LABEL).tickSizeOuter(0));
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected uncertainty reduction · flush day × stagnation");
+    svg.selectAll("rect.c").data(r.candidates).join("rect").attr("x", (d) => x(d.t_start)).attr("y", (d) => y(d.tau)).attr("width", x.bandwidth()).attr("height", y.bandwidth())
+      .attr("fill", (d) => col(Math.max(0, d.reduction))).attr("stroke", (d) => (chosen[`${d.t_start}|${d.tau}`] ? "var(--teal)" : "none")).attr("stroke-width", 1.5)
+      .on("mousemove", (e, d) => showTip(e, `<b>Flush day ${d.t_start}, ${TAU_LABEL(d.tau)} stagnation</b><br>uncertainty reduction ${fmt(d.reduction)}<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} µg/L (simulated)`)).on("mouseleave", hideTip);
+    svg.selectAll("text.r").data(r.candidates.filter((d) => chosen[`${d.t_start}|${d.tau}`])).join("text").attr("class", "plan-num").attr("fill", "var(--ink)")
+      .attr("x", (d) => x(d.t_start) + x.bandwidth() / 2).attr("y", (d) => y(d.tau) + y.bandwidth() / 2 + 3.5).attr("text-anchor", "middle").text((d) => chosen[`${d.t_start}|${d.tau}`]);
+  }
+}
+function renderCh4() {
+  const r = R(), epa = S.mode === "epa";
+  $("#budget").value = epa ? S.epa.budget : S.field.budget; $("#budget-v").textContent = $("#budget").value;
+  const q = r.qoi.quantiles;
+  $("#ch4-intro").innerHTML = epa
+    ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmt(q.q05)}–${fmt(q.q95)} mg/L (90%, simulated).`
+    : `The decision: which stagnation tests to run, and when. For every candidate it simulates the outcomes under all plausible histories, then scores how much each would settle ${S.field.objective === "exceed" ? `whether a 72-h first draw on day 90 would exceed ${S.field.threshold} µg/L (modelled probability now ${fmt(r.qoi.p_exceed, 2)})` : "the day-90 forecast"}.`;
+  drawCandidates();
+  $("#plan").innerHTML = r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
+      <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
+      <div class="why">${p.why}</div>
+      ${p.rank === 1 ? `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>` : ""}
+    </div></div>`).join("") || `<p class="small">No feasible candidates within this budget.</p>`;
+  $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
+}
+$("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);
+$("#budget").onchange = (e) => { if (S.mode === "epa") S.epa.budget = +e.target.value; else S.field.budget = +e.target.value; refresh(); };
+
+async function reveal(key) {
+  const before = R(), q0 = before.qoi.quantiles, firstBefore = before.plan[0];
+  if (S.mode === "epa") { const d = +key; S.epa.observed.push(d); S.epa.revealed.push(d); }
+  else {
+    const [a, b] = key.split("|").map(Number);
+    const res = await api("/api/field/reveal", { t_start: a, tau: b, ...before.geometry });
+    S.field.obs.push({ t_start: a, tau: b, value: res.value, dl: res.dl, source: "simulated" });
+  }
+  await refresh();
+  const r = R(), q1 = r.qoi.quantiles, nxt = r.plan[0];
+  const got = S.mode === "epa" ? r.points.find((p) => p.day === +key) : S.field.obs.at(-1);
+  const w0 = q0.q95 / q0.q05, w1 = q1.q95 / q1.q05;
+  const lab = (p) => (p ? (S.mode === "epa" ? "day " + p.day : "day " + p.t_start + " · " + TAU_LABEL(p.tau)) : "none left");
+  const out = { key, value: got.value, q0, q1, w0, w1, before: lab(firstBefore), after: lab(nxt) };
+  $("#reveal-out").innerHTML = `<div class="callout ok"><b>${S.mode === "epa" ? `MEASURED (EPA): day ${key} = ${fmt(got.value)} mg/L.` : `SIMULATED result: ${got.value == null ? "non-detect (< " + got.dl + ")" : fmt(got.value) + " µg/L"}.`}</b> The histories were re-weighted.<br>
+    <span class="change">90% forecast: <span class="from">${fmt(q0.q05)}–${fmt(q0.q95)}</span> → <span class="to">${fmt(q1.q05)}–${fmt(q1.q95)}</span> ${U()} (max/min ×${fmt(w0, 3)} → ×${fmt(w1, 3)})</span><br>
+    <span class="change">Next best measurement: <span class="from">${out.before}</span> → <span class="to">${out.after}</span></span></div>`;
+  toast("New observation added · histories re-weighted · plan recomputed");
+  window.dispatchEvent(new CustomEvent("pm:reveal", { detail: out }));
+  return out;
+}
+
+// ------------------------------------------------------------------ chapter 5: baselines + benchmark
+function renderCh5() {
+  const r = R(), epa = S.mode === "epa";
+  const key = epa ? "expected_var" : "expected_objective";
+  const st = r.strategies; if (!st.length) { $("#strat").innerHTML = ""; $("#bench").innerHTML = ""; return; }
+  const mx = d3.max(st, (s) => s[key]) || 1;
+  $("#ch5-intro").innerHTML = epa
+    ? `Expected remaining uncertainty in the day-27 forecast after each strategy's ${r.budget} analyses (preposterior Monte Carlo; lower is better). All strategies start from the same data and choose from the same candidates. The conventional strategy prefers samples taken after 72 hours or more of stagnation.`
+    : `Expected remaining uncertainty (${S.field.objective === "exceed" ? "binary entropy of the exceedance question, bits" : "variance of the log forecast"}) after each strategy's ${r.budget} tests. Lower is better. All strategies start from the same data and follow the same feasibility rules and budget.`;
+  $("#strat").innerHTML = `<div class="subhead">Model-based expected uncertainty · ${epa ? "EPA case" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
+      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${(100 * s[key]) / mx}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
+      <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
+  if (epa) renderBench(); else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
+}
+async function loadBench(b) {
+  if (!S.epa.bench || S.epa.bench.budget !== b) S.epa.bench = await api(`/api/epa/benchmark?budget=${b}`);
+  return S.epa.bench;
+}
+async function renderBench() {
+  const b = Math.min(Math.max(S.epa.budget, 1), 6), box = $("#bench");
+  if (!S.epa.bench || S.epa.bench.budget !== b) box.innerHTML = `<p class="small">Running the real-data benchmark (4 EPA pipes × 6 strategies)…</p>`;
+  let B; try { B = await loadBench(b); } catch (e) { box.innerHTML = `<div class="callout warn">${e.message}</div>`; return; }
+  const best = d3.min(B.pooled, (p) => p.mean_log_width90);
+  const pct = (le) => `${fmt(100 * (Math.exp(le) - 1), 2)}%`;
+  box.innerHTML = `<div class="subhead">Measured outcome · 4 EPA pipes · ${B.budget} extra analyses each</div>
+    <p class="small">Each strategy gets days 0–3, chooses ${B.budget} more, and receives the <b>measured</b> values. It then forecasts the held-out day-27 measurement. The columns give the typical error of the median forecast, the width of the 90% interval (as a max/min ratio), and how often that interval contained the measured value.</p>
+    <table class="data"><thead><tr><th>strategy</th><th>median error</th><th>90% width</th><th>coverage</th></tr></thead><tbody>
+    <tr><td class="txt">No extra analyses</td><td>${pct(B.no_extra.mean_abs_log_err)}</td><td>×${fmt(Math.exp(B.no_extra.mean_log_width90), 3)}</td><td>${fmt(B.no_extra.coverage90 * 100, 3)}%</td></tr>
+    ${B.pooled.map((p) => `<tr class="${p.strategy === "optimizer" ? "is-obs" : ""}"><td class="txt">${p.name}</td><td>${pct(p.mean_abs_log_err)}</td><td>×${fmt(Math.exp(p.mean_log_width90), 3)}${p.mean_log_width90 === best ? " ◂ narrowest" : ""}</td><td>${fmt(p.coverage90 * 100, 3)}%</td></tr>`).join("")}
+    </tbody></table>
+    <div class="callout">${honestRead(B)} <span style="color:var(--ink-3)">${B.caveat}</span></div>`;
+}
+function honestRead(B) {
+  const o = B.pooled.find((p) => p.strategy === "optimizer"), c = B.pooled.find((p) => p.strategy === "conventional");
+  const narrower = o.mean_log_width90 < c.mean_log_width90, moreAcc = o.mean_abs_log_err < c.mean_abs_log_err;
+  return `<b>Honest read:</b> ${narrower ? "the optimizer's intervals are narrower than the conventional 72-h choice's" : "the conventional choice's intervals are at least as narrow as the optimizer's"}${moreAcc ? ", and its median error is smaller." : ", <b>but the conventional choice has the smaller median error here</b>."} Coverage: optimizer ${fmt(o.coverage90 * 100, 3)}%, conventional ${fmt(c.coverage90 * 100, 3)}%.`;
+}
+
+// ------------------------------------------------------------------ chapter 7 + export
+function renderStatic() {
+  $("#lim").innerHTML = S.meta.limitations.map((l) => `<li>${l}</li>`).join("");
+  $("#refs").innerHTML = S.meta.references.map((r) => `<div>${r.replace(/doi:(\S+)/, (m, d) => `<a href="https://doi.org/${d.replace(/[.,]$/, "")}" target="_blank" rel="noopener">doi:${d}</a>`)}</div>`).join("") +
+    `<div>Field context: OHA 2020; ASCE 2021 (Santa Rosa / Paradise); Solomon et al. 2021. See research/ in the repository.</div>`;
+}
+async function exportPlan() {
+  const r = R(); if (!r) return;
+  busy(true);
+  try {
+    const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
+    if (!res.ok) throw new Error((await res.json()).detail);
+    download(await res.blob(), "pipememory_investigation_plan.md");
+    toast("Investigation plan downloaded");
+  } catch (e) { toast("Export failed: " + e.message, true); } finally { busy(false); }
+}
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+$("#btn-export").onclick = exportPlan; $("#btn-export-2").onclick = exportPlan;
+$("#btn-export-json").onclick = () => download(new Blob([JSON.stringify(R(), null, 1)], { type: "application/json" }), "pipememory_state.json");
+
+// ------------------------------------------------------------------ mode + refresh
+async function refresh() {
+  try {
+    if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget });
+    else S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold });
+  } catch (e) { toast(e.message, true); return; }
+  const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
+  renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
+}
+async function setMode(m) {
+  if (S.mode === m && R()) return;
+  S.mode = m; S.hist = 0; pause(); S.frames = null;
+  $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field");
+  $("#reveal-out").innerHTML = "";
+  if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
+}
+$("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field");
+
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && document.querySelectorAll(".chapter").forEach((c) => c.classList.toggle("active", c === e.target))), { rootMargin: "-40% 0px -55% 0px" });
+document.querySelectorAll(".chapter").forEach((c) => io.observe(c));
+
+// ------------------------------------------------------------------ guided demo (follows the 2-minute script)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function scrollCh(n) { document.getElementById("ch-" + n).scrollIntoView({ behavior: "smooth", block: "start" }); }
+const TOUR = [
+  { k: "01 · after the headlines", h: "The wildfire is gone, but the pipes remember.", p: "Flushing replaces the water, but benzene stays stored in the plastic wall. This cutaway is our solver's computed concentration across the wall for one plausible history. Watch the soak, the flushes, and the rebound during each stagnation.",
+    go: async () => { await setMode("epa"); scrollCh(1); setFrame(0); play(); } },
+  { k: "02 · real evidence", h: "Four real EPA measurements.", p: "A ¾″ HDPE pipe from the EPA study. The model sees days 0–3 only. Everything later stays hidden, including the day-27 rebound we will forecast.",
+    go: async () => { pause(); scrollCh(2); } },
+  { k: "03 · competing histories", h: "Different pasts, same data.", p: "A short, intense exposure and a long, mild one both reproduce the first four days. But they leave different amounts of benzene in the wall, so they predict different rebounds.",
+    go: async () => { scrollCh(3); for (const i of [0, R().histories.length - 1]) { await selectHist(i); await sleep(900); } } },
+  { k: "04 · the optimizer", h: "Which analysis is worth the lab's time?", p: "For every candidate day the optimizer simulates the possible lab results under all plausible histories. It picks the analysis expected to narrow the day-27 forecast the most. The teal bars are the plan.",
+    go: async () => { scrollCh(4); } },
+  { k: "05 · reveal & update", h: "A real measurement changes the plan.", p: "We reveal the measured EPA value for the top pick. The histories are re-weighted, the forecast narrows, and the next recommendation is recomputed.",
+    go: async () => { scrollCh(4); const b = document.querySelector("[data-reveal]"); if (b) await reveal(b.dataset.reveal); } },
+  { k: "06 · against convention", h: "Scored against measured data.", p: "Same budget for every strategy, with each forecast checked against the measured day-27 value it never saw. Where the conventional schedule does as well or better, we say so.",
+    go: async () => { scrollCh(5); } },
+  { k: "07 · scope", h: "Decision support, honestly scoped.", p: "It covers benzene in polyethylene only, uses stagnant-pipe physics, and rests on lab-scale evidence. It does not certify water as safe. It answers one neglected question: what to measure next.",
+    go: async () => { scrollCh(7); } },
+];
+let tourI = 0;
+async function tourGo(i) {
+  tourI = Math.max(0, Math.min(TOUR.length - 1, i)); const t = TOUR[tourI];
+  $("#tour-k").textContent = t.k; $("#tour-h").textContent = t.h; $("#tour-p").textContent = t.p;
+  $("#tour-dots").innerHTML = TOUR.map((_, j) => `<i class="${j === tourI ? "on" : ""}"></i>`).join("");
+  $("#tour-prev").disabled = tourI === 0; $("#tour-next").textContent = tourI === TOUR.length - 1 ? "Finish" : "Next";
+  $("#tour").classList.add("on");
+  try { await t.go(); } catch (e) { toast(e.message, true); }
+}
+$("#btn-tour").onclick = () => tourGo(0);
+$("#tour-next").onclick = () => (tourI === TOUR.length - 1 ? $("#tour").classList.remove("on") : tourGo(tourI + 1));
+$("#tour-prev").onclick = () => tourGo(tourI - 1);
+$("#tour-close").onclick = () => $("#tour").classList.remove("on");
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
+
+// Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
+window.PM = { S, R, U, fmt, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+
+(async function boot() {
+  try {
+    S.meta = await api("/api/meta");
+    S.field.obs = structuredClone(S.meta.field_default_observations);
+    renderStatic();
+    await refresh();
+    window.dispatchEvent(new Event("pm:ready"));
+    if (new URLSearchParams(location.search).has("tour")) tourGo(0);
+  } catch (e) { $("#pipe-loading").textContent = "Backend unavailable: " + e.message; toast(e.message, true); }
+})();

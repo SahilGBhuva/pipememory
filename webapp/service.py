@@ -425,6 +425,8 @@ def simulate_frames(id_in: float, wall_cm: float, D_cm2_s: float, K: float, ops:
     m = WallModel(geo, cm2s_to_cm2day(D_cm2_s), K, n_cells=n_cells, grid_stretch=1.5, outer_bc="sink")
     s = PipeState(m)
     total = sum(float(o.get("days", 0) or 0) for o in ops)
+    # frames are allotted by sqrt(duration) so short stagnations (where rebound happens) stay visible
+    wsum = sum(math.sqrt(max(float(o.get("days", 0) or 0), 0)) for o in ops) or 1.0
     if not (0 < total <= 3650):
         raise ValueError("Total duration must be between 0 and 3650 days.")
     frames, segments, samples = [], [], []
@@ -455,7 +457,7 @@ def simulate_frames(id_in: float, wall_cm: float, D_cm2_s: float, K: float, ops:
             raise ValueError("Durations must be positive.")
         if kind == "expose_batch":
             s.fill(C)
-        nsub = max(3, int(round(n_frames * days / total)))
+        nsub = max(6, int(round(n_frames * math.sqrt(days) / wsum)))
         dt = days / nsub
         for _ in range(nsub):
             if kind == "expose":

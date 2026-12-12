@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIPEMEMORY · pipe3d test page</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a1322; color: #cfd8e8;
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  .hud { position: fixed; left: 20px; bottom: 18px; display: grid; gap: 8px; pointer-events: none; }
+  .phase { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #8fa3c2; }
+  .phase b { color: #e8eefa; font-weight: 600; }
+  .legend { width: 260px; height: 10px; border-radius: 2px; }
+  .ticks { display: flex; justify-content: space-between; width: 260px; font-size: 11px; color: #8fa3c2; }
+  .caption { font-size: 11px; color: #6f81a0; }
+  .controls { position: fixed; right: 20px; bottom: 18px; }
+  button { background: #13203a; color: #cfd8e8; border: 1px solid #24365a; border-radius: 4px;
+    padding: 6px 10px; font: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="hud">
+  <div class="phase">Phase: <b id="phase">start</b> · Cw/C0 <b id="cw">0</b></div>
+  <div class="legend" id="legend"></div>
+  <div class="ticks"><span>≤10⁻³·max</span><span>10⁻²</span><span>10⁻¹</span><span>max</span></div>
+  <div class="caption">Synthetic test profile, not solver output.</div>
+</div>
+<div class="controls"><button id="rot">Auto-rotate: off</button></div>
+<script type="module">
+  import { PipeScene, COLORMAP_STOPS } from './js/pipe3d.js';
+
+  document.getElementById('legend').style.background =
+    `linear-gradient(90deg, ${COLORMAP_STOPS.map(([t, c]) => `${c} ${t * 100}%`).join(', ')})`;
+
+  const ri = 1.046, ro = 1.446, nf = 31;
+  const r_faces = Array.from({ length: nf }, (_, i) => ri + (ro - ri) * i / (nf - 1));
+  const rc = r_faces.slice(0, -1).map((r, i) => 0.5 * (r + r_faces[i + 1]));
+  const K = 23, C0 = 300, scaleMax = K * C0;
+
+  const ps = new PipeScene(document.getElementById('stage'), { background: 'navy' });
+  ps.setGeometry({ inner_radius_cm: ri, outer_radius_cm: ro, r_faces });
+  window.ps = ps;
+
+  let rot = false;
+  document.getElementById('rot').onclick = (e) => {
+    rot = !rot; ps.setAutoRotate(rot); e.target.textContent = `Auto-rotate: ${rot ? 'on' : 'off'}`;
+  };
+
+  // Synthetic 16 s loop: soak -> flush -> stagnation rebound -> flow.
+  const LOOP = 16;
+  const phaseEl = document.getElementById('phase'), cwEl = document.getElementById('cw');
+  function frame(now) {
+    const t = (now / 1000) % LOOP;
+    let phase, Cw, depth, deplete = 0;
+    if (t < 5) { phase = 'expose_batch'; depth = 0.008 + 0.04 * t / 5; Cw = C0 * (1 - 0.25 * t / 5); }
+    else if (t < 7) { phase = 'flush'; depth = 0.048; Cw = 0; deplete = (t - 5) / 2; }
+    else if (t < 12) { phase = 'stagnate'; depth = 0.048 + 0.012 * (t - 7) / 5; deplete = 1; Cw = C0 * 0.04 * (1 - Math.exp(-(t - 7) / 1.5)); }
+    else { phase = 'flow'; depth = 0.06; deplete = 1; Cw = C0 * 0.002; }
+    const Cp = rc.map((r) => {
+      const x = r - ri;
+      return scaleMax * 0.75 * Math.exp(-x / depth) * (1 - 0.7 * deplete * Math.exp(-x / 0.025));
+    });
+    ps.setState({ Cp, Cw, K, scaleMax, decades: 3, phase });
+    phaseEl.textContent = phase; cwEl.textContent = (Cw / C0).toExponential(1);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
