@@ -68,9 +68,13 @@ The EPA reference model is "available upon request", and the WRF plan is paywall
 - **Code verification against measured geometry.** We recovered SI Table S1, the measured inner radius and wall thickness of all 8 pipes. With it, and with no tuned parameters, our solver reproduces all 10 published model curves (Fig2a–d, Fig3a–b, Fig4) to RMS log error 0.0004–0.026. This shows we implement EPA's equations; it does not show the equations are right in the field.
   - Source: `results/table_s1_geometry_check.md`, `scripts/table_s1_geometry_check.py`, test `test_all_published_model_curves_reproduced_with_measured_geometry`.
   - It retires the earlier inferred 0.4 cm wall and 0.495 in PEX inner diameter.
-- **Retrospective lab hold-out (measured data, measured geometry).** Fitting log D on days 0–3 and predicting held-out days gives pooled RMS log 0.112 (about 11%, n = 62). When C0 is also refit on days 0–3, removing leakage from the paper's normalisation, RMS log is 0.163.
-  - Source: `results/epa_validation.md`.
-  - The independent audit (leakage, parameter uncertainty, autocorrelation, unknown soak duration, naive baseline) is in `results/epa_validation_audit.md`.
+- **Retrospective lab hold-out (measured data, measured geometry; independent audit in `results/epa_validation_audit.md`).**
+  - **Headline (leak-free):** fit log D and C0 on days 0–3, predict held-out days: pooled RMS log **0.163** (about 18% typical error, n = 62). Alternative leak-free normalisations give 0.152–0.162; calibrating on days 0–7 gives 0.142.
+  - **0.112 only with the paper's C0**, which was fitted on all days and so leaks later information (a leak of 0.051). Never quote 0.112 alone.
+  - **Why the leak-free fit is worse:** log D and log C0 correlate at 0.72–0.92 on 4 calibration points.
+  - **Intervals:** plug-in intervals under-cover (80/95% coverage 0.73/0.92). Propagating parameter uncertainty restores 0.94/0.97, but with wider bands (log SD 0.315). Residuals are autocorrelated (Durbin–Watson down to 0.37), so the effective n is about 31–42, and coverage is uncertain by about ±0.1.
+  - **Physics vs naive fits:** the physics clearly beats naive decay curves (best empirical baseline 0.417; on the rebound points 0.395 vs 0.128).
+  - **Real-data evidence for the ensemble:** when C0 is unknown, soak duration is **not identifiable** (the 95% interval covers the full 3–60 day grid on all four curves), and assuming a wrong soak gives 2–4× larger errors. That is real-data support for keeping an ensemble of histories and choosing discriminating measurements, rather than trusting one best fit.
 - **Engine tests.** The main session's tests plus independent adversarial tests (`tests/test_adversarial_engine.py`). Findings and their fix status are in `results/adversarial_engine_findings.md`.
 
 ## 5. Honesty rules for all public material
@@ -79,7 +83,7 @@ See `limitations_register.md`. The non-negotiable rules are:
 - Never say "validated" without "retrospective lab". Never present code verification as validation.
 - Never say the tool determines safety, lifts advisories or replaces required sampling. A nondetect is not proof of absence.
 - Never present simulated benchmark numbers as field performance. Disclose the inverse crime (the same model generates the truth and does the inference).
-- Report the no-leakage hold-out number (0.163) next to the leakage-prone one (0.112).
+- Lead with the leak-free hold-out number (0.163, about 18%). Mention 0.112 only with its leakage caveat. Say that sigma comes from Fig1, which contains the same pipes.
 - Cite EPA ORD for the physics and for the earlier single-sample prediction idea.
 
 ## 6. Residual risks before submission
