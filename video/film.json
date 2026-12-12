@@ -1,0 +1,18 @@
+{
+  "note": "Full-film edit map, seconds. twins: [film time, 3D plate time] keys, linear between them.",
+  "duration": 115,
+  "open_to": 11.0,
+  "twins": [[11.0, 1.0], [13.8, 2.6], [18.3, 2.95], [24.6, 6.6], [26.4, 6.75], [28.4, 8.55], [31.6, 10.45],
+            [32.1, 10.6], [38.6, 13.45], [39.2, 13.7], [43.0, 14.7], [44.7, 15.4], [45.5, 15.45], [47.6, 17.4], [47.9, 17.45]],
+  "scene_durations": [14, 16, 15, 17, 15, 16, 14, 8],
+  "app": [
+    {"from": 47.9, "to": 54.5, "scene": 3, "offset": 1.0, "speed": 1.0},
+    {"from": 54.5, "to": 60.0, "scene": 4, "offset": 2.0, "speed": 1.0},
+    {"from": 60.0, "to": 70.0, "scene": 5, "offset": 1.0, "speed": 1.0},
+    {"from": 70.0, "to": 82.5, "scene": 6, "offset": 1.0, "speed": 1.2},
+    {"from": 82.5, "to": 95.5, "scene": 7, "offset": 0.8, "speed": 1.0},
+    {"from": 95.5, "to": 107.5, "scene": 8, "offset": 0.3, "speed": 1.0}
+  ],
+  "close_from": 107.5,
+  "close_plate": 2.6
+}

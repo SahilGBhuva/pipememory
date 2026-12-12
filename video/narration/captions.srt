@@ -1,0 +1,100 @@
+1
+00:00:00,500 --> 00:00:09,239
+Eleven weeks after California's Camp Fire, one plastic water line still measured twenty-two hundred parts per billion of benzene.
+
+2
+00:00:09,239 --> 00:00:11,000
+The federal limit is five.
+
+3
+00:00:11,500 --> 00:00:13,959
+Flushing replaces the water, not the wall.
+
+4
+00:00:13,959 --> 00:00:18,000
+Plastic soaks benzene up, then slowly gives it back into clean water.
+
+5
+00:00:18,500 --> 00:00:20,906
+Take two pipes: same plastic, same size.
+
+6
+00:00:20,906 --> 00:00:23,673
+One met strong contamination for a single day.
+
+7
+00:00:23,673 --> 00:00:26,500
+The other, weaker contamination for two months.
+
+8
+00:00:27,000 --> 00:00:30,000
+Flush both, wait three days, sample.
+
+9
+00:00:30,000 --> 00:00:31,000
+Same result.
+
+10
+00:00:32,000 --> 00:00:35,403
+Eight weeks on, one is under the limit.
+
+11
+00:00:35,403 --> 00:00:40,201
+The other is four and a half times higher, and over it.
+
+12
+00:00:40,201 --> 00:00:45,000
+This is a simulation, built on EPA's pipe measurements.
+
+13
+00:00:45,500 --> 00:00:48,500
+So what should you measure next?
+
+14
+00:00:49,500 --> 00:00:51,430
+This is real EPA lab data.
+
+15
+00:00:51,430 --> 00:00:54,324
+PIPEMEMORY sees only four measurements.
+
+16
+00:00:54,324 --> 00:00:59,000
+Many histories fit them, and each predicts a different rebound.
+
+17
+00:01:00,000 --> 00:01:09,000
+It simulates what each possible next test might report, and picks the one that should narrow the forecast most.
+
+18
+00:01:10,000 --> 00:01:12,983
+Then we reveal that real result.
+
+19
+00:01:12,983 --> 00:01:21,000
+The forecast tightens, the plan changes, and the later measurement still lands inside.
+
+20
+00:01:23,000 --> 00:01:30,014
+On four EPA lab curves, it's effectively a tie with the usual seventy-two hour schedule.
+
+21
+00:01:30,014 --> 00:01:34,000
+In simulation it often helps, and sometimes loses.
+
+22
+00:01:36,000 --> 00:01:42,053
+A research prototype, checked only against EPA lab data: benzene, polyethylene, still water.
+
+23
+00:01:42,053 --> 00:01:46,000
+It never certifies water safe, or replaces required testing.
+
+24
+00:01:47,500 --> 00:01:51,719
+The wildfire is gone, but the pipes remember.
+
+25
+00:01:51,719 --> 00:01:55,000
+Now we can decide what to ask them.
+
