@@ -34,8 +34,9 @@ import numpy as np
 
 from src.inference.ensemble import (PRED_FLOOR, Prior, StagnationTest, build_ensemble, update,
                                     weighted_quantiles)
-from src.optimization.design import (Designer, baseline_conventional, baseline_max_concentration,
-                                     baseline_max_variance, baseline_random, baseline_uniform)
+from src.optimization.design import (EPA_DURATIONS, Designer, baseline_conventional, baseline_epa_durations,
+                                     baseline_late, baseline_max_concentration, baseline_max_variance,
+                                     baseline_random, baseline_uniform, baseline_weekly)
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day
 
 SIGMA = 0.15
@@ -51,15 +52,17 @@ INITIAL = StagnationTest(0.0, 3.0, "initial 72-h test")
 GEOM_ASSUMED = PipeGeometry(1.028, 0.308)
 GEOM_NOTE = '3/4" HDPE, inner radius 1.028 cm, wall 0.308 cm (measured, Haupert et al. 2023 SI Table S1).'
 REGIMES = ("in_prior", "mismatch", "out_of_prior")
-STRATEGIES = ["optimizer", "optimizer_adaptive", "conventional", "uniform", "random", "max_variance",
-              "max_concentration"]
+OPTIMIZERS = ["optimizer", "optimizer_adaptive", "optimizer_exceed", "optimizer_eig", "optimizer_history"]
+BASELINES = ["conventional", "weekly_72h", "uniform", "late_72h", "epa_durations", "random", "max_variance",
+             "max_concentration"]
+STRATEGIES = OPTIMIZERS + BASELINES
 
 
 def candidate_tests(window_end: float = WINDOW[1]) -> list[StagnationTest]:
-    """Feasible tests: start every 3 days from day 3; 6-h, 24-h or 72-h stagnation; finish by window_end."""
+    """Feasible tests: start every 3 days from day 3; 8/24/48/72-h stagnation (EPA 2021); finish by window_end."""
     out = []
     for t in np.arange(WINDOW[0], window_end, 3.0):
-        for tau in (0.25, 1.0, 3.0):
+        for tau in EPA_DURATIONS:
             if t + tau <= window_end:
                 out.append(StagnationTest(float(t), tau))
     return out
@@ -141,7 +144,13 @@ def _posterior_metrics(ens, executed, truth_vals: dict) -> dict:
     tq = truth_vals[QOI]
     pex = float(w[p > THRESHOLD].sum())
     texc = bool(tq > THRESHOLD)
-    return dict(
+    wp, wc = w.sum(axis=1), w.sum(axis=0)
+    mT = float(wp @ np.log(ens.phys[:, 2]))
+    mC = float(wc @ np.log(ens.conc))
+    sdT = float(np.sqrt(max(wp @ np.log(ens.phys[:, 2]) ** 2 - mT ** 2, 0)))
+    sdC = float(np.sqrt(max(wc @ np.log(ens.conc) ** 2 - mC ** 2, 0)))
+    hist = dict(post_mean_log_T=mT, post_mean_log_C=mC, post_sd_log_T=sdT, post_sd_log_C=sdC)
+    return hist | dict(
         abs_err_log_qoi=float(abs(lg(q50) - lg(tq))), covered90=bool(q5 <= tq <= q95),
         width90_log=float(lg(q95) - lg(q5)), p_exceed=pex, truth_exceed=texc,
         flagged=bool(pex >= FLAG_P), missed=bool(texc and pex < FLAG_P),
@@ -181,6 +190,9 @@ def run_truth(args) -> list[dict]:
                    tests=";".join(f"{t.t_start:g}+{t.tau:g}" for t in sorted(tests, key=lambda z: z.t_start)),
                    D=tr.D_cm2_s, K=tr.K, T_exp=tr.T_exp, C_exp=tr.C_exp)
         row.update(_posterior_metrics(ens, [INITIAL] + list(tests), chain))
+        # exposure-history recovery (meaningful only when the truth lies inside the prior)
+        row["abs_err_log_T"] = abs(row["post_mean_log_T"] - np.log(tr.T_exp))
+        row["abs_err_log_C"] = abs(row["post_mean_log_C"] - np.log(tr.C_exp))
         return row
 
     rows = [finish([], "initial_only", 0, 0.0)]
@@ -191,17 +203,30 @@ def run_truth(args) -> list[dict]:
         des = Designer(ens, QOI, SIGMA, DL, n_particles=n_particles, n_futures=n_futures, seed=seed + k)
         plan = des.greedy(cands, budget=B, now=WINDOW[0])
         t_opt = time.perf_counter() - t0
+        times = {"optimizer": t_opt}
+        alt = {}
+        for name, objective in (("optimizer_exceed", "exceed"), ("optimizer_eig", "eig"),
+                                ("optimizer_history", "history_var")):
+            t0 = time.perf_counter()
+            d_alt = Designer(ens, QOI, SIGMA, DL, n_particles=n_particles, n_futures=n_futures, seed=seed + k,
+                             objective=objective, threshold=THRESHOLD if objective == "exceed" else None)
+            alt[name] = d_alt.greedy(cands, budget=B, now=WINDOW[0]).tests
+            times[name] = time.perf_counter() - t0
         past = [INITIAL]
         picks = {
             "optimizer": plan.tests,
+            **alt,
             "conventional": baseline_conventional(cands, B, WINDOW[0], past=past),
+            "weekly_72h": baseline_weekly(cands, B, WINDOW[0], past=past),
             "uniform": baseline_uniform(cands, B, WINDOW[0], window_end, past=past),
+            "late_72h": baseline_late(cands, B, WINDOW[0], window_end, past=past),
+            "epa_durations": baseline_epa_durations(cands, B, WINDOW[0], window_end, past=past),
             "random": baseline_random(cands, B, WINDOW[0], seed=seed + 1000 * k + B, past=past),
             "max_variance": baseline_max_variance(des, cands, B, WINDOW[0], past=past),
             "max_concentration": baseline_max_concentration(des, cands, B, WINDOW[0], past=past),
         }
         for name, tests in picks.items():
-            rows.append(finish(tests, name, B, t_opt if name == "optimizer" else 0.0))
+            rows.append(finish(tests, name, B, times.get(name, 0.0)))
         # adaptive (receding horizon): plan the remaining budget, commit only the earliest test,
         # advance the clock to its draw; condition only on results already back from the lab.
         t0 = time.perf_counter()

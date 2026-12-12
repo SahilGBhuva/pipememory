@@ -296,3 +296,45 @@ def baseline_max_concentration(designer: Designer, cands, budget: int, now: floa
     """Heuristic: largest predicted median concentration ('sample where it looks worst')."""
     med = np.array([designer.predictive_median(c) for c in cands])
     return _fill_feasible(list(np.argsort(-med, kind="stable")), cands, budget, now, past)
+
+
+def _nearest_fill(cands, targets, tau_of, budget, now, past):
+    """Pick, for each target start time, the nearest feasible candidate with the requested tau."""
+    chosen, out = list(past), []
+    for k, tg in enumerate(targets):
+        if len(out) >= budget:
+            break
+        tau = tau_of(k)
+        pool = [c for c in cands if abs(c.tau - tau) < 1e-9 and c.t_start >= now - 1e-9]
+        for c in sorted(pool, key=lambda c: (abs(c.t_start - tg), c.t_start)):
+            if feasible([c], chosen, now)[0]:
+                out.append(c); chosen.append(c)
+                break
+    return out
+
+
+def baseline_weekly(cands, budget: int, now: float, tau: float = 3.0, interval: float = 7.0, past=()) -> list:
+    """Flush + 72-h stagnation repeated weekly from `now` (repeat-until-clear cadence; cadence assumed)."""
+    return _nearest_fill(cands, [now + interval * k for k in range(budget)], lambda k: tau, budget, now, past)
+
+
+def baseline_late(cands, budget: int, now: float, horizon: float, tau: float = 3.0, past=()) -> list:
+    """Back-to-back 72-h cycles packed at the END of the window, closest to the decision time."""
+    pool = sorted([c for c in cands if abs(c.tau - tau) < 1e-9 and c.t_start >= now - 1e-9
+                   and c.t_sample <= horizon + 1e-9], key=lambda c: -c.t_start)
+    chosen, out = list(past), []
+    for c in pool:
+        if len(out) >= budget:
+            break
+        if feasible([c], chosen, now)[0]:
+            out.append(c); chosen.append(c)
+    return sorted(out, key=lambda c: c.t_start)
+
+
+EPA_DURATIONS = (8 / 24, 1.0, 2.0, 3.0)  # EPA 2021 lists 8, 24, 48 and 72 h stagnation
+
+
+def baseline_epa_durations(cands, budget: int, now: float, horizon: float, past=()) -> list:
+    """Evenly spaced tests cycling through EPA's listed stagnation durations (8/24/48/72 h)."""
+    targets = np.linspace(now, max(now, horizon - 3.0), budget) if budget > 0 else []
+    return _nearest_fill(cands, list(targets), lambda k: EPA_DURATIONS[k % 4], budget, now, past)

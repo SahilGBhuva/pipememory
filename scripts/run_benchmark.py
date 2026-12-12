@@ -53,16 +53,24 @@ def summarise(df: pd.DataFrame, seed: int) -> dict:
         mean_t_last_sample=("t_last_sample", "mean"),
         mean_select_time_s=("select_time_s", "mean"),
         mean_censored=("n_censored", "mean"),
+        mean_n_tests=("n_tests", "mean"),
+        mean_abs_err_log_C=("abs_err_log_C", "mean"),
+        mean_abs_err_log_T=("abs_err_log_T", "mean"),
+        mean_post_sd_log_C=("post_sd_log_C", "mean"),
+        mean_post_sd_log_T=("post_sd_log_T", "mean"),
     ).reset_index()
     paired = []
     for (reg, win, B), g in df[df.budget > 0].groupby(["regime", "window_end", "budget"]):
-        piv = g.pivot(index="truth", columns="strategy", values="abs_err_log_qoi")
-        for opt in ("optimizer", "optimizer_adaptive"):
-            for base in ("conventional", "uniform", "random", "max_variance", "max_concentration"):
+      for metric in ("abs_err_log_qoi", "abs_err_log_C", "abs_err_log_T"):
+        piv = g.pivot(index="truth", columns="strategy", values=metric)
+        for opt in bm.OPTIMIZERS:
+            for base in bm.BASELINES + [o for o in bm.OPTIMIZERS if o != opt]:
                 if opt not in piv or base not in piv:
                     continue
+                if base in bm.OPTIMIZERS and opt != "optimizer":
+                    continue  # objective comparison: each alternative objective vs the default only
                 d = (piv[opt] - piv[base]).dropna().to_numpy()  # negative = optimizer better
-                paired.append(dict(regime=reg, window_end=win, budget=int(B), optimizer=opt, baseline=base,
+                paired.append(dict(metric=metric, regime=reg, window_end=win, budget=int(B), optimizer=opt, baseline=base,
                                    n=len(d), mean_diff=float(d.mean()), ci95=_boot_ci(d, rng),
                                    wins=int((d < -TIE).sum()), ties=int((np.abs(d) <= TIE).sum()),
                                    losses=int((d > TIE).sum())))
@@ -94,15 +102,20 @@ def write_md(df, summ, args, runtime, path: Path):
          "exposure, flowing use between tests, sigma 0.30); `out_of_prior` (one of D, exposure duration or "
          "concentration outside the prior).",
          "- Every strategy gets the same initial 72-h test at day 0, the same candidates (tests starting every 3 days "
-         "from day 3, 6/24/72-h stagnation, finished by the window end), the same budget, the same lab-noise draws "
+         "from day 3, 8/24/48/72-h stagnation as listed by EPA 2021, finished by the window end), the same budget, the same lab-noise draws "
          "per test and the same detection limit (0.5 ug/L, assumed).",
          "- Target (QoI): first-draw benzene after a 72-h stagnation on days 57-60. Threshold 5 ug/L (federal MCL). "
          "A line is *flagged* if P(QoI > 5) >= 10%; *missed* = truth exceeds but not flagged.",
-         "- `optimizer`: greedy expected-posterior-variance design, planned once. `optimizer_adaptive`: receding "
-         "horizon, re-plans after each test using only results back from the lab (5-day turnaround, assumed).",
-         "- Baselines: `conventional` (back-to-back 72-h stagnation cycles from day 3, per OHA 2020 / EPA 2021 "
-         "practice), `uniform` (72-h tests evenly spaced), `random`, `max_variance` (largest predictive spread, no "
-         "look-ahead), `max_concentration` (largest predicted value).", "",
+         "- Optimizers (greedy, information-only scoring, may leave budget unspent when no test helps): "
+         "`optimizer` = rebound-forecast uncertainty E[Var log QoI]; `optimizer_adaptive` = same, receding horizon, "
+         "re-plans using only results back from the lab (5-day turnaround, assumed); `optimizer_exceed` = expected "
+         "entropy of the exceedance decision; `optimizer_eig` = expected information gain about the whole scenario "
+         "(history + pipe parameters); `optimizer_history` = E[Var log C_exp + Var log T_exp] (exposure history).",
+         "- Conventional baselines: `conventional` (back-to-back 72-h cycles from day 3, OHA 2020 / EPA 2021 "
+         "practice), `weekly_72h` (one 72-h test per week, repeat-until-clear cadence), `uniform` (72-h tests evenly "
+         "spread over the window), `late_72h` (72-h tests packed just before the window end), `epa_durations` "
+         "(evenly spaced, cycling 8/24/48/72 h). Heuristics: `random`, `max_variance`, `max_concentration`.",
+         "- History recovery: abs err of the posterior mean of log C_exp and log T_exp against the hidden truth.", "",
          "## Aggregate metrics", "",
          "abs err = |log(posterior median QoI) - log(true QoI)| (0.1 is about 10%). cov90 = 90% interval coverage.",
          ""]
@@ -110,7 +123,8 @@ def write_md(df, summ, args, runtime, path: Path):
             "coverage90", "mean_width90_log", "brier", "missed_exceedances", "true_exceedances", "false_alarms",
             "mismatch_flag_rate", "mean_t_last_sample", "mean_select_time_s"]
     L.append(agg[cols].round(3).to_markdown(index=False))
-    L += ["", "## Paired comparison (same truths): optimizer minus baseline, abs log error", "",
+    L += ["", "## Paired comparison (same truths): optimizer minus comparator", "",
+          "metric abs_err_log_qoi = rebound forecast; abs_err_log_C / abs_err_log_T = exposure-history recovery.",
           "Negative = optimizer better. 95% bootstrap CI of the mean difference. Win/tie/loss with tie band +/-0.01.",
           ""]
     P = pd.DataFrame(summ["paired"])
@@ -138,7 +152,7 @@ def main():
     ap.add_argument("--seed", type=int, default=20261212)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--n-phys", type=int, default=300)
-    ap.add_argument("--n-conc", type=int, default=60)
+    ap.add_argument("--n-conc", type=int, default=90)
     ap.add_argument("--n-particles", type=int, default=1000)
     ap.add_argument("--n-futures", type=int, default=150)
     ap.add_argument("--out", default=str(ROOT / "results"))
