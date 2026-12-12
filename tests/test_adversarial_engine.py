@@ -512,10 +512,9 @@ def test_qoi_var_objective_not_dominated_by_subdetection_futures():
     assert share < 0.5
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING (812160e regression): clipping J(A) at 0 makes greedy stop after one "
-                   "test; the information-only plan leaves budget unspent and realises ~3x the error of the raw plan")
 def test_info_vs_raw_scoring_realized():
-    """Does F4b information-only scoring pick different tests, and are they better on realized error?"""
+    """Does information-only scoring pick sensible tests, and are they at least as good on realized error?
+    Strict xfail at 812160e (clip stopped greedy after 1 test, ~3x error); fixed in 5df94c9 (conditional gains)."""
     def raw_greedy(des, budget):
         chosen = []
         for _ in range(budget):
@@ -546,10 +545,9 @@ def test_info_vs_raw_scoring_realized():
         assert res[(floor, "info")][1] < res[(floor, "none")][1]
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: J(A) is now clipped at 0 instead of fixed: the additive correction "
-                   "still overshoots (raw posterior variance stays > 0), so the plan reports a 100% uncertainty "
-                   "reduction")
 def test_reported_expected_objective_is_valid(designer):
+    """Strict xfail at 1d8e874 (negative J) and 812160e (J clipped to 0 = '100% reduction'); fixed in 5df94c9:
+    PlanStep.expected_objective is the raw posterior objective under the chosen chain."""
     plan = designer.greedy(CANDS_U, budget=3, now=NOW)
     measure(f"verify-J prior={plan.prior_objective:.4f} steps expected_objective="
             f"{[round(s.expected_objective, 4) for s in plan.steps]} cumulative reduction="
@@ -593,25 +591,41 @@ def _subset_objective(des, planned, observed):
     return des._obj(LL, q)
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING (812160e regression): greedy stops ('no remaining feasible test is "
-                   "expected to reduce uncertainty') while a feasible test still has a large information-only gain "
-                   "under the same flush chain; the stop is caused by clipping J at 0")
 def test_greedy_does_not_stop_while_informative_tests_remain(designer):
+    """Strict xfail at 812160e (stopped with an 18.9%-of-prior gain left); fixed in 5df94c9. Also records the best
+    remaining gain relative to the CURRENT posterior objective (the stop rule is scaled to the prior objective)."""
     plan = designer.greedy(CANDS, budget=len(CANDS), now=NOW)
     chosen = plan.tests
     ok = feasible(CANDS, designer.past + chosen, NOW)
     gains = sorted(((_subset_objective(designer, chosen + [c], chosen)
                      - _subset_objective(designer, chosen + [c], chosen + [c]), c) for i, c in enumerate(CANDS) if ok[i]),
                    key=lambda g: -g[0])
-    best, c = gains[0]
+    best, c = gains[0] if gains else (0.0, StagnationTest(0, 1))
+    cur = designer.expected_posterior_objective(chosen)
     credited = [(s.test.t_start, s.test.tau, round(s.reduction, 5),
                  round(_subset_objective(designer, plan.tests[:i + 1], plan.tests[:i])
                        - _subset_objective(designer, plan.tests[:i + 1], plan.tests[:i + 1]), 5))
                 for i, s in enumerate(plan.steps)]
     measure(f"verify-stop steps (t, tau, credited, true info gain)={credited}; stop='{plan.stop_reason}' "
             f"unspent={plan.unspent}; raw E[Var|y]={designer.expected_posterior_objective(chosen):.4f}; best remaining "
-            f"test ({c.t_start}, {c.tau}) true gain={best:.4f} = {best / plan.prior_objective:.1%} of prior objective")
+            f"test ({c.t_start}, {c.tau}) true gain={best:.4f} = {best / plan.prior_objective:.1%} of prior objective, "
+            f"{best / cur:.1%} of current posterior objective; feasible remaining={len(gains)}")
     assert best <= 1e-3 * plan.prior_objective
+
+
+def test_eig_cutoff_holds_for_near_threshold_tests(designer):
+    """5df94c9 conditional-gain greedy must still skip tests below 1e-3 bits, and must not buy near-detection-limit
+    tests (tau 7e-5..1e-4 d: EIG ~0 .. 0.2 bits) unless their conditional gain beats the real candidates."""
+    junk = [StagnationTest(50, 7e-5), StagnationTest(51, 8e-5), StagnationTest(53, 1e-4), StagnationTest(55, 1e-9)]
+    plan = designer.greedy(CANDS + junk, budget=len(CANDS) + len(junk), now=NOW)
+    eig = {j: designer.eig_bits(j) for j in junk}
+    bought = [j for j in junk if j in plan.tests]
+    measure(f"verify-eig junk EIG bits={[(j.t_start, j.tau, round(e, 5)) for j, e in eig.items()]}; scored="
+            f"{[(j.tau, round(plan.candidate_scores[j], 5)) for j in junk if j in plan.candidate_scores]}; bought="
+            f"{[(j.t_start, j.tau) for j in bought]}; steps={len(plan.steps)} min step gain="
+            f"{min(st.reduction for st in plan.steps):.5f}; stop='{plan.stop_reason}'")
+    assert all(j not in plan.candidate_scores for j, e in eig.items() if e < 1e-3)
+    assert not bought
 
 
 def test_c_floor_no_bias_for_moderate_contamination():
@@ -661,6 +675,9 @@ from src.inference.ensemble import (DEFAULT_STRUCTURES, build_structural_ensembl
                                     structure_posterior)
 
 
+FLOW_IDX = next(i for i, st in enumerate(DEFAULT_STRUCTURES) if st.get("between") == "flow")
+
+
 def truth_struct(st, D, K, T, C, schedule, n_cells=N_CELLS):
     """Independent PipeState truth for a structure dict (mode, outer_bc, wall_factor, between)."""
     g = PipeGeometry(GEOM.inner_radius_cm, GEOM.wall_thickness_cm * st.get("wall_factor", 1.0))
@@ -700,9 +717,9 @@ def test_structural_propagators_match_independent_simulation(ens_struct):
                 acc.append(np.max(np.abs(np.log(U[r] / np.array([ref[x] for x in sched])))))
         worst[si], worst_fine[si] = max(e), max(ef)
     measure(f"verify-struct propagator max|log err| same grid={max(worst.values()):.2e}; vs 40-cell reference "
-            f"per structure={[round(v, 4) for v in worst_fine.values()]} (flow={worst_fine[5]:.4f})")
+            f"per structure={[round(v, 4) for v in worst_fine.values()]} (flow={worst_fine[FLOW_IDX]:.4f})")
     assert max(worst.values()) < 1e-8
-    assert worst_fine[5] < 0.1
+    assert worst_fine[FLOW_IDX] < 0.1
 
 
 def test_structure_posterior_identification(ens_struct):
@@ -719,8 +736,8 @@ def test_structure_posterior_identification(ens_struct):
         p_true[si] = float(np.mean(pt))
         measure(f"verify-struct-id truth='{st['name']}': mean P(true)={p_true[si]:.3f} (prior "
                 f"{1 / len(DEFAULT_STRUCTURES):.3f}) top-1={top}/12 STRUCTURE warning={warn}/12")
-    assert p_true[5] > 0.4                                     # flowing use is identifiable
-    assert max(p_true[i] for i in range(5)) < 0.3              # stagnant variants are not: posterior ~ prior
+    assert p_true[FLOW_IDX] > 0.4                              # flowing use is identifiable
+    assert max(v for i, v in p_true.items() if i != FLOW_IDX) < 0.3  # stagnant variants are not: posterior ~ prior
 
 
 def test_identical_structures_raise_no_structure_warning():
@@ -767,9 +784,9 @@ def test_structural_mixture_helps_flow_type_mismatch():
     assert r["structural"][0] >= r["default"][0] + 0.3
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: a truth with a THINNER wall than any structure (x0.5, e.g. a nominal "
-                   "SIDR wall) is under-covered by the mixture (~0.57) and mostly unflagged; mixing widens but "
-                   "does not make intervals honest outside the structure set")
+@pytest.mark.xfail(strict=True, reason="FINDING (partly fixed in 16b65be by a wall x0.6 member: coverage 0.57 -> 0.77): "
+                   "a truth with a wall thinner than any structure (x0.5) is still under-covered (<0.8) and mostly "
+                   "unflagged (11/30); mixing cannot cover model forms outside the set")
 def test_structural_mixture_honest_for_thin_wall():
     r = _mixture_coverage(OUT_OF_SET["wall x0.5 held"])
     measure(f"verify-struct-mix truth wall x0.5 (not in set): default cov90={r['default'][0]:.2f} "
