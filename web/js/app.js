@@ -522,7 +522,8 @@ function honestRead(B) {
 function renderStatic() {
   $("#lim").innerHTML = S.meta.limitations.map((l) => `<li>${l}</li>`).join("");
   $("#refs").innerHTML = S.meta.references.map((r) => `<div>${r.replace(/doi:(\S+)/, (m, d) => `<a href="https://doi.org/${d.replace(/[.,]$/, "")}" target="_blank" rel="noopener">doi:${d}</a>`)}</div>`).join("") +
-    `<div>Field context: OHA 2020; ASCE 2021 (Santa Rosa / Paradise); Solomon et al. 2021. See research/ in the repository.</div>`;
+    `<div>Field context: OHA 2020; ASCE 2021 (Santa Rosa / Paradise); Solomon et al. 2021. See research/ in the repository.</div>` +
+    `<div class="callout warn"><b>Independent test:</b> on an independent lab dataset (Huang 2018, Purdue; crude-oil-contaminated water) the EPA physics did <b>not</b> reproduce the measurements. The tool flags model mismatch from the 3rd sample and marks 1–2-sample forecasts provisional. See results/independent_huang2018.md and submission/limitations_register.md in the repository.</div>`;
 }
 async function exportPlan() {
   const r = R(); if (!r) return;
