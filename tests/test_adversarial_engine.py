@@ -512,8 +512,6 @@ def test_qoi_var_objective_not_dominated_by_subdetection_futures():
     assert share < 0.5
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING (812160e regression): clipping J(A) at 0 makes greedy stop after one "
-                   "test; the information-only plan leaves budget unspent and realises ~3x the error of the raw plan")
 def test_info_vs_raw_scoring_realized():
     """Does F4b information-only scoring pick different tests, and are they better on realized error?"""
     def raw_greedy(des, budget):
@@ -546,9 +544,6 @@ def test_info_vs_raw_scoring_realized():
         assert res[(floor, "info")][1] < res[(floor, "none")][1]
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: J(A) is now clipped at 0 instead of fixed: the additive correction "
-                   "still overshoots (raw posterior variance stays > 0), so the plan reports a 100% uncertainty "
-                   "reduction")
 def test_reported_expected_objective_is_valid(designer):
     plan = designer.greedy(CANDS_U, budget=3, now=NOW)
     measure(f"verify-J prior={plan.prior_objective:.4f} steps expected_objective="
@@ -719,8 +714,8 @@ def test_structure_posterior_identification(ens_struct):
         p_true[si] = float(np.mean(pt))
         measure(f"verify-struct-id truth='{st['name']}': mean P(true)={p_true[si]:.3f} (prior "
                 f"{1 / len(DEFAULT_STRUCTURES):.3f}) top-1={top}/12 STRUCTURE warning={warn}/12")
-    assert p_true[5] > 0.4                                     # flowing use is identifiable
-    assert max(p_true[i] for i in range(5)) < 0.3              # stagnant variants are not: posterior ~ prior
+    assert p_true[len(p_true) - 1] > 0.4                       # flowing use (last member) is identifiable
+    assert max(p_true[i] for i in range(len(p_true) - 1)) < 0.3  # stagnant variants are not: posterior ~ prior
 
 
 def test_identical_structures_raise_no_structure_warning():
