@@ -228,7 +228,7 @@ const SCENES = [
       const syn = P.filter((p) => p.optimizer === "optimizer" && p.budget === 3 && p.window_end === 24 && (p.baseline === "conventional" || (p.regime === "mismatch" && p.window_end === 24 && ["random", "uniform"].includes(p.baseline))));
       const mmCov = A.filter((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24).map((a) => a.coverage90);
       panel(`<div class="ph"><span class="badge real">EXP</span> 4 EPA pipes · ${B.budget} extra analyses · typical error of the day-27 forecast</div>
-        <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${fmt(100 * (Math.exp(v.mean_abs_log_err) - 1), 2)}%</span></div>`).join("")}</div>
+        <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${(100 * (Math.exp(v.mean_abs_log_err) - 1)).toFixed(1)}%</span></div>`).join("")}</div>
         <div class="cine-note">${honest(pick("optimizer"), pick("conventional"))}</div>
         ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per row · budget 3 · Δ = optimizer minus baseline log-error</div>
         <div class="cine-bars">${syn.map((p) => `<div class="row" style="grid-template-columns:290px 1fr;font-size:17px;margin:6px 0;white-space:nowrap"><span class="nm">${p.regime.replace(/_/g, " ")}, day ${p.window_end} · vs ${p.baseline}</span>
