@@ -266,6 +266,18 @@ def _epa_setup(sheet, observed_days, n_phys, seed):
 
 def epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
                 reveal_target: bool = False) -> dict:
+    """Deterministic (fixed seeds), so results are memoised by arguments; a deep copy is returned."""
+    od = None if observed_days is None else tuple(sorted(set(int(d) for d in observed_days)))
+    return json.loads(_epa_analyze_cached(sheet, od, int(budget), n_phys, seed, bool(reveal_target)))
+
+
+@lru_cache(maxsize=256)
+def _epa_analyze_cached(sheet, observed_days, budget, n_phys, seed, reveal_target) -> str:
+    return json.dumps(_epa_analyze(sheet, observed_days, budget, n_phys, seed, reveal_target))
+
+
+def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
+                 reveal_target: bool = False) -> dict:
     t0 = time.perf_counter()
     case = epa_case(sheet)
     days = case["days"]

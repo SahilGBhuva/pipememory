@@ -590,6 +590,8 @@ addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classLis
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
 window.PM = { S, R, U, fmt, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
+const CINEMA = new URLSearchParams(location.search).has("cinema");
+if (CINEMA) document.body.classList.add("cinema");
 (async function boot() {
   try {
     S.meta = await api("/api/meta");
@@ -597,6 +599,7 @@ window.PM = { S, R, U, fmt, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, re
     renderStatic();
     await refresh();
     window.dispatchEvent(new Event("pm:ready"));
+    if (CINEMA) await import("./cinema.js");
     if (new URLSearchParams(location.search).has("tour")) tourGo(0);
   } catch (e) { $("#pipe-loading").textContent = "Backend unavailable: " + e.message; toast(e.message, true); }
 })();
