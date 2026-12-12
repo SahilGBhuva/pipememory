@@ -16,6 +16,7 @@ const S = {
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
+const fmtP = (p) => (p == null || !isFinite(p) ? "–" : p < 0.001 ? "< 0.001" : p > 0.999 ? "> 0.999" : "= " + (+p.toPrecision(2)));
 const fmtD = (v) => `${(v * 1e9).toFixed(2)}×10⁻⁹`;
 let busyN = 0;
 function busy(on) { busyN += on ? 1 : -1; $("#busy").classList.toggle("on", busyN > 0); }
@@ -440,13 +441,13 @@ function renderCh4() {
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
     ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmt(q.q05)}–${fmt(q.q95)} mg/L (90%, simulated).`
-    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmt(q.q05)}–${fmt(q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) = ${fmt(r.qoi.p_exceed, 2)}).`;
+    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmt(q.q05)}–${fmt(q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
   drawCandidates();
   $("#plan").innerHTML = r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
       <div class="why">${p.why}</div>
       ${p.rank === 1 ? `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>` : ""}
-    </div></div>`).join("") + (r.plan_meta?.unspent > 0 ? `<p class="small">${r.plan_meta.unspent} of the budget is left unspent: no further test is expected to reduce uncertainty.</p>` : "") || `<p class="small">No further test is expected to reduce uncertainty.</p>`;
+    </div></div>`).join("") + (r.plan_meta?.unspent > 0 ? `<p class="small">${r.plan_meta.unspent} of the budget is left unspent: ${r.plan_meta.stop_reason || "no further test is expected to reduce uncertainty"}.</p>` : "") || `<p class="small">No test was selected: ${r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty"}.</p>`;
   $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
 }
 $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);

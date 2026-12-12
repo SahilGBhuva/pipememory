@@ -133,6 +133,7 @@ async function preload() {
 
 // ------------------------------------------------------------------ scenes
 const day27 = (r, h) => { const j = r.days.indexOf(r.qoi.day); return j < 0 ? null : h.curve[j]; };
+const warns = (r) => (r.diagnostics.warnings || []).map((w) => `<div class="cine-warn">${w}</div>`).join("") + (r.diagnostics.sigma > 0.15 + 1e-9 ? `<div class="cine-caveat">sigma used = ${r.diagnostics.sigma} (floor from EPA Fig. 1 measured-vs-model scatter)</div>` : "");
 const rng = (qq) => `${fmt(qq.q05)}–${fmt(qq.q95)}`;
 
 const SCENES = [
@@ -169,7 +170,7 @@ const SCENES = [
         <div class="cine-hist">${r.histories.map((h, i) => `<div class="h" data-i="${i}"><canvas></canvas>
           <div class="t"><span style="color:${HIST_COLORS[i]}">●</span> ${fmt(h.C_exp)} mg/L · ${fmt(h.T_exp_days, 2)} d</div>
           <div class="m">D ${fmtD(h.D_cm2_s)} · K ${fmt(h.K, 3)}<br>day-27 forecast ${fmt(day27(r, h))} mg/L</div></div>`).join("")}</div>
-        <div class="cine-note">All four fit the first four measurements, yet they predict different day-27 rebounds. Forecast now <b class="mono">${rng(r.qoi.quantiles)} mg/L</b> (90%, simulated). <b>One dataset does not determine one history.</b></div>`);
+        <div class="cine-note">All four fit the first four measurements, yet they predict different day-27 rebounds. Forecast now <b class="mono">${rng(r.qoi.quantiles)} mg/L</b> (90%, simulated). <b>One dataset does not determine one history.</b></div>${warns(r)}`);
       for (const [i, h] of r.histories.entries()) { const fr = await PM.fetchFrames(h); PM.ringCanvas(p.querySelectorAll("canvas")[i], PM.startFrame(fr).Cp, fr, PM.scaleMaxFor(h), 150); }
       for (const i of r.histories.keys()) {
         p.querySelectorAll(".h").forEach((el, j) => el.classList.toggle("sel", j === i));
@@ -208,7 +209,7 @@ const SCENES = [
         <div class="cine-big"><div class="box"><div class="l">day-27 forecast before</div><div class="v">${rng(out.q0)}</div></div><div class="arrow">→</div>
           <div class="box after"><div class="l">after</div><div class="v">${rng(out.q1)}</div></div></div>
         <div class="cine-note">90% interval width ×${fmt(out.w0, 3)} → ×${fmt(out.w1, 3)} (max/min, simulated forecast). Effective histories ${fmt(before.diagnostics.ess, 2)} → ${fmt(after.diagnostics.ess, 2)}.</div>
-        <div class="cine-pick"><div class="n">→</div><div><div class="w">Next best analysis: ${out.after}</div><div class="why">was ${out.before}; the plan changed because the evidence changed.</div></div></div>`);
+        <div class="cine-pick"><div class="n">→</div><div><div class="w">Next best analysis: ${out.after}</div><div class="why">was ${out.before}; the plan changed because the evidence changed.</div></div></div>${warns(after)}`);
       evidence(false);
       await PM.selectHist(0); await playDays(13, 20, 4);
     } },

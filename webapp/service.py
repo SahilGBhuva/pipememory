@@ -820,7 +820,8 @@ def export_markdown(state: dict) -> str:
     L.append(f"\n## Forecast (SIMULATED model output)\n\n{q['label']}: median {q['quantiles']['q50']} {u}, "
              f"90% interval {q['quantiles']['q05']} - {q['quantiles']['q95']} {u}.")
     if q.get("p_exceed") is not None:
-        L.append(f"\nModelled probability of exceeding {q['threshold']} {u}: {q['p_exceed']:.2f} "
+        pe = q['p_exceed']; pe_s = "< 0.001" if pe < 1e-3 else "> 0.999" if pe > 0.999 else f"{pe:.2g}"
+        L.append(f"\nModelled probability of exceeding {q['threshold']} {u}, under this model: {pe_s} "
                  f"(a model output, not a compliance determination).")
     L.append("\n## Recommended supplemental measurements\n")
     if not state.get("plan"):

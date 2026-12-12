@@ -105,3 +105,4 @@ body.cinema .evidence { height: 520px; }
 .cine-panel .cine-sub { font-size: 15px; }
 body.cinema #toast { display: none; }
 body.cinema .cine-panel { width: 940px; }
+.cine-warn { font-size: 16px; color: var(--amber); border-left: 2px solid var(--amber); padding: 4px 0 4px 12px; margin-top: 12px; line-height: 1.4; }
