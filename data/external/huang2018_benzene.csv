@@ -1,0 +1,29 @@
+# Benzene (ug/L) transcribed from Huang, X. (2018) PhD dissertation, Purdue University, Chapter 1 (CC BY 4.0), Tables 1.4 and 1.5;
+# same work as Huang et al. 2017 J. Hazard. Mater. Tables there are "Reproduced with permission by the Water Research Foundation (2016)".
+# Protocol: pipe coupons filled with crude-oil-contaminated synthetic tap water, capped, stagnant 3 d (batch soak); drained, rinsed (~200 mL),
+# refilled with clean water; drain/refill every 3 d for 30 d; water sampled at days 3, 6, 9, 15, 30 (each a 3-day stagnation). Triplicate means.
+# MDL benzene 0.24 ug/L (HS-SPME-GC/MS). "nd" = below detection. Initial benzene 935 +/- 41 ug/L reported for the oil-water (consistent with 0.05% condition, Table 1.4);
+# 0.3% condition initial benzene NOT reported. Inner diameters (cm): PEX-A 1.70, PEX-B 1.68, HDPE 2.09. Wall thickness NOT reported.
+condition,pipe,id_cm,day,benzene_ug_L,nondetect,note
+0.05pct,HDPE,2.09,0,214,0,soak water after 3-d exposure (Table 1.4; +/-10)
+0.05pct,HDPE,2.09,3,39.6,0,
+0.05pct,HDPE,2.09,6,24.2,0,
+0.05pct,HDPE,2.09,9,5.03,0,
+0.05pct,HDPE,2.09,15,2.10,0,
+0.05pct,HDPE,2.09,30,0.25,0,
+0.05pct,PEX-B,1.68,0,269,0,soak water after 3-d exposure (Table 1.4; +/-35)
+0.05pct,PEX-B,1.68,3,36.0,0,
+0.05pct,PEX-B,1.68,6,25.4,0,
+0.05pct,PEX-B,1.68,9,5.33,0,
+0.05pct,PEX-B,1.68,15,3.01,0,
+0.05pct,PEX-B,1.68,30,0.54,0,
+0.3pct,HDPE,2.09,3,1274.1,0,initial concentration unknown
+0.3pct,HDPE,2.09,6,100.5,0,
+0.3pct,HDPE,2.09,9,47.4,0,
+0.3pct,HDPE,2.09,15,18.5,0,
+0.3pct,HDPE,2.09,30,0.28,0,
+0.3pct,PEX-B,1.68,3,1167.9,0,initial concentration unknown
+0.3pct,PEX-B,1.68,6,80.2,0,
+0.3pct,PEX-B,1.68,9,37.6,0,
+0.3pct,PEX-B,1.68,15,16.5,0,
+0.3pct,PEX-B,1.68,30,0.34,0,

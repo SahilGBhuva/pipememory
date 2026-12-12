@@ -1,0 +1,5 @@
+test_id,t_start_days,tau_days,value_ug_per_L_or_pct,nondetect,detection_limit,source,note
+twin_short_sample1,0.0,3.0,50.0,False,0.5,SIMULATED,ug/L; twin short: held 1 d at 215.9 ug/L (solved so sample 1 = 50 ug/L); the one analysed sample
+twin_long_sample1,0.0,3.0,50.0,False,0.5,SIMULATED,ug/L; twin long: held 60 d at 94.2 ug/L (solved so sample 1 = 50 ug/L); the one analysed sample
+twin_short_late,57.0,3.0,1.6939,False,0.5,SIMULATED,ug/L; hidden-truth day-57 72-h first draw (NOT given to the engine)
+twin_long_late,57.0,3.0,7.67,False,0.5,SIMULATED,ug/L; hidden-truth day-57 72-h first draw (NOT given to the engine)

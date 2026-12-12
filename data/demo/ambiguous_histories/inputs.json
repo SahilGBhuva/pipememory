@@ -1,0 +1,74 @@
+{
+  "scenario": "ambiguous_histories",
+  "units": "% of initial soak concentration (C/C0 x 100); times in days; C0_pct is the inferred initial soak concentration in the same % units",
+  "data_source": "REAL-LAB: EPA dataset doi:10.23719/1528322, sheets Fig2a-d",
+  "geometry": {
+    "Fig2a": {
+      "inner_radius_cm": 1.028,
+      "wall_cm": 0.308,
+      "label": "HDPE A 3/4in SIDR-11.5",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2b": {
+      "inner_radius_cm": 0.794,
+      "wall_cm": 0.239,
+      "label": "HDPE A 1/2in SIDR-11.5",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2c": {
+      "inner_radius_cm": 0.603,
+      "wall_cm": 0.19,
+      "label": "PEX-b 1/2in CTS",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2d": {
+      "inner_radius_cm": 1.072,
+      "wall_cm": 0.318,
+      "label": "HDPE field",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    }
+  },
+  "sigma": 0.15,
+  "detection_limit_pct": 0.09,
+  "detection_limit_source": "ASSUMPTION",
+  "prior": {
+    "D_cm2_s": [
+      2e-10,
+      6e-09
+    ],
+    "K": [
+      21.0,
+      27.0
+    ],
+    "T_exp_days": [
+      3.0,
+      60.0
+    ],
+    "C_exp": [
+      30.0,
+      300.0
+    ],
+    "exposure_mode": "batch"
+  },
+  "prior_note": "ASSUMPTION: soak 3-60 d log-uniform, C0 30-300 % log-uniform (C0 unknown, as in the field), D log-uniform, K uniform",
+  "calibration_days": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "n_phys": 400,
+  "n_conc": 90,
+  "seed": 0,
+  "designer": {
+    "objective": "qoi_var",
+    "budget": 2,
+    "n_particles": 1000,
+    "n_futures": 150,
+    "seed": 0
+  },
+  "budget": 2,
+  "candidate_tests": "every lab extraction after day 3 and before day 27 (the changeouts happen regardless; the choice is which extracts to analyse)",
+  "query": "day-27 extraction (after a 3-day weekend stagnation)",
+  "featured_rule": "fixed in advance: the curve with the largest pre-reveal day-27 forecast spread log(q95/q05)"
+}

@@ -1,0 +1,151 @@
+{
+  "scenario": "repeated_nondetects",
+  "units": "ug/L; days",
+  "geometry": "3/4\" HDPE A, inner radius 1.028 cm, wall 0.308 cm, measured (Haupert et al. 2023 SI Table S1)",
+  "sigma": 0.15,
+  "detection_limit_ug_L": 0.5,
+  "detection_limit_source": "ASSUMPTION (no source states one)",
+  "threshold_ug_L": 5.0,
+  "threshold_source": "federal benzene MCL 5 ug/L (regulatory value)",
+  "hidden_truth": {
+    "C_exp_ug_L": 15.0,
+    "T_exp_days": 14.0,
+    "D_cm2_s": 2.31e-09,
+    "K": 24.0,
+    "exposure_mode": "held"
+  },
+  "hidden_truth_label": "SIMULATED",
+  "observed_tests": [
+    [
+      2.0,
+      0.010416666666666666
+    ],
+    [
+      4.0,
+      0.010416666666666666
+    ],
+    [
+      7.0,
+      0.010416666666666666
+    ]
+  ],
+  "query": [
+    14.0,
+    3.0
+  ],
+  "prior": {
+    "D_cm2_s": [
+      2e-10,
+      6e-09
+    ],
+    "K": [
+      21.0,
+      27.0
+    ],
+    "T_exp_days": [
+      1.0,
+      60.0
+    ],
+    "C_exp": [
+      0.01,
+      100000.0
+    ],
+    "exposure_mode": "held"
+  },
+  "legacy_prior_C_floor": 10.0,
+  "candidate_tests": [
+    {
+      "t_start_days": 8.0,
+      "tau_days": 0.333333,
+      "t_sample_days": 8.33333
+    },
+    {
+      "t_start_days": 8.0,
+      "tau_days": 1.0,
+      "t_sample_days": 9.0
+    },
+    {
+      "t_start_days": 8.0,
+      "tau_days": 2.0,
+      "t_sample_days": 10.0
+    },
+    {
+      "t_start_days": 8.0,
+      "tau_days": 3.0,
+      "t_sample_days": 11.0
+    },
+    {
+      "t_start_days": 9.0,
+      "tau_days": 0.333333,
+      "t_sample_days": 9.33333
+    },
+    {
+      "t_start_days": 9.0,
+      "tau_days": 1.0,
+      "t_sample_days": 10.0
+    },
+    {
+      "t_start_days": 9.0,
+      "tau_days": 2.0,
+      "t_sample_days": 11.0
+    },
+    {
+      "t_start_days": 9.0,
+      "tau_days": 3.0,
+      "t_sample_days": 12.0
+    },
+    {
+      "t_start_days": 10.0,
+      "tau_days": 0.333333,
+      "t_sample_days": 10.3333
+    },
+    {
+      "t_start_days": 10.0,
+      "tau_days": 1.0,
+      "t_sample_days": 11.0
+    },
+    {
+      "t_start_days": 10.0,
+      "tau_days": 2.0,
+      "t_sample_days": 12.0
+    },
+    {
+      "t_start_days": 10.0,
+      "tau_days": 3.0,
+      "t_sample_days": 13.0
+    },
+    {
+      "t_start_days": 11.0,
+      "tau_days": 0.333333,
+      "t_sample_days": 11.3333
+    },
+    {
+      "t_start_days": 11.0,
+      "tau_days": 1.0,
+      "t_sample_days": 12.0
+    },
+    {
+      "t_start_days": 11.0,
+      "tau_days": 2.0,
+      "t_sample_days": 13.0
+    },
+    {
+      "t_start_days": 11.0,
+      "tau_days": 3.0,
+      "t_sample_days": 14.0
+    }
+  ],
+  "budget": 1,
+  "designer": {
+    "objective": "exceed",
+    "threshold": 5.0,
+    "budget": 1,
+    "n_particles": 1000,
+    "n_futures": 150,
+    "seed": 0
+  },
+  "n_phys": 300,
+  "n_conc": 90,
+  "seed": 2,
+  "noise_seed": 7
+}
