@@ -1,10 +1,10 @@
 """One still to judge a realistic HDPE look. Not part of the film build.
 
-  blender -b --factory-startup -P video/blender/pipe_lookdev.py -- OUT.png [samples] [res%]
+  blender -b --factory-startup -P video/blender/pipe_lookdev.py -- OUT.png [samples] [res%] [overlay]
 
-Geometry is the true 3/4" HDPE cross-section (1 unit = 1 cm). The colour on the cut face is the
-simulated benzene concentration through the wall, Cp(r), from data/twins.json: a visualisation
-laid over the material, not something visible on a real pipe.
+Geometry is the true 3/4" HDPE cross-section (1 unit = 1 cm). The pipe is rendered as it would
+look. With "overlay", the simulated benzene concentration through the wall, Cp(r) from
+data/twins.json, is added as a separate floating graphic: nobody can see it on a real pipe.
 """
 import json
 import math
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise as mnoise
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -26,6 +26,7 @@ RO = RI + WALL
 LENGTH = 16.0
 SEG = 480  # around the pipe
 rng = random.Random(5)
+OVERLAY = False
 
 
 def srgb(h):
@@ -158,35 +159,15 @@ def pipe(cp):
     lathe("outer", outer, black)
     lathe("inner", [(RI + ch, 0.0), (RI + 0.3 * ch, 0.3 * ch), (RI, ch), (RI, LENGTH)], black)
 
-    # cut face: saw chatter, coloured by the simulated concentration through the wall
-    face_m, b = material("face", (0.02, 0.02, 0.022), 0.5, IOR=1.54)
+    # cut face: what a sawn end really looks like - black, with blade chatter and a few burrs
+    face_m, b = material("face", (0.016, 0.016, 0.017), 0.46, IOR=1.54)
     nt = face_m.node_tree
-    for attr, socket in (("base", "Base Color"), ("glow", "Emission Color")):
-        a = nt.nodes.new("ShaderNodeAttribute")
-        a.attribute_name = attr
-        nt.links.new(a.outputs["Color"], b.inputs[socket])
-    b.inputs["Emission Strength"].default_value = 1.0
-    bumps(nt, b, [(noise(nt, 9, (0.25, 1, 3.4), 3), 0.55, 0.02), (noise(nt, 55, (1, 1, 1), 2), 0.25, 0.006)])
-    rows = 96
-    radii = [RI + ch + (WALL - 2 * ch) * j / rows for j in range(rows + 1)]
-    face = lathe("cut", [(r, 0.0) for r in radii], face_m)
-    xs = DATA["centres_cm"]
-    peak = max(cp)
-    base_c, glow_c = [], []
-    j = 0
-    for r in radii:
-        while j < len(xs) - 2 and xs[j + 1] < r:
-            j += 1
-        f = min(max((r - xs[j]) / (xs[j + 1] - xs[j]), 0), 1)
-        v = (cp[j] + (cp[j + 1] - cp[j]) * f) / peak
-        col = cmap(v)
-        k = min(v / 0.2, 1.0) * 0.8
-        base_c.append((*(0.02 + (c - 0.02) * k for c in col), 1.0))
-        glow_c.append((*(c * k * (0.03 + 0.18 * v) for c in col), 1.0))
-    for attr, rowsc in (("base", base_c), ("glow", glow_c)):
-        layer = face.data.color_attributes.new(attr, "FLOAT_COLOR", "POINT")
-        flat = [c for i in range(len(face.data.vertices)) for c in rowsc[i % (rows + 1)]]
-        layer.data.foreach_set("color", flat)
+    bumps(nt, b, [(noise(nt, 9, (0.25, 1, 3.6), 3), 0.7, 0.022), (noise(nt, 42, (1, 1, 1), 2), 0.35, 0.007),
+                  (noise(nt, 3.5, (1, 1, 1), 6), 0.3, 0.012)])
+    radii = [RI + ch + (WALL - 2 * ch) * j / 24 for j in range(25)]
+    lathe("cut", [(r, 0.0) for r in radii], face_m)
+    if OVERLAY:
+        overlay(cp)
 
     blue, sb = material("stripe", srgb("1c55b8"), 0.34, IOR=1.54)
     bumps(blue.node_tree, sb, [(noise(blue.node_tree, 1.0, (26, 0.05, 26), 3), 0.22, 0.012)])
@@ -220,6 +201,56 @@ def pipe(cp):
     link("print", me, ink)
 
 
+def overlay(cp, lift=1.45):
+    """The simulated wall concentration, drawn as an obviously synthetic graphic held clear of the pipe."""
+    rows = 120
+    radii = [RI + WALL * j / rows for j in range(rows + 1)]
+    m = bpy.data.materials.new("sim")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    att = nt.nodes.new("ShaderNodeAttribute")
+    att.attribute_name = "sim"
+    em = node(nt, "ShaderNodeEmission", Strength=1.0)
+    nt.links.new(att.outputs["Color"], em.inputs["Color"])
+    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    ring = lathe("simring", [(r, -lift) for r in radii], m)
+    xs = DATA["centres_cm"]
+    peak, j, cols = max(cp), 0, []
+    for r in radii:
+        while j < len(xs) - 2 and xs[j + 1] < r:
+            j += 1
+        f = min(max((r - xs[j]) / (xs[j + 1] - xs[j]), 0), 1)
+        cols.append((*cmap((cp[j] + (cp[j + 1] - cp[j]) * f) / peak), 1.0))
+    layer = ring.data.color_attributes.new("sim", "FLOAT_COLOR", "POINT")
+    layer.data.foreach_set("color", [c for i in range(len(ring.data.vertices)) for c in cols[i % (rows + 1)]])
+    line, lb = material("guide", (0, 0, 0), 1.0)
+    lb.inputs["Emission Color"].default_value = (*srgb("9fe8dd"), 1)
+    lb.inputs["Emission Strength"].default_value = 0.8
+    lb.inputs["Specular IOR Level"].default_value = 0.0
+
+    def stroke(name, points, width):
+        cu = bpy.data.curves.new(name, "CURVE")
+        cu.dimensions = "3D"
+        cu.bevel_depth = width
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(points) - 1)
+        for p, co in zip(sp.points, points):
+            p.co = (*co, 1)
+        cu.materials.append(line)
+        bpy.context.collection.objects.link(bpy.data.objects.new(name, cu))
+
+    for r in (RI, RO):  # hairlines round the graphic, and dashed guides back to the real wall
+        stroke("edge", [(r * math.cos(math.tau * i / 240), -lift, r * math.sin(math.tau * i / 240)) for i in range(241)], 0.006)
+    for deg in (38, 218):
+        a = math.radians(deg)
+        x, zz = RO * math.cos(a), RO * math.sin(a)
+        for k in range(9):
+            y0 = -lift + lift * k / 9
+            stroke("dash", [(x, y0, zz), (x, y0 + lift / 18, zz)], 0.005)
+
+
 def ground(z):
     m, b = material("soil", (0.05, 0.04, 0.032), 0.93)
     nt = m.node_tree
@@ -228,34 +259,55 @@ def ground(z):
     nt.links.new(col, b.inputs["Base Color"])
     bumps(nt, b, [(noise(nt, 0.9, (1, 1, 1), 10), 0.8, 0.5), (noise(nt, 7, (1, 1, 1), 4), 0.6, 0.08)])
     bm = bmesh.new()
-    bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=160.0, matrix=Matrix.Translation((0, 40, z)))
+    bmesh.ops.create_grid(bm, x_segments=640, y_segments=640, size=34.0, matrix=Matrix.Translation((0, 14, z)))
+    for v in bm.verts:
+        h = mnoise.fractal(v.co * 0.55, 0.8, 2.0, 5) * 0.07 + mnoise.fractal(v.co * 2.6, 0.7, 2.0, 3) * 0.022
+        under = math.exp(-(v.co.x / (RO * 0.9)) ** 2)  # keep the bed flat where the pipe rests
+        v.co.z += h * (1 - 0.85 * under) - 0.02
     me = bpy.data.meshes.new("ground")
     bm.to_mesh(me)
     bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
     link("ground", me, m)
 
-    stones = []
-    for tone in ("4a433b", "6e665c", "2a2623", "99917f"):
-        sm, _ = material("stone" + tone, srgb(tone), 0.88)
+    def lumpy(tone, rough, detail, amp, squash=(1, 1, 1), seed=0.0):
+        sm, b = material("m" + tone + str(seed), srgb(tone), rough)
+        nt = sm.node_tree
+        bumps(nt, b, [(noise(nt, 6, (1, 1, 1), 6), 0.9, 0.25), (noise(nt, 24, (1, 1, 1), 3), 0.6, 0.06)])
         bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+        bmesh.ops.create_icosphere(bm, subdivisions=detail, radius=1.0)
         for v in bm.verts:
-            v.co *= 1 + rng.uniform(-0.38, 0.38)
-        me = bpy.data.meshes.new("stone")
+            n = v.co.normalized()
+            d = 1 + amp * mnoise.fractal(n * 1.7 + Vector((seed, 0, 0)), 0.7, 2.0, 4) + 0.5 * amp * mnoise.noise(n * 4 + Vector((0, seed, 0)))
+            v.co = Vector((n.x * squash[0], n.y * squash[1], n.z * squash[2])) * d
+        me = bpy.data.meshes.new("lump")
         bm.to_mesh(me)
         bm.free()
+        for i, p in enumerate(me.polygons):
+            p.use_smooth = i % 7 != 0  # mostly rounded, a few broken facets
         me.materials.append(sm)
-        stones.append(me)
-    for _ in range(5200):
-        x, y = rng.gauss(0, 9), rng.gauss(5, 12)
-        s = rng.choice((0.05, 0.07, 0.1, 0.1, 0.14, 0.22)) * rng.uniform(0.6, 1.4)
-        if abs(x) < RO + 0.25 and -0.3 < y < LENGTH and s > 0.09:
-            continue
-        ob = bpy.data.objects.new("s", rng.choice(stones))
-        bpy.context.collection.objects.link(ob)
-        ob.location = (x, y, z + s * 0.3)
-        ob.scale = (s, s * rng.uniform(0.7, 1.4), s * 0.6)
-        ob.rotation_euler = (rng.random(), rng.random(), rng.random() * math.tau)
+        return me
+
+    def scatter(meshes, count, sx, sy, sizes, clear, lift):
+        for _ in range(count):
+            x, y = rng.gauss(0, sx), rng.gauss(4, sy)
+            size = rng.choice(sizes) * rng.uniform(0.6, 1.5)
+            if abs(x) < RO + clear and -0.4 < y < LENGTH:
+                continue
+            ob = bpy.data.objects.new("d", rng.choice(meshes))
+            bpy.context.collection.objects.link(ob)
+            ob.location = (x, y, z + size * lift)
+            ob.scale = (size, size * rng.uniform(0.6, 1.5), size * rng.uniform(0.55, 0.9))
+            ob.rotation_euler = (rng.uniform(-0.5, 0.5), rng.uniform(-0.5, 0.5), rng.random() * math.tau)
+
+    stones = [lumpy(t, 0.9, 4, 0.42, seed=i * 3.1) for i, t in enumerate(("4a433b", "5f574e", "2f2a26", "7d7468", "3b352f", "8b8478"))]
+    char = [lumpy("0d0c0b", 0.62, 3, 0.5, (2.8, 0.45, 0.4), seed=40 + i) for i in range(4)]
+    flecks = [lumpy(t, 0.95, 2, 0.5, (1, 1, 0.18), seed=60 + i) for i, t in enumerate(("b9b2a8", "8e887f", "d0cac0"))]
+    scatter(stones, 1300, 7, 10, (0.07, 0.1, 0.14, 0.22, 0.34), 0.8, 0.2)
+    scatter(stones, 9000, 6, 9, (0.025, 0.035, 0.05, 0.07), 0.08, 0.35)
+    scatter(char, 200, 6, 9, (0.07, 0.1, 0.15), 0.8, 0.2)
+    scatter(flecks, 2600, 6, 9, (0.03, 0.05, 0.08), 0.05, 0.15)
 
 
 def coil():
@@ -281,6 +333,8 @@ def main():
     out = argv[0]
     samples = int(argv[1]) if len(argv) > 1 else 160
     res = int(argv[2]) if len(argv) > 2 else 100
+    global OVERLAY
+    OVERLAY = len(argv) > 3 and argv[3] == "overlay"
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
@@ -313,13 +367,21 @@ def main():
     fo.location = (-7, -7, 4)
     fo.rotation_euler = (-Vector((-7, -7, 4))).to_track_quat("-Z", "Y").to_euler()
 
+    kick = bpy.data.lights.new("kick", "AREA")
+    kick.shape, kick.size, kick.size_y = "RECTANGLE", 2.0, 16.0
+    kick.energy, kick.color = 420, (0.62, 0.75, 1.0)
+    ko = bpy.data.objects.new("kick", kick)
+    bpy.context.collection.objects.link(ko)
+    ko.location = (-5.5, 7.0, 4.2)
+    ko.rotation_euler = (Vector((0, 4, 0)) - Vector((-5.5, 7.0, 4.2))).to_track_quat("-Z", "Y").to_euler()
+
     cam = bpy.data.cameras.new("cam")
     cam.lens, cam.sensor_width = 70, 36
     co = bpy.data.objects.new("cam", cam)
     bpy.context.collection.objects.link(co)
     scene.camera = co
-    co.location = (7.0, -11.0, 3.6)
-    aim = Vector((-0.6, 2.0, 0.0))
+    co.location = (7.6, -12.0, 4.1)
+    aim = Vector((-0.7, 1.5, -0.25))
     co.rotation_euler = (aim - co.location).to_track_quat("-Z", "Y").to_euler()
     cam.dof.use_dof = True
     cam.dof.focus_distance = (Vector((0.35, 0.0, 0.5)) - co.location).length

@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/node_modules/@fontsource/instrument-serif/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="/node_modules/@fontsource-variable/geist-mono/index.css">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// The documentary opening proof: real footage and photographs first, then the 3D pipe.
+const W = 1920, H = 1080, FPS = 24;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const SERIF = "'Instrument Serif'", SANS = "'Geist Variable'", MONO = "'Geist Mono Variable'";
+const clamp = v => Math.min(Math.max(v, 0), 1);
+const ease = v => { v = clamp(v); return v * v * (3 - 2 * v); };
+const cache = new Map();
+const load = src => {
+  if (!cache.has(src)) cache.set(src, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('cannot load ' + src)); i.src = src; }));
+  return cache.get(src);
+};
+
+const AERIAL = 'Footage: Sr. Airman Crystal Housman, California Air National Guard · public domain · The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.';
+const PHOTO = 'Photograph: Frank Schulenburg · CC BY-SA 4.0 · reframed and moving';
+const SHOTS = [
+  { from: 0, to: 3.0, clip: 'build/opening/s1', place: 'BUTTE COUNTY, CALIFORNIA · 16 NOVEMBER 2018', title: 'The Camp Fire.', credit: AERIAL },
+  { from: 3.0, to: 5.2, clip: 'build/opening/s2', place: 'BUTTE COUNTY, CALIFORNIA · 16 NOVEMBER 2018', credit: AERIAL },
+  // [zoom, centre x, centre y] at the start and end of the move, as fractions of the photograph
+  { from: 5.2, to: 8.2, photo: 'build/footage/A1/Paradise_after_the_Camp_Fire,_July_2019-7436.jpg', move: [[1.0, 0.5, 0.5], [1.14, 0.42, 0.46]],
+    place: 'PARADISE, CALIFORNIA · JULY 2019 · EIGHT MONTHS LATER', title: 'The fire was out.', credit: PHOTO },
+  { from: 8.2, to: 11.0, photo: 'build/footage/A3/Paradise_after_the_Camp_Fire,_July_2019-7438.jpg', move: [[1.16, 0.56, 0.54], [1.04, 0.5, 0.5]],
+    place: 'PARADISE, CALIFORNIA · JULY 2019', title: 'Something stayed in the pipes.', sub: 'One plastic service line held benzene at 2,200 µg/L about 11 weeks after the fire. Federal limit: 5.', credit: PHOTO + ' · figure: Draper et al. 2022' },
+  { from: 11.0, to: 14.8, pipe: true },
+];
+const DURATION = 14.8;
+
+function text(str, x, y, { size = 30, font = SANS, color = '#fff', align = 'left', alpha = 1, track = 0, weight = 400 } = {}) {
+  if (alpha <= 0) return;
+  g.save();
+  g.globalAlpha = alpha; g.fillStyle = color; g.textAlign = align;
+  g.font = `${weight} ${size}px ${font}`; g.letterSpacing = `${track}px`;
+  g.shadowColor = 'rgba(0,0,0,.75)'; g.shadowBlur = 16;
+  g.fillText(str, x, y);
+  g.restore();
+}
+
+function cover(img, zoom, cx, cy) {
+  const s = Math.max(W / img.width, H / img.height) * zoom;
+  const w = W / s, h = H / s;
+  const x = Math.min(Math.max(cx * img.width - w / 2, 0), img.width - w), y = Math.min(Math.max(cy * img.height - h / 2, 0), img.height - h);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, x, y, w, h, 0, 0, W, H);
+}
+
+function shade(from, strength) {
+  const s = g.createLinearGradient(0, from, 0, H);
+  s.addColorStop(0, 'rgba(0,0,0,0)'); s.addColorStop(1, `rgba(0,0,0,${strength})`);
+  g.fillStyle = s; g.fillRect(0, from, W, H - from);
+}
+
+window.initFilm = async () => {
+  await Promise.all([document.fonts.load(`400 80px ${SERIF}`), document.fonts.load(`400 30px ${SANS}`), document.fonts.load(`400 20px ${MONO}`)]);
+  return DURATION;
+};
+
+window.film = async T => {
+  const shot = SHOTS.find(s => T >= s.from && T < s.to) || SHOTS.at(-1);
+  const t = T - shot.from, len = shot.to - shot.from, k = t / len;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+
+  if (shot.clip) {
+    const n = Math.floor(t * FPS + 0.001) + 1;
+    cover(await load(`/${shot.clip}/${String(n).padStart(4, '0')}.jpg`), 1, 0.5, 0.5);
+  } else if (shot.photo) {
+    const [a, b] = shot.move, m = k * 0.7 + ease(k) * 0.3;
+    cover(await load('/' + shot.photo), a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m);
+  } else {
+    // the same camera twice: the pipe as it would look, then the simulation graphic laid beside it
+    const plain = await load('/build/look/pipe_physical.png'), sim = await load('/build/look/pipe_overlay.png');
+    const zoom = 1.0 + 0.055 * k;
+    cover(plain, zoom, 0.48, 0.52);
+    const a = ease((t - 1.5) / 0.6);
+    if (a > 0) { g.save(); g.globalAlpha = a; cover(sim, zoom, 0.48, 0.52); g.restore(); }
+    const top = g.createLinearGradient(0, 0, 0, 420);
+    top.addColorStop(0, 'rgba(0,0,0,.85)'); top.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = top; g.fillRect(0, 0, W, 420);
+    text('Under the ash, plastic pipe.', 96, 142, { size: 76, font: SERIF, alpha: ease((t - 0.15) / 0.5) });
+    text('SIMULATION', 96, 206, { size: 20, font: MONO, color: '#8fe3d6', track: 4, alpha: a });
+    text('Benzene held in the wall. No camera can see this.', 96, 250, { size: 30, color: '#e6ebf2', alpha: a });
+    text('3D RENDER, NOT FOOTAGE', W - 40, H - 30, { size: 18, font: MONO, color: '#c8d2e0', track: 4, align: 'right', alpha: ease(t / 0.4) });
+  }
+
+  if (!shot.pipe) {
+    shade(620, shot.title ? 0.82 : 0.6);
+    const a = shot.from === 3.0 ? 1 : ease((t - 0.25) / 0.6);
+    text(shot.place, 96, shot.title ? (shot.sub ? 824 : 880) : 1000, { size: 21, font: MONO, color: '#f0c27a', track: 4, alpha: a });
+    if (shot.title) text(shot.title, 96, shot.sub ? 920 : 976, { size: 92, font: SERIF, alpha: a });
+    if (shot.sub) text(shot.sub, 96, 976, { size: 31, color: '#e6ebf2', alpha: ease((t - 0.9) / 0.6) });
+    text(shot.credit, W - 40, H - 22, { size: 14, color: '#c3ccd9', align: 'right', alpha: 0.85 });
+  }
+
+  const fade = Math.min(ease(T / 0.5), ease((DURATION - T) / 0.35));
+  if (fade < 1) { g.fillStyle = `rgba(0,0,0,${1 - fade})`; g.fillRect(0, 0, W, H); }
+  return cv.toDataURL('image/jpeg', 0.96);
+};
+</script>

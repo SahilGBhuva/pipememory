@@ -23,7 +23,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--use-angle=metal', '--force-color-profile=srgb'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 page.on('pageerror', e => { console.error('page error:', e.message); process.exitCode = 1; });
-await page.goto(`${base}/compose/index.html`);
+await page.goto(`${base}/compose/${args.page || 'index.html'}`);
 const film = process.argv.includes('--film');
 await page.evaluate(([o, f]) => (f ? window.initFilm(o) : window.init(o)), [{
   plates: '/' + args.plates, app: '/' + args.app, take: '/' + (args.take || 'build/workflow'), subs: process.argv.includes('--subs'),

@@ -17,6 +17,18 @@ Asset IDs refer to `REGISTER.md`. **No software is recorded until you approve th
 | 108–112 | Limits, three lines on a plain ground | Benzene · plastic pipe · standing water · EPA lab data only | "A research prototype. It never certifies water as safe." | Near silence |
 | 112–117 | Return to A1, held still; title | The wildfire is gone, but the pipes remember. · credits, disclaimer | "The wildfire is gone, but the pipes remember." | Wind, final chord |
 
+## Opening, as built in the proof (`out/opening_proof.mp4`, 14.8 s)
+
+This replaces the first three rows of the table; the product section then starts about a second later.
+
+| Time | Picture | Words on screen | Sound |
+|---|---|---|---|
+| 0–3.0 | A6 aerial: smoke in a canyon | Butte County · 16 November 2018 · The Camp Fire. | the helicopter's own audio |
+| 3.0–5.2 | A6 aerial: fire in the trees | same | same |
+| 5.2–8.2 | A1 chimney, slow push | Paradise · July 2019 · The fire was out. | cut to quiet wind |
+| 8.2–11.0 | A3 flowers in debris | Something stayed in the pipes. · 2,200 µg/L, limit 5 | one warm chord |
+| 11.0–14.8 | 3D pipe, then the simulation ring | 3D render, not footage · SIMULATION | soft note |
+
 ## How each part is shot
 
 - **Real footage:** long holds, one slow move per shot, hard cuts. Natural grade, no teal-and-orange, no embers, no particle effects. Every shot carries its true place and date; anything that is not this fire says "illustrative".

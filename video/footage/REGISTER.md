@@ -1,6 +1,6 @@
 # PIPEMEMORY video: footage and licensing register (proposal, 2026-12-12)
 
-**No footage has been downloaded.** No clip has been watched in motion: stills and preview frames only.
+**Updated after your approval: six files downloaded on 12 Dec 2026** (see "Downloaded files"). The videos were reviewed as frame sheets, not watched in real time.
 "Seen" means I opened the source page myself. "Reported" means a research helper read the page and I have not re-checked it.
 
 ## Proposed for the cut
@@ -43,3 +43,33 @@
 ## Our own material
 
 3D pipe renders (Blender, `blender/`), titles, graphics and score are made for this project. The wall colour in the renders is **simulated** concentration.
+
+## Downloaded files
+
+Kept in `video/build/footage/<ID>/`, which Git ignores; no third-party footage is committed.
+
+| ID | File | Bytes | SHA-256 (first 16) | Source page | Use |
+|---|---|---|---|---|---|
+| A1 | `Paradise_after_the_Camp_Fire,_July_2019-7436.jpg` | 23,896,694 | `c3f247afc124df3d` | https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg | Opening proof, 5.2-8.2 s |
+| A2 | `Paradise_after_the_Camp_Fire,_July_2019-7424.jpg` | 19,158,068 | `ecebb86c0159060e` | https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7424.jpg | Not yet used |
+| A3 | `Paradise_after_the_Camp_Fire,_July_2019-7438.jpg` | 17,275,027 | `e9ac72cf36627714` | https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7438.jpg | Opening proof, 8.2-11.0 s |
+| A6 | `DOD_106225831.webm` | 147,654,608 | `af7358ef7047c8db` | https://commons.wikimedia.org/wiki/File:DOD_106225831.webm (copy of DVIDS 641200) | Opening proof, 0-5.2 s, with its own sound (source 57-60 s and 20-22 s) |
+| A7 | `DOD_106231676.webm` | 117,126,528 | `405ea711b6279939` | https://commons.wikimedia.org/wiki/File:DOD_106231676.webm (copy of DVIDS 641882) | **Not used**: one continuous interview with a named soldier filling the frame |
+| C1 | `PFAS-Tapwater_SamplePhoto.jpg` | 1,344,448 | `96a949d698cbfdd1` | https://www.usgs.gov/media/images/water-sampling-pfas | Held for the sampling shot |
+
+- A6: "Camp Fire aerial footage, Nov. 16, 2018", Senior Airman Crystal Housman, U.S. Air National Guard (California). Public domain, subject to the DoW terms above. Only shots without aircraft, crew or markings are used.
+- A7: interview filmed 17 Nov 2018 (slate 181117), same credit. Public domain.
+- C1 is a JPEG although the source names it `.png`.
+
+## Does CC BY-SA oblige the whole film?
+
+What Creative Commons says (legal code 4.0 and FAQ, read 12 Dec 2026):
+- ShareAlike applies to **Adapted Material**: the photo translated, altered, arranged or transformed in a way that needs the author's permission.
+- A work included unchanged in a **collection** does not change the licence of the rest.
+- Music synced to moving pictures always counts as adaptation. **No such rule exists for photographs**; it depends on copyright law.
+
+So there is no definite answer, and this is not legal advice. Our shots crop, move and overlay text on the photos, which could well count as adaptation. **Recommendation:** release the whole film under CC BY-SA 4.0 and say so in the description, which removes the question. The alternative is to drop the Schulenburg photos.
+
+## Description credits (draft)
+
+> Aerial footage: Senior Airman Crystal Housman, California Air National Guard (public domain). Photographs of Paradise: Frank Schulenburg, CC BY-SA 4.0, reframed and animated. The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement. This video is released under CC BY-SA 4.0.
