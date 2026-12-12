@@ -25,7 +25,7 @@ a { color: inherit; }
 .hero { padding: 72px 0 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 64px; align-items: center; position: relative; z-index: 1; }
 .kick { font: 500 12.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); display: flex; gap: 10px; align-items: center; }
 .kick i { width: 22px; height: 1px; background: var(--ink-4); }
-h1 { font: 340 clamp(64px, 6.2vw, 100px)/0.94 var(--serif); letter-spacing: -0.028em; margin: 26px 0 28px; font-optical-sizing: auto; }
+h1 { font: 340 clamp(60px, 5.5vw, 86px)/0.95 var(--serif); letter-spacing: -0.028em; margin: 26px 0 28px; font-optical-sizing: auto; }
 h1 em { font-style: italic; color: var(--forest); font-weight: 360; }
 .hero .lede { font-size: 21px; line-height: 1.5; color: var(--ink-2); max-width: 31ch; margin: 0 0 36px; }
 .hero .cta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }

@@ -220,7 +220,7 @@ table.data input:focus { border-color: var(--teal); outline: none; background: v
 .step .w { font-size: 15.5px; color: var(--ink); font-weight: 450; }
 .step .why { font-size: 13.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.5; }
 .step .acts { margin-top: 7px; display: flex; gap: 8px; align-items: center; }
-.callout { border-left: 3px solid var(--amber); padding: 12px 16px; margin: 14px 0; background: rgba(183,121,31,.07); font-size: 14px; line-height: 1.55; color: var(--ink-2); border-radius: 0 8px 8px 0; }
+.callout { border: 1px solid rgba(183,121,31,.35); padding: 12px 16px; margin: 14px 0; background: rgba(183,121,31,.07); font-size: 14px; line-height: 1.55; color: var(--ink-2); border-radius: 10px; }
 .callout.warn { border-color: var(--coral); background: rgba(184,73,42,.07); }
 .callout.ok { border-color: var(--teal); background: rgba(45,102,80,.07); }
 .callout b { color: var(--ink); font-weight: 500; }
@@ -324,3 +324,4 @@ body.cinema .details-btn { display: none; }
 @media (max-height: 950px) { .instrument { grid-template-rows: minmax(0, 1fr) auto 270px; } }
 .instrument, .timeline, .evidence { min-width: 0; }
 .evidence, .evidence .head { overflow: hidden; }
+body.cinema .stage { margin: 0; border-radius: 0; } html:has(body.cinema) { background: #171B19; }

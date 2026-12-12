@@ -402,17 +402,17 @@ async function renderHistList() {
     mg.appendChild(div);
   }
   mg.insertAdjacentHTML("beforeend", truth
-    ? `<p class="small" style="grid-column:1/-1">Amber shows the posterior given the data, grey the prior. The dashed teal line is the lab's actual protocol (Table 1), which the model never sees. The amber stays wide on exposure duration: <em>the data alone do not determine the history.</em></p>`
+    ? `<p class="small" style="grid-column:1/-1">Amber shows the posterior given the data, grey the prior. The dashed green line is the lab's actual protocol (Table 1), which the model never sees. The amber stays wide on exposure duration: <em>the data alone do not determine the history.</em></p>`
     : `<p class="small" style="grid-column:1/-1">Amber shows the posterior, grey the prior. The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
 }
 
 // ------------------------------------------------------------------ chapter 4: optimizer
 function drawCandidates() {
   const r = R(); if (!r) return; const svg = d3.select("#cand-svg"); svg.selectAll("*").remove();
-  const W = Math.max(280, $("#ch-4").clientWidth - 60);
+  const W = Math.max(280, $("#ch-4").clientWidth - 92);
   if (!r.candidates.length) { svg.attr("height", 0); return; }
   if (S.mode === "epa") {
-    const H = 150, m = { l: 40, r: 6, t: 16, b: 30 };
+    const H = 170, m = { l: 48, r: 6, t: 16, b: 30 };
     svg.attr("width", W).attr("height", H);
     const c = r.candidates, x = d3.scaleBand(c.map((d) => d.day), [m.l, W - m.r]).padding(0.25);
     const y = d3.scaleLinear([0, d3.max(c, (d) => d.reduction) * 1.15 || 1], [H - m.b, m.t]);
@@ -579,7 +579,7 @@ const TOUR = [
     go: async () => { pause(); scrollCh(2); } },
   { k: "03 · competing histories", h: "Different pasts, same data.", p: "A short, intense exposure and a long, mild one both reproduce the first four days. But they leave different amounts of benzene in the wall, so they predict different rebounds.",
     go: async () => { scrollCh(3); for (const i of [0, R().histories.length - 1]) { await selectHist(i); await sleep(900); } } },
-  { k: "04 · the optimizer", h: "Which analysis is worth the lab's time?", p: "For every candidate day the optimizer simulates the possible lab results under all plausible histories. It picks the analysis expected to narrow the day-27 forecast the most. The teal bars are the plan.",
+  { k: "04 · the optimizer", h: "Which analysis is worth the lab's time?", p: "For every candidate day the optimizer simulates the possible lab results under all plausible histories. It picks the analysis expected to narrow the day-27 forecast the most. The green bars are the plan.",
     go: async () => { scrollCh(4); } },
   { k: "05 · reveal & update", h: "A real measurement changes the plan.", p: "We reveal the measured EPA value for the top pick. The histories are re-weighted, the forecast narrows, and the next recommendation is recomputed.",
     go: async () => { scrollCh(4); const b = document.querySelector("[data-reveal]"); if (b) await reveal(b.dataset.reveal); } },
@@ -617,7 +617,7 @@ function showIntro() {
     <p class="intro-lede">Plastic pipe walls soak up benzene and release it again after flushing. The contamination history is unknown, so the same results fit several pasts. This tool works out which next measurement would tell you the most.</p>
     <ol class="intro-steps">
       <li><b>The pipe</b><span>Benzene stored in the wall, computed by our solver for one plausible history. Simulated.</span></li>
-      <li><b>The chart</b><span>Teal dots are real EPA lab measurements. The amber band is the simulated forecast and its uncertainty.</span></li>
+      <li><b>The chart</b><span>Green dots are real EPA lab measurements. The amber band is the simulated forecast and its uncertainty.</span></li>
       <li><b>The right panel</b><span>Competing histories, the recommended next analysis and why, and how it compares with the usual 72-hour schedule.</span></li>
     </ol>
     <div class="intro-acts"><button class="btn primary" data-intro="tour">Take the guided demo · 7 steps</button><button class="btn" data-intro="explore">Explore on my own</button></div>

@@ -24,8 +24,9 @@ from copy import copy
 from functools import lru_cache
 from pathlib import Path
 
+import csv
+
 import numpy as np
-import pandas as pd
 
 from src.inference.ensemble import (SOAK, Prior, StagnationTest, build_ensemble, check_schedule, lab_chain_tests,
                                     parameter_marginals, update, weighted_quantiles)
@@ -107,21 +108,23 @@ def _geo(name_or_tuple) -> PipeGeometry:
 
 
 @lru_cache(maxsize=1)
-def epa_table() -> pd.DataFrame:
-    return pd.read_csv(FIG2_CSV)
+def epa_table() -> list[dict]:
+    """Rows of data/processed/epa_fig2_long.csv (standard library only, so the deployed function needs no pandas)."""
+    with open(FIG2_CSV, newline="") as f:
+        return [dict(r, day=int(r["day"]), c_over_c0_pct_measured=float(r["c_over_c0_pct_measured"]),
+                     c_over_c0_pct_papermodel=float(r["c_over_c0_pct_papermodel"])) for r in csv.DictReader(f)]
 
 
 def epa_case(sheet: str) -> dict:
     if sheet not in EPA_CASES:
         raise ValueError(f"Unknown EPA case {sheet!r}.")
     c = EPA_CASES[sheet]
-    d = epa_table()
-    d = d[d.sheet == sheet].sort_values("day")
-    days = [int(x) for x in d.day]
+    d = sorted((r for r in epa_table() if r["sheet"] == sheet), key=lambda r: r["day"])
+    days = [r["day"] for r in d]
     ra, w = GEOMETRY_PRESETS[c["geom"]]
     return dict(sheet=sheet, **c, inner_radius_cm=ra, wall_cm=w, days=days,
-                measured_mgL=d.c_over_c0_pct_measured.to_numpy() / 100.0 * c["C0"],
-                paper_model_mgL=d.c_over_c0_pct_papermodel.to_numpy() / 100.0 * c["C0"])
+                measured_mgL=np.array([r["c_over_c0_pct_measured"] for r in d]) / 100.0 * c["C0"],
+                paper_model_mgL=np.array([r["c_over_c0_pct_papermodel"] for r in d]) / 100.0 * c["C0"])
 
 
 def _epa_specs(days):
