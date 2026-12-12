@@ -153,8 +153,6 @@ def test_conc_grid_with_physics_spread_sigma015():
     assert abs(out[60][2] - out[240][2]) <= 0.1 * out[240][2]
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: precise data (sigma=0.05) + small ensemble: 90% forecast "
-                   "interval under-covers; only a generic 'coarse' warning")
 def test_precise_data_small_ensemble_undercoverage():
     ens = build_ensemble(GEOM, n_phys=60, n_conc=60, seed=1, n_cells=N_CELLS)
     cov, ess, _ = coverage_trials(ens, n_trials=200, sigma=0.05, seed=7)
@@ -203,8 +201,6 @@ def test_all_nondetect_prior_sensitivity_measured():
     measure(f"probe3c max/min P(exceed) across C_exp floors = {max(p.values()) / min(p.values()):.1f}")
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: default prior (C_exp>=10) cannot explain clean-pipe "
-                   "non-detects at DL=0.5 ug/L; the commonest real outcome is reported as MODEL MISMATCH")
 def test_default_prior_handles_clean_pipe_nondetects(ens80):
     d = update(ens80, [(t, None, 0.5) for t in OBS], SIGMA)
     measure(f"probe3d default prior, 5 non-detects at DL=0.5: mismatch={d.mismatch} best_chi2={d.best_chi2:.1f} "
@@ -246,8 +242,10 @@ def test_concentration_far_above_prior_flags(ens80):
     assert d.mismatch and d.edge_mass > 0.2
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: edge detection only checks C_exp; D 10x below the prior "
-                   "fits silently with a biased C_exp estimate")
+@pytest.mark.xfail(strict=True, reason="LIMITATION (not a detector bug): D 10x below the prior is explained "
+                   "by an in-prior faster-wall, lower-C history (best chi2 ~0.25, D posterior not at the edge). "
+                   "The forecast QoI is still covered, but the C_exp history estimate is biased low: "
+                   "history parameters are not identifiable from these data")
 def test_D_outside_prior_is_flagged(ens80):
     d, yq = _fit(ens80, D=2e-11)
     mg = parameter_marginals(ens80)
@@ -258,8 +256,6 @@ def test_D_outside_prior_is_flagged(ens80):
     assert any("outside" in w for w in d.warnings)
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: T_exp far above the prior (2000 d vs 60 d) piles weight at "
-                   "the T_exp edge with no range warning")
 def test_T_exp_outside_prior_is_flagged(ens80):
     d, yq = _fit(ens80, T=2000.0)
     mg = parameter_marginals(ens80)
@@ -332,8 +328,6 @@ def test_large_budget_plan_feasible_with_past(designer):
         assert b.t_start >= a.t_sample - 1e-9, (a, b)
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: greedy keeps spending budget on tests with ~zero expected "
-                   "reduction (no stopping rule for gain <= 0)")
 def test_greedy_never_buys_zero_value_tests(designer):
     plan = designer.greedy(CANDS_U, budget=len(CANDS_U), now=NOW)
     red = [(s.test.t_start, s.test.tau, round(s.reduction, 6), round(s.eig_bits, 4)) for s in plan.steps]
@@ -344,8 +338,6 @@ def test_greedy_never_buys_zero_value_tests(designer):
     assert not zero
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: the design objective credits a zero-information test with "
-                   "'uncertainty reduction' because its flush changes the forecast target itself")
 def test_zero_information_flush_gets_no_credit(designer):
     """A test whose result is always a non-detect (EIG = 0) carries no information, but in the schedule-aware
     model its flush changes the physical QoI. Its expected reduction should be ~0."""
@@ -366,7 +358,7 @@ def test_inverse_crime_expected_vs_realized():
     plan_tests = [StagnationTest(0, 3), StagnationTest(4, 3), StagnationTest(14, 3)]
     ens = build_ensemble(GEOM, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
     des = Designer(ens, QOI, SIGMA, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
-    expected = des.expected_objective(plan_tests)
+    expected = des.expected_posterior_objective(plan_tests)  # raw E[Var] under the plan's own schedule
     prior, rng = Prior(), np.random.default_rng(5)
     se = []
     for _ in range(150):
@@ -395,8 +387,6 @@ def test_weights_track_chi_square(ens80):
     assert d.ess >= 0.3 * within1
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING: ESS (and the 'only ~N effective scenarios' warning) scales "
-                   "with concentration-grid resolution although the forecast is unchanged")
 def test_ess_is_resolution_invariant():
     yo, _ = truth_obs_and_qoi(2e-9, 24.0, 20.0, 2000.0)
     out = {}

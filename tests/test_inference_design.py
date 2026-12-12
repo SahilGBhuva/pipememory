@@ -218,3 +218,28 @@ def test_feasible_blocks_overlap_and_past():
     c = [StagnationTest(3, 3), StagnationTest(4, 1), StagnationTest(6, 1), StagnationTest(1, 1)]
     ok = feasible(c, [StagnationTest(3, 3)], now=2)
     assert list(ok) == [False, False, True, False]
+
+
+@pytest.mark.parametrize("objective", ["eig", "history_var"])
+def test_history_objectives_plan_within_budget(ens, objective):
+    rng = np.random.default_rng(5)
+    obs, _ = _truth_obs(ens, 30, 30, [StagnationTest(0, 3)], rng)
+    update(ens, obs, SIGMA)
+    d = Designer(ens, StagnationTest(57, 3), SIGMA, DL, n_particles=300, n_futures=60, seed=1, objective=objective)
+    plan = d.greedy(_cands(), budget=3, now=3)
+    assert 1 <= len(plan.steps) <= 3 and plan.unspent >= 0
+    check_schedule([StagnationTest(0, 3)] + plan.tests)
+    assert all(s.reduction > 0 for s in plan.steps)
+
+
+def test_clean_pipe_nondetects_not_mismatch():
+    e = build_ensemble(GEOM, Prior(), n_phys=60, n_conc=60, seed=2)
+    d = update(e, [(StagnationTest(t, 3), None, DL) for t in (0, 4, 8)], SIGMA)
+    assert not d.mismatch
+    assert any("not proof of absence" in w.lower() for w in d.warnings)
+
+
+def test_sigma_floor_applied_and_reported(ens):
+    d = update(ens, [(StagnationTest(0, 3), 50.0, DL)], 0.01)
+    assert d.sigma_used == pytest.approx(0.142)
+    assert any("floor" in w for w in d.warnings)
