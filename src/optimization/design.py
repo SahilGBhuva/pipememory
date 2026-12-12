@@ -53,12 +53,19 @@ def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log) -> 
     raise ValueError("objective must be 'qoi_var' or 'exceed'.")
 
 
-def _overlaps(a: StagnationTest, b: StagnationTest) -> bool:
+def _overlaps(a, b) -> bool:
+    if not (isinstance(a, StagnationTest) and isinstance(b, StagnationTest)):
+        return False  # lab-chain events (plain extraction days) never overlap
     return a.t_start < b.t_sample and b.t_start < a.t_sample
 
 
+def _start(c) -> float:
+    """Start time of a candidate: StagnationTest.t_start, or the day number of a lab-chain event."""
+    return float(c.t_start) if isinstance(c, StagnationTest) else float(c)
+
+
 def feasible(cands, chosen, now: float) -> np.ndarray:
-    ok = np.array([c.t_start >= now - 1e-9 for c in cands])
+    ok = np.array([_start(c) >= now - 1e-9 for c in cands])
     for i, c in enumerate(cands):
         if ok[i] and any(c == d or _overlaps(c, d) for d in chosen):
             ok[i] = False
