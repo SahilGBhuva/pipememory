@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import sys
-from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -55,7 +54,8 @@ def wall(pipe: str) -> float:
 
 
 def geoms(m):
-    return (("assumed", ((m.id_in_nominal or ASSUMED_PEX_ID_IN), epa.DEFAULT_WALL_CM)),
+    return (("assumed", ({"Fig2a": epa.ID_3Q_SIDR, "Fig2b": epa.ID_HALF_SIDR, "Fig2c": ASSUMED_PEX_ID_IN,
+                          "Fig2d": epa.ID_3Q_SIDR}[m.sheet], epa.LEGACY_INFERRED_WALL_CM)),
             ("table_s1", (id_in(FIG2_PIPE[m.sheet]), wall(FIG2_PIPE[m.sheet]))))
 
 
@@ -68,11 +68,12 @@ def code_verification(book) -> list[dict]:
             pred = epa.simulate_pct(idin, m.D_cm2_s, m.K, 7 * m.soak_weeks, days, wall_cm=L)
             rows.append(dict(curve=m.sheet, geometry=name, id_in=idin, wall_cm=L,
                              **epa.curve_metrics(pred, ref)))
-    for k, (sheet, col, label, idin_a, D, K, soak) in enumerate(epa.OTHER_MODEL_CURVES):
+    for k, (sheet, col, label, _i, D, K, soak, _w) in enumerate(epa.OTHER_MODEL_CURVES):
         df = book[sheet]
         days, ref = df.iloc[:, 0].values, df.iloc[:, col].values
         pipe = OTHER_PIPE[k]
-        for name, (idin, L) in (("assumed", (idin_a, epa.DEFAULT_WALL_CM)), ("table_s1", (id_in(pipe), wall(pipe)))):
+        idin_a = epa.ID_HALF_SIDR if pipe.startswith("HDPE A 1/2") else epa.ID_3Q_SIDR
+        for name, (idin, L) in (("assumed", (idin_a, epa.LEGACY_INFERRED_WALL_CM)), ("table_s1", (id_in(pipe), wall(pipe)))):
             pred = epa.simulate_pct(idin, D, K, soak, days, wall_cm=L)
             rows.append(dict(curve=f"{sheet}:{label}", geometry=name, id_in=idin, wall_cm=L,
                              **epa.curve_metrics(pred, ref)))
@@ -82,21 +83,17 @@ def code_verification(book) -> list[dict]:
 def holdout(book, sigma_fig1: float) -> list[dict]:
     """Same hold-out protocol as epa_reproduction (fit log D on days<=3, K fixed), per geometry."""
     rows = []
-    orig = epa.simulate_pct
-    try:
+    if True:
         for m in epa.FIG2:
             df = book[m.sheet]
             for name, (idin, L) in geoms(m):
-                epa.simulate_pct = partial(orig, wall_cm=L)
                 for fit_scale in (False, True):
-                    r = epa.holdout_experiment(m, df, idin, 3, fit_scale, sigma_fig1)
+                    r = epa.holdout_experiment(m, df, idin, 3, fit_scale, sigma_fig1, wall_cm=L)
                     rows.append(dict(curve=m.sheet, geometry=name, fit_C0_scale=fit_scale,
                                      D_fit=r["D_fit_cm2_s"], D_table1=r["D_table1_cm2_s"], scale=r["scale_fit"],
                                      n=r["holdout_n"], rms_log=r["holdout_rms_log"],
                                      bias=r["holdout_mean_log_meas_over_pred"],
                                      cov80_fig1=r["pi_fig1_sigma"]["cov80"], cov95_fig1=r["pi_fig1_sigma"]["cov95"]))
-    finally:
-        epa.simulate_pct = orig
     return rows
 
 

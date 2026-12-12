@@ -1,0 +1,22 @@
+# PIPEMEMORY limitations register
+
+Maintained by the independent validation/review stream. Each entry says what is limited, why it matters, what evidence we have, and how we say it in public materials. Status as of 2026-12-12.
+
+| # | Limitation | Why it matters | Evidence / status | Public wording |
+|---|---|---|---|---|
+| L1 | **Scope: benzene only, PE (HDPE/PEX-b) pipe only, stagnant water, 19–22 °C.** | Wildfire contamination involves many VOCs/SVOCs; other pipe materials and temperatures behave differently. | Physics and parameters are from Haupert et al. 2023 (lab, stagnant, 63.5 cm segments). | "Benzene in polyethylene pipe under stagnant conditions only." |
+| L2 | **No field validation.** | All agreement is with lab data that the paper already used to fit D and C0. | `results/epa_validation.md`, `results/table_s1_geometry_check.md`. | "Retrospective lab validation, not field validation." |
+| L3 | **Code verification ≠ physical validation.** | Matching the paper's published model curves shows we implemented the same equations, not that the equations are right in the field. | Measured Table S1 geometry: RMS log 0.0004–0.026 vs published model curves (no tuning). | "Reproduces EPA's published model." Never "validated model of field rebound". |
+| L4 | **Fig2 measured values are normalised by the paper's fitted C0** (fit on all days). | Hold-out scores with C0 fixed leak information from held-out days. | D-only fit pooled hold-out RMS log 0.112; refitting C0 on days 0–3 too: 0.163 (Table S1 geometry) / 0.182 (assumed geometry). | Report both numbers; lead with the no-leakage one. |
+| L5 | **Field exposure model is an approximation.** "Flowing" periods are modelled as wall in contact with clean water; tests are independent perturbations of that baseline; outer wall is a zero-concentration sink (paper default). | Real service lines have intermittent use, soil-side conditions, fittings, biofilm, temperature swings. | Not tested against field data (none public at pipe level). | "Idealised single-pipe model." |
+| L6 | **Exposure history is not identifiable.** | Several histories fit the same data and predict different rebound. | Inference keeps an ensemble and reports effective sample size; see adversarial tests. | Always show the ensemble/bands, never one "true" history. |
+| L7 | **Synthetic benchmark uses the same model to generate truth and to infer (inverse crime).** | Overstates the optimizer's advantage. | Mismatch and out-of-prior cases are required in the benchmark; see `results/adversarial_engine_findings.md`. | "Simulated benchmark; performance under model error is lower/unknown." |
+| L8 | **Lab reporting limit, turnaround and cost per sample are assumptions.** | Budget numbers and nondetect handling depend on them. | No wildfire source states a reporting limit or a per-sample price (`research/field_context_and_protocols.md`). | State the assumed DL (e.g. 0.5 µg/L) as an assumption in the UI and export. |
+| L9 | **Single pipe, time-only design.** | Real investigations choose among many service lines/buildings. | Network/multi-pipe design is out of scope. | "Chooses when to sample one pipe." |
+| L10 | **Does not decide safety.** | A nondetect is not proof of absence; supplemental optimized sampling does not replace regulatory sampling. | Hard rule (CLAUDE.md §13). | "Decision support for investigators; not a safety determination." |
+| L11 | **Benzene may also come from other mechanisms** (thermal degradation of plastic, contaminated water drawn in during depressurisation, ongoing sources). | Our model only covers sorption/desorption of a past dissolved exposure. A continuing source would look like "model mismatch". | Proctor 2020; Isaacson 2021 (cited in `research/competitor_matrix.md`). | Mismatch flag text should say "possible ongoing source or damaged pipe". |
+| L12 | **Physical parameters D, K come from 10 lab pipes.** | New pipe brands, aged or heat-damaged pipe can differ. | Pooled 95% PI: K 24 ± 3, D (2.31 ± 1.98)e-9 cm²/s. Prior is widened beyond that. | "Parameter ranges from EPA lab tests." |
+
+## Retired assumptions
+
+- **Inferred 0.4 cm wall and 0.495 in PEX ID** (earlier validation). Replaced by measured SI Table S1 geometry (e.g. ½" HDPE A: inner radius 0.794 cm, wall 0.239 cm; ½" PEX-b: 0.603 cm, 0.190 cm). The earlier "nominal SIDR walls under-predict late days" finding came from using ID/11.5 walls (0.137 cm), which are thinner than the measured walls.
