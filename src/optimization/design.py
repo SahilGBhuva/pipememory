@@ -15,8 +15,14 @@ Method (Bayesian experimental design, Monte Carlo, common random numbers):
      model (each test's flush changes every later test and the QoI). Each
      simulated dataset gives posterior weights over particles; the utility is
      averaged over the M futures:
-       objective="qoi_var" : E[ Var(log QoI | y_A) ]                (lower is better)
-       objective="exceed"  : E[ H_binary( P(QoI > threshold | y_A) ) ] (bits)
+       objective="qoi_var"     : E[ Var(log QoI | y_A) ]                (rebound-forecast uncertainty)
+       objective="exceed"      : E[ H_binary( P(QoI > threshold | y_A) ) ] (bits; decision uncertainty)
+       objective="eig"         : -EIG(A) about the whole scenario, bits   (classic Bayesian design)
+       objective="history_var" : E[ Var(log C_exp | y) + Var(log T_exp | y) ] (exposure-history uncertainty)
+     INFORMATION-ONLY SCORING: a planned test's flush physically changes the QoI it is forecasting. Plans are
+     therefore scored relative to the SAME flush schedule with no lab analysis,
+       J(A) = E[obj | y_A] - obj_nodata(A) + obj_nodata({}),
+     so a test is credited only for what its measurement teaches, not for flushing the pipe.
   4. Greedy: add the candidate with the largest expected reduction per unit
      cost until the budget is spent. Greedy is a standard, transparent
      approximation of the intractable joint optimum.
@@ -45,16 +51,26 @@ def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
     return np.where(cens_m[:, None], np.broadcast_to(llc, ll.shape), ll)
 
 
-def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log) -> np.ndarray:
+OBJECTIVES = ("qoi_var", "exceed", "eig", "history_var")
+
+
+def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log, H=None, truth=None) -> np.ndarray:
+    if objective == "eig":
+        own = LL[np.arange(LL.shape[0]), truth]
+        marg = logsumexp(LL, axis=1) - np.log(LL.shape[1])
+        return -(own - marg) / np.log(2)
     W = np.exp(LL - LL.max(axis=1, keepdims=True))
     W /= W.sum(axis=1, keepdims=True)
+    if objective == "history_var":
+        mu = W @ H
+        return np.maximum(W @ (H ** 2) - mu ** 2, 0.0).sum(axis=1)
     if objective == "qoi_var":
         mu = W @ q
         return np.maximum(W @ (q ** 2) - mu ** 2, 0.0)
     if objective == "exceed":
         p = np.clip(W @ (q > threshold_log).astype(float), 1e-12, 1 - 1e-12)
         return -(p * np.log2(p) + (1 - p) * np.log2(1 - p))
-    raise ValueError("objective must be 'qoi_var' or 'exceed'.")
+    raise ValueError(f"objective must be one of {OBJECTIVES}.")
 
 
 def _overlaps(a: StagnationTest, b: StagnationTest) -> bool:
@@ -86,6 +102,8 @@ class Plan:
     budget: float
     candidate_scores: dict = field(default_factory=dict)  # first-step reduction per candidate test
     candidate_eig_bits: dict = field(default_factory=dict)
+    unspent: float = 0.0       # budget left because no feasible test was expected to help
+    stop_reason: str = ""
 
     @property
     def tests(self):
@@ -108,8 +126,8 @@ class Designer:
             raise ValueError("sigma and detection limit must be positive.")
         if objective == "exceed" and not (threshold and threshold > 0):
             raise ValueError("The exceedance objective needs a positive threshold.")
-        if objective not in ("qoi_var", "exceed"):
-            raise ValueError("objective must be 'qoi_var' or 'exceed'.")
+        if objective not in OBJECTIVES:
+            raise ValueError(f"objective must be one of {OBJECTIVES}.")
         self.ens, self.query, self.sigma, self.dl, self.objective = ens, query, sigma, dl, objective
         self.threshold_log = np.log(threshold) if threshold else None
         self.past = list(ens.executed_tests() if past is None else past)
@@ -118,6 +136,7 @@ class Designer:
         p, c = resample_particles(ens, n_particles, seed=seed)
         self.ud, self.inv = np.unique(p, return_inverse=True)
         self.cscale = ens.conc[c]
+        self.H = np.column_stack([np.log(ens.phys[p, 2]), np.log(self.cscale)])  # log T_exp, log C_exp
         self.truth = np.random.default_rng(seed).integers(0, n_particles, n_futures)
         self._eps: dict = {}
         self._fcache: dict = {}
@@ -154,9 +173,25 @@ class Designer:
             LL += _loglik_matrix(F[:, k], y, y < self.dl, self.dl, self.sigma)
         return LL, q
 
-    def expected_objective(self, planned) -> float:
+    def _obj(self, LL, q) -> float:
+        return float(_objective(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
+
+    def expected_posterior_objective(self, planned) -> float:
+        """Raw E[objective | data] under the plan's own flush schedule."""
         LL, q = self._LL(planned)
-        return float(_objective(LL, q, self.objective, self.threshold_log).mean())
+        return self._obj(LL, q)
+
+    def nodata_objective(self, planned) -> float:
+        """Objective under the plan's flush schedule if no sample were analysed."""
+        _, q = self._forward(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+        return self._obj(np.zeros((self.truth.size, q.size)), q)
+
+    def expected_objective(self, planned) -> float:
+        """Information-only score J(A) (see module docstring); lower is better."""
+        if not planned:
+            return self.nodata_objective([])
+        return (self.expected_posterior_objective(planned) - self.nodata_objective(planned)
+                + self.nodata_objective([]))
 
     def eig_bits(self, t: StagnationTest) -> float:
         L, _ = self._LL([t])
@@ -173,7 +208,9 @@ class Designer:
         return float(np.median(F[:, 0]))
 
     # -- greedy plan -----------------------------------------------------------
-    def greedy(self, cands, budget: float, now: float = 0.0, costs=None) -> Plan:
+    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3) -> Plan:
+        """Greedy benefit-per-cost selection. Stops early (budget left unspent) when the best feasible
+        test's expected reduction is <= min_gain_frac x |prior objective|."""
         if not (np.isfinite(budget) and budget >= 0):
             raise ValueError("Budget must be a non-negative number.")
         costs = list(costs) if costs is not None else [1.0] * len(cands)
@@ -199,12 +236,18 @@ class Designer:
                     best = (gain, i, val)
             first = False
             if best is None:
+                plan.stop_reason = "no feasible test fits the remaining budget" if chosen or plan.candidate_scores \
+                    else "no feasible test"
+                break
+            if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
+                plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
                 break
             _, i, val = best
             plan.steps.append(PlanStep(cands[i], val, cur - val, self.eig_bits(cands[i]), costs[i]))
             chosen.append(cands[i])
             spent += costs[i]
             cur = val
+        plan.unspent = float(budget - spent)
         return plan
 
 

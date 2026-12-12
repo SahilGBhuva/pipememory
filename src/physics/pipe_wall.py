@@ -70,7 +70,11 @@ class PipeGeometry:
 
     @classmethod
     def from_inner_diameter_dr(cls, inner_diameter_in: float, dr: float) -> "PipeGeometry":
-        """Inside-diameter-controlled pipe (SIDR): wall = ID / SIDR."""
+        """Nominal inside-diameter-controlled pipe (SIDR): wall = ID / SIDR.
+
+        Utility for user-entered nominal pipes only. Validation and benchmark use the MEASURED
+        Haupert et al. (2023) SI Table S1 dimensions instead (nominal SIDR walls are thinner).
+        """
         if inner_diameter_in <= 0 or dr <= 0:
             raise ValueError("Diameter and dimension ratio must be positive.")
         idc = inner_diameter_in * INCH_CM

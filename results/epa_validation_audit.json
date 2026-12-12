@@ -107,7 +107,7 @@
   },
   "deterministic": true,
   "random_numbers_used": false,
-  "runtime_s": 6.2
+  "runtime_s": 5.8
  },
  "anchor_original_report_cal0_3": {
   "fit_D_only": 0.1121474302,

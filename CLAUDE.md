@@ -120,6 +120,12 @@ Repo: `/Users/Sahil/code/pipememory`. Read this file first in every session.
 - **WNTR, EPANET-MSX, Chama/TEVA-SPOT and CANARY** have no wall reservoir and no adaptive temporal design.
 - **Wang & Harrison 2013** is the closest methodological analogue: value-of-information adaptive sampling for network source identification, with no wall physics.
 - **Generic BOED tools** (Pyro oed, Deep Adaptive Design) have no water application.
+- **EPA ORD slide deck** (Magnuson & Haupert, about 2021–22, cfpub.epa.gov/si p_download_id=543905) already uses
+  one post-flush stagnation sample with the forward model to predict flushing time and 72-h exceedance for a
+  wildfire HDPE service line. It is deterministic: known contact duration, no likelihood, no nondetects, no UQ,
+  no budgeted test choice. **So do NOT imply the physics-to-decision link is ours.** Claim the uncertain-history
+  ensemble, the censored likelihood and the budgeted, adaptive test design. See
+  `research/competitor_update_2026-12-12.md` on the validation branch.
 - **Position:** an integration plus a decision layer on top of EPA's physics, not new physics. No tool found combines wall physics, an inferred history ensemble, censored nondetects, rebound with UQ, and budgeted adaptive EIG design in open code.
 - **Caveats:**
   - Several full texts returned 403.
@@ -376,39 +382,88 @@ Also:
 - Node count.
 - Detection limit. The metal-control extracts were below 0.24 mg/L.
 
-**Geometry assumption**
-- ASTM D2239 SIDR inside diameters: ½" = 0.622 in, ¾" = 0.824 in; wall = ID/11.5 by default.
-- Validated indirectly: our solver reproduces the paper's **published model curves** for Fig2a/2b/2d to about **1% RMS log error**.
-- This is code verification, not experimental validation.
-- CORRECTED: Wall thickness matters below ~0.3 cm: nominal SIDR-11.5 walls (0.137 cm 1/2", 0.182 cm 3/4") under-predict late days (Fig2b RMS log 0.35). Results stop changing once the wall reaches ~0.25-0.3 cm; validation uses an INFERRED 0.4 cm wall (reproduces published model to RMS log 0.003-0.02 for all Fig2-4 curves). PEX ID inferred 0.495 in. Fig3/4 imply a hidden day-8 changeout. Measurement+model log-residual SD from Fig1 = 0.142 (use sigma ~0.15). See results/epa_validation.md.
-- **PEX Fig2c mismatches by about 8%** with a 0.622 in ID. Under investigation; CTS PEX ½" has an ID of about 0.475 in.
+**Geometry: MEASURED** (Haupert et al. 2023 SI Table S1, PMC10569255 supplementary PDF p.9).
+- Values are inner radius / wall, in cm:
+  - HDPE A ½": 0.794 / 0.239
+  - HDPE A ¾": 1.028 / 0.308
+  - HDPE A 1": 1.300 / 0.239
+  - HDPE B ½": 0.794 / 0.160
+  - HDPE C ½" (SDR-13.5): 0.913 / 0.218
+  - field HDPE: 1.072 / 0.318
+  - PEX-b ½" (CTS): 0.603 / 0.190
+  - PEX-b 1" (CTS): 1.082 / 0.337
+- With these values and no tuning, our solver reproduces all 10 published model curves (Fig2–4) to RMS log
+  0.0004–0.026. This is code verification, not experimental validation.
+- The earlier inferred 0.4 cm wall and 0.495 in PEX ID are retired.
+- Fig3/4 imply a hidden day-8 changeout.
+- Fig1 log-residual SD is 0.142, so use σ ≈ 0.15.
+- See `results/table_s1_geometry_check.md` and `results/epa_validation.md`. The measured-geometry version of
+  `epa_reproduction` lives on the `validation-review` branch until merged.
 
-### Inference (planned/in progress: `src/inference/`)
+### Inference (implemented: `src/inference/ensemble.py`)
 
-- **Linear-in-concentration trick:** predictions scale linearly with the exposure concentration. So simulate each physics draw at **unit concentration** and scale over a log concentration grid. This gives tens of thousands of scenarios from a few hundred PDE solves.
-- **Physics draws:** Latin hypercube over log D, K, soak/exposure duration, and the gap between exposure end and first flush.
-- **Likelihood:**
-  - Lognormal multiplicative error, with σ estimated from Fig1 measured-vs-model log residuals.
-  - Nondetects are **censored**: P(y < DL) = Φ((ln DL − ln pred)/σ).
-- **Weights:** prior × likelihood. Report the effective sample size, the retained scenario set and a non-identifiability explanation.
-- **Model-mismatch flag:** if even the best scenarios' standardized residuals exceed a chi-square threshold.
+- **Scenario** = (C_exp, T_exp, D, K). Investigation clock t = 0 is the first flush after exposure.
+- **Forward model is exact and schedule-aware.** The line is stagnant between flushes (the paper's validated
+  condition). A `StagnationTest(t_start, tau)` = flush at t_start, stagnate tau days, first draw (small volume,
+  does not change state). Each flush changes every later prediction, so predictions are always computed for the
+  whole executed schedule: `Ensemble.unit_predict(schedule)`.
+  - An earlier version treated tests as independent perturbations of a *flowing* baseline. The first benchmark
+    run exposed it (0.51 predicted vs 2.70 true for back-to-back tests); it was replaced. Flowing use between
+    tests survives only as a mismatch stress test in the benchmark.
+- **Speed:** per physics draw, M·A is symmetric (M = diag(K·V_w, cell volumes)), so `scipy.linalg.eigh(S, M)`
+  gives exp(At) = W e^{λt} WᵀM. Verified against expm to 1e-12; 300 draws × 5 tests in 0.5 ms.
+- **Linear-in-concentration trick:** unit-concentration physics × log concentration grid (default 300 LHS draws
+  × 60 levels = 18,000 scenarios, built in about 0.1 s).
+- **Prior (`Prior`):** D log-uniform 0.2–6e-9 cm²/s; K uniform 21–27; T_exp log-uniform 1–60 d; C_exp log-uniform
+  10–1e5 (user units); exposure "held" (renewed contaminated supply) or "batch" (lab soak).
+- **Lab protocol:** `lab_chain_tests(days)` + `SOAK` sentinel for the day-0 soak sample.
+- **Likelihood:** lognormal, σ ≈ 0.15 (Fig1 log SD 0.142). Non-detects censored via log Φ. Values reported below
+  the DL become censored.
+- **`update(ens, [(test|SOAK, value|None, DL)], sigma, executed=...)`** returns `FitDiagnostics`: ESS, best χ²,
+  a mismatch flag (99.9% χ² threshold), a prior-edge warning, a low-ESS warning, and an all-non-detect warning
+  ("not proof of absence").
+- **Summaries:** `forecast`, `predictive_summary` (quantiles, P(exceed)), `parameter_marginals`, `scenario_table`.
 
-### Optimizer (planned/in progress: `src/optimization/`)
+### Optimizer (implemented: `src/optimization/design.py`)
 
-- **Candidate action:** whether to send the water from a scheduled changeout or stagnation event to the lab.
-  - The operational schedule happens regardless, so predictions do not depend on which events are measured.
-  - The field generalization is a utility flushing schedule plus extended-stagnation tests.
-- **Acquisition:**
-  - Mutual information between the observation and the scenario. This is exact 1-D quadrature in log y over the discrete scenario set, with the censored mass lumped.
-  - Decision-focused **expected posterior variance** of a forecast quantity of interest, e.g. the concentration after a future 72 h stagnation, or the probability of exceeding a threshold.
-- **Batch selection:** greedy under a budget, with joint Monte Carlo preposterior.
-- **Baselines:**
-  - random
-  - uniform
-  - conventional (flush → 72 h stagnation → first draw, repeated weekly)
-  - max-predictive-variance heuristic
-  - a max-predicted-concentration strawman
-- **Real-data hold-out:** early days are the initial observations; the optimizer picks additional days; error is measured on the remaining held-out measured points.
+- **`Designer(ens, query_test, sigma, dl, past=..., fixed_schedule=...)`:**
+  - Resamples the posterior to N particles and simulates M futures (true particle + lognormal noise + censoring).
+  - Noise streams are keyed per test, so every plan is scored on common random numbers.
+  - Each candidate plan is evaluated with the exact schedule-aware model.
+- **Objectives:**
+  - `qoi_var`: E[Var(log QoI | y)].
+  - `exceed`: E[binary entropy of P(QoI > threshold)].
+  - Per-test EIG in bits is reported for explanation.
+- **`greedy(cands, budget, now, costs)`:** benefit per cost, until the budget is spent. Feasibility: start ≥ now,
+  no overlapping stagnation windows (including past tests), each candidate used once.
+- **Baselines** (same candidates, budget and feasibility):
+  - `baseline_conventional`: back-to-back 72-h cycles.
+  - `baseline_uniform`
+  - `baseline_random`
+  - `baseline_max_variance`
+  - `baseline_max_concentration`
+- **Benchmark** (`src/validation/benchmark.py`, `scripts/run_benchmark.py` → `results/benchmark.*`):
+  - Independent continuous truths simulated by a separate solver through the exact chosen chain.
+  - Regimes: in_prior, mismatch (0.5 cm wall, sealed outer wall, batch exposure, flowing use between tests,
+    2σ noise) and out_of_prior.
+  - Decision windows ending day 48 or day 24.
+  - Budgets 3 and 5.
+  - Planned and receding-horizon adaptive optimizer (5-day lab turnaround).
+  - Paired bootstrap comparisons, plus a table of cases where conventional wins.
+- **Measured geometry (SI Table S1, recovered by the validation session):**
+
+  | Pipe | r_a (cm) | wall (cm) |
+  |---|---|---|
+  | HDPE A ½" | 0.794 | 0.239 |
+  | HDPE A ¾" | 1.028 | 0.308 |
+  | HDPE A 1" | 1.300 | 0.239 |
+  | HDPE B ½" | 0.794 | 0.160 |
+  | HDPE C ½" SDR-13.5 | 0.913 | 0.218 |
+  | HDPE field | 1.072 | 0.318 |
+  | PEX-b ½" CTS | 0.603 | 0.190 |
+  | PEX-b 1" CTS | 1.082 | 0.337 |
+
+  These supersede the inferred 0.4 cm wall and 0.495 in PEX ID. Default app/benchmark pipe: ¾" HDPE A.
 
 ### Field context (`research/field_context_and_protocols.md`)
 
@@ -435,30 +490,16 @@ Also:
 
 ## 18. Current implementation status (update as you go)
 
-- Repo initialized (first commit 12ff185), EPA data downloaded and inspected.
-- Three research reports written (`research/*.md`).
-- **Physics solver done:** 78 pytest tests pass (`tests/test_physics.py`):
-  - mass ledger
-  - nonnegativity
-  - zero contamination
-  - equilibrium vs analytic
-  - spatial convergence (observed order ≈ 2; 40 cells within 0.3% of 160)
-  - exact-in-time composition
-  - rebound behaviour
-  - saturation
-  - an independent BDF/finite-difference reference within 1%
-  - sink-BC ledger and loss
-  - invalid and nonfinite inputs
-- **Rebound note:** after a short soak, the post-flush Cw rises to a peak and then relaxes, because mass keeps moving deeper into the clean wall. This is correct physics; the rebound is not always monotone.
-- **In progress:**
-  - EPA retrospective validation (`src/validation/epa_reproduction.py`, results in `results/epa_validation.*`).
-  - Inference and optimizer.
-- **Not started:** app, synthetic benchmark, README, submission materials, deployment, public GitHub repo (creating it is a publishing action that needs user approval).
+- Public repo: https://github.com/SahilGBhuva/pipememory (branch main).
+- Physics, inference, optimizer, EPA retrospective validation and the benchmark harness are implemented.
+  108 tests pass (`.venv/bin/python -m pytest -q`).
+- See `PROGRESS.md` for the latest verified results and next actions.
+- **Not started:** app.py (Streamlit), README, submission materials, deployment.
 
 ## 19. Working conventions
 
 - **Python:** `.venv/bin/python` (3.13; numpy, scipy, pandas, openpyxl, pytest, streamlit, plotly). Run from the repo root.
-- **Tests:** `.venv/bin/python -m pytest -q`.
+- **Tests:** `.venv/bin/python -m pytest -q` (pytest.ini pins discovery to `tests/`; worktrees under `.claude/` are ignored).
 - **Parallel worktree sessions — ownership; never edit the same file concurrently:**
   - `src/physics/`: stable. Change it only with tests, and tell others.
   - `src/inference/`, `src/optimization/`: main session.

@@ -51,7 +51,7 @@
     },
     "units": "100*C/C0 (model is linear in C0, so C0 cancels; measured values are normalised by the paper's fitted C0)",
     "deterministic": true,
-    "runtime_s": 0.79
+    "runtime_s": 0.31
   },
   "geometry_scan": {
     "wall_cm_scan_rms_log": {

@@ -141,7 +141,7 @@ Pooled over the four curves (held-out points only):
 
 - Lab-scale, stagnant, sealed 63.5 cm pipe segments at 19-22 C, one contaminant (benzene), ~270 mg/L soak. Not field validation; no flow, no fittings, no temperature variation.
 - Retrospective: the data were already used by the paper to fit D and C0; our hold-out only withholds later extractions from our own D fit.
-- Pipe geometry (wall thickness, PEX ID, field pipe size) is assumed/inferred from the paper's model columns, not measured.
+- Pipe geometry is the MEASURED inner radius and wall from the paper's SI Table S1; Table S1 gives segment dimensions, not per-replicate measurements, and the outer-wall sink is assumed as in the paper.
 - The paper's model has the same physics as ours, so code verification shows implementation agreement, not physical correctness.
 - Fig2 measured values are (presumably triplicate-mean) values normalised by the paper's fitted C0; Fig1 is the only per-segment data, and its segment-to-experiment mapping is not documented.
 - Hold-out residuals within one curve are autocorrelated; coverage numbers rest on 14-16 points per curve.

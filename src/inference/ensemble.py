@@ -41,6 +41,10 @@ from scipy.stats import chi2, qmc
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, _disc_cached, cm2s_to_cm2day
 
 PRED_FLOOR = 1e-12
+# Floor on the log-scale error SD. The Haupert et al. (2023) Fig1 measured-vs-model log residual SD is 0.142:
+# model-structure + lab error that no single lab replicate's precision removes. Below it, a finite ensemble
+# becomes over-confident (adversarial probe: 90% intervals covered 0.65 at sigma = 0.05).
+SIGMA_FLOOR = 0.142
 SOAK = "soak"  # sentinel: sample of the exposure water itself, before the t=0 flush (lab protocol)
 
 
@@ -52,12 +56,14 @@ class Prior:
        (0.33e-9 .. 4.29e-9 cm^2/s), widened.
     K: uniform over the Table-1 range of batch partition coefficients (~21-27).
     T_exp: log-uniform exposure duration, days.
-    C_exp: log-uniform exposure concentration (user units, e.g. ug/L).
+    C_exp: log-uniform exposure concentration (user units, e.g. ug/L). The default floor of 0.01 lets
+       the ensemble explain clean-pipe non-detects (a floor of 10 reported the commonest field outcome,
+       all non-detects at DL 0.5, as MODEL MISMATCH).
     """
     D_cm2_s: tuple = (0.2e-9, 6.0e-9)
     K: tuple = (21.0, 27.0)
     T_exp_days: tuple = (1.0, 60.0)
-    C_exp: tuple = (10.0, 1.0e5)
+    C_exp: tuple = (0.01, 1.0e5)
     exposure_mode: str = "held"  # "held" (renewed contaminated supply) or "batch" (lab soak)
 
     def validate(self):
@@ -197,7 +203,7 @@ def _draw_operator(m: WallModel, T_exp: float, mode: str):
     return np.minimum(lam, 0.0), W, W[0].copy(), WtM[:, 0].copy(), WtM @ x0, soak
 
 
-def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 60,
+def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 90,
                    seed: int = 0, n_cells: int = 30, outer_bc: str = "sink") -> Ensemble:
     """Latin-hypercube physics draws x log-spaced concentration grid."""
     prior = prior or Prior()
@@ -248,23 +254,52 @@ def normalise_obs(obs):
 @dataclass
 class FitDiagnostics:
     n_obs: int
-    ess: float
+    ess: float               # effective number of PHYSICS draws (grid-resolution invariant)
     best_chi2: float
     chi2_threshold: float
     mismatch: bool
-    edge_mass: float
+    edge_mass: float         # posterior mass in the two lowest + two highest concentration levels
     warnings: list
+    ess_grid: float = 0.0    # ESS over all (physics x concentration) scenarios; grows with grid density
+    sigma_used: float = 0.0
+    edges: dict = field(default_factory=dict)  # per-parameter posterior mass near each prior edge
 
 
-def update(ens: Ensemble, obs, sigma: float, executed=None) -> FitDiagnostics:
+EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
+
+
+def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
+    wp = w.sum(axis=1)
+    pr = ens.prior
+    out = {}
+    for k, (name, (lo, hi), log) in enumerate([("D", pr.D_cm2_s, True), ("K", pr.K, False),
+                                                ("T_exp", pr.T_exp_days, True)]):
+        if hi <= lo:
+            continue
+        x, a, b = (np.log(ens.phys[:, k]), np.log(lo), np.log(hi)) if log else (ens.phys[:, k], lo, hi)
+        u = (x - a) / (b - a)
+        out[name] = (float(wp[u < EDGE_BAND].sum()), float(wp[u > 1 - EDGE_BAND].sum()))
+    cm = w.sum(axis=0)
+    n2 = max(1, int(round(EDGE_BAND * cm.size)))
+    out["C_exp"] = (float(cm[:n2].sum()), float(cm[-n2:].sum()))
+    return out
+
+
+def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR) -> FitDiagnostics:
     """Set weights from observations [(test|SOAK, value|None, DL)].
 
     executed: optional list of additional tests that were RUN (flushed) but not
     analysed; they still change the physics of later tests.
+    sigma_floor: the log-error SD actually used is max(sigma, sigma_floor) (pass 0 to disable).
     """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
     obs = normalise_obs(obs)
+    warns = []
+    if sigma < sigma_floor:
+        warns.append(f"Log-error SD raised from {sigma:g} to the model-error floor {sigma_floor:g} "
+                     "(Haupert et al. 2023 Fig1 measured-vs-model scatter).")
+        sigma = sigma_floor
     ens.observations = obs
     sched = [o[0] for o in obs] + [t for t in (executed or []) if t not in [o[0] for o in obs]]
     lw = np.zeros((ens.n_phys, ens.conc.size))
@@ -282,25 +317,38 @@ def update(ens: Ensemble, obs, sigma: float, executed=None) -> FitDiagnostics:
                 chi += np.where(z > 0, z ** 2, 0.0)
     ens.log_w = lw
     w = ens.weights()
-    ess = float(1.0 / np.sum(w ** 2))
+    ess_grid = float(1.0 / np.sum(w ** 2))
+    ess = float(1.0 / np.sum(w.sum(axis=1) ** 2))
     best = float(chi.min()) if obs else 0.0
     thr = float(chi2.ppf(0.999, max(len(obs), 1)))
-    warns = []
     mismatch = bool(obs) and best > thr
     if mismatch:
         warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations (best chi-square "
                      f"{best:.1f} > 99.9% threshold {thr:.1f}). Predictions are not reliable.")
-    cm = w.sum(axis=0)
-    edge = float(cm[:2].sum() + cm[-2:].sum())
-    if obs and edge > 0.2:
-        warns.append("Posterior weight piles up at the edge of the exposure-concentration range; "
-                     "the true history may lie outside the modelled range.")
+    edges = _edge_masses(ens, w)
+    edge = float(sum(edges["C_exp"]))
+    all_nd = bool(obs) and all(o[1] is None for o in obs)
+    if obs:
+        for name, (lo_m, hi_m) in edges.items():
+            for side, m in (("lower", lo_m), ("upper", hi_m)):
+                if m <= EDGE_ALARM:
+                    continue
+                if name == "C_exp" and side == "lower" and all_nd:
+                    warns.append("The non-detects are consistent with exposures at or below the lowest "
+                                 f"modelled level ({ens.prior.C_exp[0]:g}); this is NOT proof of absence.")
+                elif name != "K":
+                    warns.append(f"Posterior weight piles up at the {side} edge of the {name} range "
+                                 f"({m:.0%} of weight in the outer 10%); the true history may lie outside "
+                                 "the modelled range, and forecasts may be biased.")
+                else:
+                    warns.append(f"Posterior weight piles up at the {side} edge of the partition-coefficient "
+                                 "range; the pipe material may differ from the HDPE/PEX-b data in the paper.")
     if obs and ess < 20:
-        warns.append(f"Only ~{ess:.0f} effective scenarios remain; results are coarse.")
-    if obs and all(o[1] is None for o in obs):
+        warns.append(f"Only ~{ess:.0f} effective physics scenarios remain; results are coarse.")
+    if all_nd:
         warns.append("All results are non-detects. A non-detect is NOT proof of absence; "
                      "rebound after longer stagnation remains possible within the modelled range.")
-    return FitDiagnostics(len(obs), ess, best, thr, mismatch, edge, warns)
+    return FitDiagnostics(len(obs), ess, best, thr, mismatch, edge, warns, ess_grid, float(sigma), edges)
 
 
 def weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs) -> np.ndarray:

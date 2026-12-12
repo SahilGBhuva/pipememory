@@ -534,8 +534,8 @@ def write_markdown(res: dict, path: Path):
       "soak. Not field validation; no flow, no fittings, no temperature variation.")
     a("- Retrospective: the data were already used by the paper to fit D and C0; our hold-out only "
       "withholds later extractions from our own D fit.")
-    a("- Pipe geometry (wall thickness, PEX ID, field pipe size) is assumed/inferred from the paper's model "
-      "columns, not measured.")
+    a("- Pipe geometry is the MEASURED inner radius and wall from the paper's SI Table S1; Table S1 gives "
+      "segment dimensions, not per-replicate measurements, and the outer-wall sink is assumed as in the paper.")
     a("- The paper's model has the same physics as ours, so code verification shows implementation agreement, "
       "not physical correctness.")
     a("- Fig2 measured values are (presumably triplicate-mean) values normalised by the paper's fitted C0; Fig1 is the only "
