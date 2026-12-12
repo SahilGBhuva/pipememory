@@ -204,7 +204,7 @@ let EV = null;
 function drawEvidence() {
   const r = R(); if (!r) return;
   const svg = d3.select("#ev-svg"); const box = $(".evidence");
-  const W = box.clientWidth - 28, H = box.clientHeight - 30;
+  const W = box.clientWidth - 28, H = box.clientHeight - box.querySelector(".head").offsetHeight - 18;
   svg.attr("width", W).attr("height", H); svg.selectAll("*").remove();
   const m = { l: 52, r: 16, t: 8, b: 24 };
   const epa = S.mode === "epa";

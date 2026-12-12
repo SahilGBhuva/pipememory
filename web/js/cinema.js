@@ -222,13 +222,13 @@ const SCENES = [
       const rows = [["No extra analyses", B.no_extra, ""], ["Conventional 72-h", pick("conventional"), "conv"], ["PIPEMEMORY optimizer", pick("optimizer"), "opt"]];
       const mx = Math.max(...rows.map((r) => r[1].mean_abs_log_err));
       const P = PRE.syn?.paired || [], A = PRE.syn?.aggregate || [];
-      const syn = P.filter((p) => p.optimizer === "optimizer" && p.budget === 3 && (p.baseline === "conventional" || (p.regime === "mismatch" && p.window_end === 24 && ["random", "uniform"].includes(p.baseline))));
+      const syn = P.filter((p) => p.optimizer === "optimizer" && p.budget === 3 && p.window_end === 24 && (p.baseline === "conventional" || (p.regime === "mismatch" && p.window_end === 24 && ["random", "uniform"].includes(p.baseline))));
       const mmCov = A.filter((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24).map((a) => a.coverage90);
       panel(`<div class="ph"><span class="badge real">EXP</span> 4 EPA pipes · ${B.budget} extra analyses · typical error of the day-27 forecast</div>
         <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${fmt(100 * (Math.exp(v.mean_abs_log_err) - 1), 2)}%</span></div>`).join("")}</div>
         <div class="cine-note">${honest(pick("optimizer"), pick("conventional"))}</div>
         ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> v1, superseded · 100 hidden synthetic truths per row · budget 3 · Δ = optimizer minus baseline log-error</div>
-        <div class="cine-bars">${syn.map((p) => `<div class="row" style="grid-template-columns:330px 1fr;font-size:15px;margin:3px 0"><span class="nm">${p.regime.replace(/_/g, " ")}, day ${p.window_end} · vs ${p.baseline}</span>
+        <div class="cine-bars">${syn.map((p) => `<div class="row" style="grid-template-columns:290px 1fr;font-size:17px;margin:6px 0;white-space:nowrap"><span class="nm">${p.regime.replace(/_/g, " ")}, day ${p.window_end} · vs ${p.baseline}</span>
           <span class="mono" style="color:var(--ink-2)">${p.wins} W · ${p.ties} T · <b style="color:${p.losses > p.wins ? "var(--coral)" : "var(--ink)"}">${p.losses} L</b> · Δ ${fmt(p.mean_diff, 2)} [${fmt(p.ci95[0], 2)}, ${fmt(p.ci95[1], 2)}]</span></div>`).join("")}</div>
         <div class="cine-caveat">Simulated, not field data. Under deliberate model mismatch the optimizer <b>loses to random and uniform sampling</b> (day-24 window), and 90% coverage is poor for every strategy (${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)}). A structural ensemble raises mismatch coverage from 0.34 to 0.64, still below the nominal 0.90 (results/structural_uncertainty.md).</div>` : ""}
         <div class="cine-caveat">n = 4 lab curves; illustrative, not statistically significant. Retrospective lab soak data, not field validation; uses the paper's fitted C0 normalisation. Headline lab result remains the leak-free hold-out (RMS log error 0.163).</div>`);

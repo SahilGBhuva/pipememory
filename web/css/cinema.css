@@ -93,3 +93,15 @@ body.cinema .cine-hist .t { font-size: 15px; white-space: nowrap; }
 body.cinema .evidence svg { width: 100%; }
 body.cinema .profile { transition: opacity .5s var(--ease); }
 body.cinema.panel-on .profile, body.cinema.panel-on .stage-sub { opacity: 0; }
+/* legibility: scrim behind the caption so the pipe never fights the text */
+body.cinema .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(90deg, rgba(7,13,24,.82) 0%, rgba(7,13,24,.55) 30%, rgba(7,13,24,0) 48%); opacity: 0; transition: opacity .8s var(--ease); }
+body.cinema.panel-on .stage::after { opacity: 1; }
+body.cinema .stage-hud, body.cinema .profile, body.cinema .legend, body.cinema .readouts { z-index: 2; }
+body.cinema .evidence .head { flex-wrap: wrap; row-gap: 6px; }
+body.cinema .evidence .key { margin-left: 12px; width: 100%; flex-wrap: wrap; }
+body.cinema .evidence { height: 520px; }
+.cine-panel .cine-caveat { font-size: 16px; }
+.cine-panel .cine-sub { font-size: 15px; }
+body.cinema #toast { display: none; }
+body.cinema .cine-panel { width: 940px; }
