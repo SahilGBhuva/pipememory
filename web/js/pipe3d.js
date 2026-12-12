@@ -10,35 +10,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-// Dark -> hot sequential colormap (amber is reserved for uncertainty elsewhere).
-export const COLORMAP_STOPS = [
-  [0.0, '#18233a'],
-  [0.2, '#3b2f6b'],
-  [0.4, '#7a2f86'],
-  [0.6, '#c13d74'],
-  [0.8, '#f06a52'],
-  [1.0, '#ffd9b0'],
-];
-
-const STOP_RGB = COLORMAP_STOPS.map(([t, hex]) => {
-  const v = parseInt(hex.slice(1), 16);
-  return [t, [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]];
-});
-
-/** Map t in [0,1] to an sRGB triple in [0,1] (piecewise-linear between stops). */
-export function contaminationColor(t) {
-  if (!Number.isFinite(t)) t = 0;
-  t = Math.min(1, Math.max(0, t));
-  for (let i = 1; i < STOP_RGB.length; i++) {
-    const [t1, c1] = STOP_RGB[i];
-    if (t <= t1) {
-      const [t0, c0] = STOP_RGB[i - 1];
-      const f = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
-      return [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
-    }
-  }
-  return STOP_RGB[STOP_RGB.length - 1][1].slice();
-}
+import { COLORMAP_STOPS, contaminationColor } from './colormap.js';
+export { COLORMAP_STOPS, contaminationColor };
 
 /** Log-scale mapping used for both wall and water. v<=0 -> 0. */
 function logT(v, scaleMax, decades) {

@@ -164,4 +164,9 @@ def index():
     return FileResponse(WEB / "index.html")
 
 
+@app.get("/app")
+def app_page():
+    return FileResponse(WEB / "app.html")
+
+
 app.mount("/", StaticFiles(directory=WEB), name="web")

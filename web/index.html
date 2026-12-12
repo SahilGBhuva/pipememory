@@ -1,162 +1,157 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PIPEMEMORY — post-wildfire pipe-wall contamination investigator</title>
-<meta name="description" content="Research prototype: reconstructs plausible benzene contamination histories in polyethylene pipe walls from sparse lab data and chooses the most informative supplemental measurements.">
+<title>PIPEMEMORY — the wildfire is gone, but the pipes remember</title>
+<meta name="description" content="Open research prototype for post-wildfire drinking-water investigations: reconstructs plausible benzene histories in plastic pipe walls from sparse lab data and chooses the most informative next measurement under a lab budget.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%231E4636' stroke-width='4'/%3E%3Ccircle cx='12' cy='12' r='5.4' fill='none' stroke='%23B8492A' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/app.css">
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-  "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm"
-} }
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/brand.css">
+<link rel="stylesheet" href="/css/landing.css">
+<script>
+  // Old deep links (cinema mode, guided tour) now live under /app.
+  if (/[?&](cinema|tour|autoplay|intro)\b/.test(location.search)) location.replace("/app" + location.search);
 </script>
+<script type="importmap">{ "imports": { "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm" } }</script>
 </head>
 <body>
-<header class="top">
-  <div class="brand"><b>PIPEMEMORY</b><i>The wildfire is gone, but the pipes remember.</i></div>
-  <div class="seg" role="group" aria-label="Data mode">
-    <button id="mode-epa" aria-pressed="true">EPA lab evidence<small class="k-real">real data</small></button>
-    <button id="mode-field" aria-pressed="false">Field scenario<small class="k-sim">simulated</small></button>
-  </div>
-  <div class="spacer"></div>
-  <span class="disclaimer">Research prototype · decision support only · does not certify water safety</span>
-  <button class="btn" id="btn-tour">Guided demo</button>
-  <button class="btn primary" id="btn-export">Export plan</button>
-</header>
+<div class="guides" aria-hidden="true"></div>
 
-<main class="layout">
-  <section class="instrument" aria-label="Pipe instrument">
-    <div class="stage" id="stage">
-      <div id="pipe" aria-label="3D cutaway of the pipe wall, coloured by solver-computed benzene concentration"></div>
-      <div class="loading" id="pipe-loading">Loading solver…</div>
-      <div class="stage-hud">
-        <div><span class="badge sim" id="stage-badge">Simulated · solver output</span></div>
-        <div class="stage-title" id="stage-title">Inside the pipe wall</div>
-        <div class="stage-sub" id="stage-sub"></div>
-      </div>
-      <div class="profile" id="profile">
-        <div class="pt"><span>Radial profile, now</span><span class="mono" id="profile-depth"></span></div>
-        <svg id="profile-svg" width="250" height="96"></svg>
-      </div>
-      <dl class="readouts" id="readouts"></dl>
-      <div class="histories-chips" id="chips"></div>
-      <div class="legend">
-        <div id="legend-title">Benzene in polymer, C<sub>p</sub></div>
-        <div class="bar" id="legend-bar"></div>
-        <div class="ticks" id="legend-ticks"></div>
-      </div>
+<nav class="nav" id="nav" aria-label="Primary">
+  <a class="mark" href="/" aria-label="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
+  <div class="links"><a href="#problem">Problem</a><a href="#wall">The wall</a><a href="#method">Method</a><a href="#evidence">Evidence</a><a href="#limits">Limits</a></div>
+  <div class="acts"><a class="pill" href="/app?tour">Guided demo</a><a class="pill go" href="/app">Open the investigation <span class="arr">→</span></a></div>
+</nav>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="rv">
+      <div class="kick"><i></i>Post-wildfire drinking water · open research prototype</div>
+      <h1>The fire is out.<br>The pipes <em>remember.</em></h1>
+      <p class="lede">Plastic service lines absorb benzene and release it into still water for weeks after flushing. PIPEMEMORY tells an engineer which sample to send to the lab next, and why.</p>
+      <div class="cta"><a class="pill go lg" href="/app">Open the EPA investigation <span class="arr">→</span></a><a class="pill lg" href="#wall">See how the wall behaves</a></div>
+      <p class="fine">Decision support for engineers. It does not certify water as safe or replace required regulatory sampling.</p>
     </div>
-    <div class="timeline">
-      <button class="play" id="play" aria-label="Play or pause the simulated history"><svg viewBox="0 0 12 12"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg></button>
-      <div class="track" id="track" role="slider" aria-label="Time in the simulated history" tabindex="0">
-        <div class="segs" id="segs"></div>
-        <div class="ticks" id="ticks"></div>
-        <div class="head" id="head"></div>
+    <figure class="photo rv" style="margin:0">
+      <img id="hero-img" alt="A chimney standing among the ruins of a burned home in Paradise, California, eight months after the 2018 Camp Fire."
+        src="https://commons.wikimedia.org/wiki/Special:FilePath/Paradise_after_the_Camp_Fire%2C_July_2019-7436.jpg?width=1600">
+      <figcaption class="credit">Paradise, California, July 2019<br>Photo <a href="https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg" target="_blank" rel="noopener">Frank Schulenburg</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></figcaption>
+      <div class="specimen" aria-live="polite">
+        <span class="prov sim">Simulated · solver output</span>
+        <h4>Benzene held in the wall</h4>
+        <div class="row"><canvas id="hero-ring" aria-label="Computed cross-section of a pipe wall"></canvas>
+          <dl><div><dt>Pipe</dt><dd id="hr-pipe">¾″ HDPE</dd></div><div><dt>In the wall, per cm</dt><dd id="hr-wall">…</dd></div><div><dt>Penetration (10% of surface)</dt><dd id="hr-depth">…</dd></div></dl></div>
+        <div class="cap" id="hr-cap">Computing…</div>
       </div>
+    </figure>
+  </header>
+
+  <section class="s" id="problem">
+    <div class="k2 rv">After the headlines</div>
+    <h2 class="rv">Flushing cleans the water. <em>Not the wall.</em></h2>
+    <div class="split rv">
+      <h3>Wildfire smoke and burning plastic put benzene into drinking-water systems.</h3>
       <div>
-        <div class="tl-meta" id="tl-meta"></div>
-        <div class="tl-key"><span><i style="background:rgba(240,106,82,.55)"></i>exposure</span><span><i style="background:rgba(155,123,216,.5)"></i>stagnation</span><span><i style="background:rgba(120,140,170,.35)"></i>idle</span><span><i style="background:var(--teal);width:2px;height:9px"></i>sample</span></div>
+        <p>Polyethylene service lines (HDPE, PEX) take benzene up into the pipe wall. Once the water is flushed out, the wall slowly diffuses it back into whatever water stands in the line.</p>
+        <p>So a sample drawn right after flushing can come back clean while contamination is still stored in the plastic. Results depend on <i>when</i> you sample and how long the water stood, and nobody knows the exposure history: how much, for how long, how deep it went.</p>
       </div>
     </div>
-    <div class="evidence">
-      <div class="head"><strong id="ev-title">Rebound forecast</strong><span id="ev-sub"></span>
-        <div class="key" id="ev-key"></div></div>
-      <svg id="ev-svg"></svg>
+    <div class="facts rv">
+      <div><div class="v">2,217<small>µg/L</small></div><div class="l">benzene reported in Paradise's water after the 2018 Camp Fire.</div><div class="src">Field reports compiled in research/field_context_and_protocols.md</div></div>
+      <div><div class="v">5<small>µg/L</small></div><div class="l">US federal limit for benzene in drinking water. California's is 1 µg/L.</div><div class="src">EPA MCL; California MCL</div></div>
+      <div><div class="v">8+</div><div class="l">US wildfires known to have contaminated drinking-water distribution systems.</div><div class="src">EPA 817-F-21-011 and field reports</div></div>
     </div>
   </section>
 
-  <section class="narrative" id="narrative">
-    <article class="chapter" id="ch-1" data-ch="1">
-      <div class="num">01 · AFTER THE HEADLINES</div>
-      <h2>Flushing cleans the water. It does not clean the wall.</h2>
-      <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
-      <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
-      <div class="stat-row">
-        <div><div class="v">2,217</div><div class="l">µg/L benzene reported after the 2018 Camp Fire (Paradise, CA)</div></div>
-        <div><div class="v">5</div><div class="l">µg/L US federal MCL; California's is 1 µg/L</div></div>
-        <div><div class="v">8+</div><div class="l">US wildfires known to have contaminated drinking-water systems</div></div>
+  <section class="s" id="wall">
+    <div class="k2 rv">Inside the plastic</div>
+    <h2 class="rv">Watch the wall <em>give it back.</em></h2>
+    <div class="split rv">
+      <h3>A real EPA laboratory protocol, replayed by our solver.</h3>
+      <div><p>EPA researchers soaked a ¾″ HDPE pipe in benzene water for two weeks, then emptied and refilled it with clean water day after day. Each refill picked benzene back up from the wall. Press play to step through that protocol.</p></div>
+    </div>
+    <div class="fig rv" id="fig">
+      <div class="fig-top"><div class="phase" id="fig-phase">Loading the solver…</div><span class="prov sim">Simulated · EPA Table 1 parameters</span></div>
+      <div class="fig-grid">
+        <div class="specs"><canvas class="ring" id="fig-ring" aria-label="Computed cross-section of the pipe wall at the selected time"></canvas>
+          <div class="strip-l"><span>Wall, magnified</span><span>reach <b id="fig-depth">–</b></span></div>
+          <canvas id="fig-strip" aria-label="Magnified radial strip of the wall"></canvas>
+          <div class="strip-l"><span>water side</span><span>outer surface</span></div>
+          <div class="ramp">less <i id="ramp"></i> more benzene</div></div>
+        <svg id="fig-chart" height="320" aria-label="Benzene in the water over time"></svg>
       </div>
-      <p class="small">Field figures from reports compiled in research/field_context_and_protocols.md. The pipe on the left is <b>simulated</b>: it shows our finite-volume solver for the selected history. Press play.</p>
-      <p>Utilities rarely know the contamination history: how much, for how long, how deep it went. Lab capacity is limited. PIPEMEMORY works out <em>which next measurement</em> would tell you the most.</p>
-    </article>
-
-    <article class="chapter" id="ch-2" data-ch="2">
-      <div class="num">02 · THE EVIDENCE</div>
-      <h2 id="ch2-title">Real EPA measurements, deliberately sparse.</h2>
-      <div id="ch2-body"></div>
-    </article>
-
-    <article class="chapter" id="ch-3" data-ch="3">
-      <div class="num">03 · COMPETING HISTORIES</div>
-      <h2>Several pasts fit the same data.</h2>
-      <p>We simulate thousands of possible histories (exposure concentration and duration, diffusivity D, partition coefficient K) and weight each one by how well it explains the measurements. Non-detects count as <em>censored</em> results, never as zero.</p>
-      <div id="ch3-diag"></div>
-      <p class="small">Each ring is a computed cross-section of the wall at the start of sampling. Select one to show it in the pipe.</p>
-      <div class="hist-list" id="hist-list"></div>
-      <div class="subhead">Posterior vs prior</div>
-      <div class="marg" id="marg"></div>
-    </article>
-
-    <article class="chapter" id="ch-4" data-ch="4">
-      <div class="num">04 · THE NEXT MEASUREMENT</div>
-      <h2>Spend the lab budget where it removes the most doubt.</h2>
-      <p id="ch4-intro"></p>
-      <div class="ctl"><label for="budget">Lab budget</label><div class="inline"><input type="range" id="budget" min="1" max="6" value="3"><span class="rangeval" id="budget-v">3</span></div></div>
-      <div id="ch4-extra"></div>
-      <svg id="cand-svg"></svg>
-      <div class="plan" id="plan"></div>
-      <div id="reveal-out"></div>
-    </article>
-
-    <article class="chapter" id="ch-5" data-ch="5">
-      <div class="num">05 · AGAINST CONVENTION</div>
-      <h2>Same budget, same candidates, different choices.</h2>
-      <p id="ch5-intro"></p>
-      <div id="strat"></div>
-      <div id="bench"></div>
-    </article>
-
-    <article class="chapter" id="ch-6" data-ch="6">
-      <div class="num">06 · THE PLAN</div>
-      <h2>An investigation plan, not a verdict.</h2>
-      <p>The export lists the measurements used, the plausible histories, the forecast with its uncertainty, the recommended supplemental samples with reasons, the comparison against other schedules, and every assumption and limitation.</p>
-      <p><button class="btn primary" id="btn-export-2">Download investigation plan (.md)</button> <button class="btn" id="btn-export-json">State (.json)</button></p>
-      <div class="callout warn"><b>Not a safety determination.</b> PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling. A non-detect is not proof of absence.</div>
-    </article>
-
-    <article class="chapter" id="ch-7" data-ch="7">
-      <div class="num">07 · METHOD &amp; LIMITS</div>
-      <h2>What is computed, and what is assumed.</h2>
-      <div class="eq">∂C<sub>p</sub>/∂t = D · (1/r) ∂/∂r ( r ∂C<sub>p</sub>/∂r ),&nbsp;&nbsp; C<sub>p</sub>(r<sub>a</sub>) = K · C<sub>w</sub></div>
-      <p><b>Physics.</b> Radial diffusion in the wall with local water–polymer equilibrium at the inner wall, a well-mixed water column and an outer-wall sink (Haupert et al., 2023). We solve it with conservative finite volumes and advance time exactly with a matrix exponential. The mass ledger closes to round-off.</p>
-      <p><b>Inference.</b> Latin-hypercube draws of D, K and exposure duration, multiplied by a log grid of exposure concentration. Each history's weight comes from a log-normal likelihood (σ = 0.15, from EPA Fig. 1 residuals). Values below the detection limit are treated as censored. A chi-square check raises a model-mismatch warning instead of forcing a prediction.</p>
-      <p><b>Design.</b> Greedy Bayesian experimental design. It picks the measurement with the largest expected reduction in forecast uncertainty, judged by Monte-Carlo simulation of possible lab results. Expected information gain (bits) is reported as an explanation.</p>
-      <p><b>Neglected gap.</b> EPA's work supplies the physics. Network tools (WNTR, EPANET-MSX, TEVA-SPOT) have no wall reservoir. EPA 2021 guidance lists 8/24/48/72-h stagnations but no rule for choosing among them. We found no open tool that combines wall physics, inferred histories, censored non-detects and budgeted adaptive sampling.</p>
-      <div class="subhead">Limitations</div>
-      <ul class="lim" id="lim"></ul>
-      <div class="subhead">Sources</div>
-      <div class="refs" id="refs"></div>
-    </article>
-    <div class="footer">PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed.</div>
+      <div class="ctrl">
+        <button class="play" id="fig-play" aria-label="Play or pause"><svg viewBox="0 0 12 12"><path id="fig-icon" d="M2 1l9 5-9 5z"/></svg></button>
+        <input type="range" id="fig-t" min="0" max="1000" value="0" aria-label="Time in the protocol">
+        <div class="t" id="fig-time">day –14</div>
+      </div>
+      <p class="note" id="fig-note">The ring is a computed cross-section of the pipe at true scale; the strip below magnifies its 3 mm wall. Pale cream means the most benzene. The line is benzene in the standing water. Dots are the EPA's real laboratory measurements of the same pipe (Haupert et al. 2023, dataset doi:10.23719/1528322).</p>
+    </div>
   </section>
-</main>
 
-<div class="tour" id="tour" role="dialog" aria-live="polite">
-  <div class="tk" id="tour-k"></div>
-  <h3 id="tour-h"></h3>
-  <p id="tour-p"></p>
-  <div class="row"><button class="btn" id="tour-prev">Back</button><button class="btn primary" id="tour-next">Next</button><button class="btn" id="tour-close">Close</button><div class="dots" id="tour-dots"></div></div>
+  <section class="s" id="ambiguity">
+    <div class="k2 rv">The blind spot</div>
+    <h2 class="rv">Same result today. <em>Different futures.</em></h2>
+    <div class="split rv">
+      <h3>One measurement cannot tell a short, intense exposure from a long, mild one.</h3>
+      <div><p>Both pipes below give exactly the same first stagnation sample. One soaked for a day, the other for two months. The long exposure drove benzene deeper into the wall, so it keeps coming back for longer. Deciding when to re-test means telling these pasts apart.</p></div>
+    </div>
+    <div class="twins rv" id="twins"></div>
+    <p class="verdict rv" id="verdict"></p>
+  </section>
+
+  <section class="s" id="method">
+    <div class="k2 rv">What PIPEMEMORY computes</div>
+    <h2 class="rv">From sparse results to the <em>next best sample.</em></h2>
+    <div class="steps rv">
+      <div><div class="n">01</div><h3>Reconstruct the possible pasts</h3><p>Thousands of exposure histories and pipe properties are simulated with EPA's wall-diffusion physics and weighted by how well they explain the lab results. Non-detects are treated as censored, never as zero.</p></div>
+      <div><div class="n">02</div><h3>Forecast the rebound</h3><p>Every plausible history predicts what a future stagnation sample would show. The spread between them is the uncertainty, shown as a band, never as a single answer.</p></div>
+      <div><div class="n">03</div><h3>Choose what to measure</h3><p>For a fixed lab budget, the optimizer picks the stagnation tests whose results would most reduce that uncertainty, and explains each choice. Add a real result and it recomputes.</p></div>
+    </div>
+  </section>
 </div>
-<div class="tip" id="tip"></div>
-<div class="toast" id="toast"></div>
-<div class="busy" id="busy">computing</div>
-<script type="module" src="/js/app.js"></script>
+
+<section class="band" id="evidence">
+  <div class="wrap">
+    <div class="k2 rv">Evidence, labelled honestly</div>
+    <h2 class="rv">What we have shown, <em>and what we have not.</em></h2>
+    <div class="ev rv" id="ev"></div>
+    <div class="tally rv" id="tally"></div>
+  </div>
+</section>
+
+<div class="wrap">
+  <section class="s" id="limits">
+    <div class="k2 rv">Limits</div>
+    <h2 class="rv">A research prototype, <em>not a verdict.</em></h2>
+    <div class="faq rv" id="faq">
+      <details open><summary>Does PIPEMEMORY tell me the water is safe?</summary><div class="a">No. It never certifies water as safe, never recommends lifting an advisory, and never replaces required regulatory sampling. A non-detect is not proof of absence. It suggests supplemental measurements; qualified engineers, laboratories and regulators make the decisions.</div></details>
+      <details><summary>Which pipes and contaminants does it cover?</summary><div class="a">Benzene in polyethylene (HDPE) and PEX pipe under stagnant conditions, the setting EPA validated. Benzene does not represent every wildfire contaminant, and flowing networks or fire-damaged pipe are outside the validated model.</div></details>
+      <details><summary>Has it been validated in the field?</summary><div class="a">No. It has been checked against EPA laboratory data retrospectively and benchmarked on simulated cases. Neither is a field validation.</div></details>
+      <details><summary>What is new here, and what is not?</summary><div class="a">The wall physics is EPA's (Haupert et al. 2023), and EPA researchers have already used it deterministically to predict flushing and stagnation outcomes. Our contribution is the layer on top: an ensemble of uncertain histories, a likelihood that handles non-detects, rebound forecasts with uncertainty, and budgeted, adaptive choice of the next test, in open code.</div></details>
+      <details><summary>Where does it lose?</summary><div class="a" id="faq-lose">In our benchmark a fixed schedule chosen with hindsight sometimes beats the optimizer, and when the real pipe differs from the model the forecast intervals cover the truth less often than they should. Both are reported in full in the evidence section and the repository.</div></details>
+    </div>
+  </section>
+
+  <section class="close">
+    <h2 class="rv">Open the investigation.</h2>
+    <div class="cta rv"><a class="pill go lg" href="/app">Start with real EPA data <span class="arr">→</span></a><a class="pill lg" href="/app?tour">Take the guided demo</a></div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div><h5>Pipememory</h5><p>An open research prototype built for the Non-Trivial Blind Spot Hackathon 2026. Decision support only: it does not certify drinking water as safe.</p><p><a href="https://github.com/SahilGBhuva/pipememory" target="_blank" rel="noopener">Source code on GitHub</a></p></div>
+      <div><h5>Science</h5><p>Haupert et al. 2023, ACS ES&amp;T Water, <a href="https://doi.org/10.1021/acsestwater.3c00040" target="_blank" rel="noopener">doi:10.1021/acsestwater.3c00040</a>. Cited, not redistributed.</p><p>EPA dataset (public domain), <a href="https://doi.org/10.23719/1528322" target="_blank" rel="noopener">doi:10.23719/1528322</a>.</p></div>
+      <div><h5>Credits</h5><p>Hero photograph: Frank Schulenburg, Wikimedia Commons, CC BY-SA 4.0.</p><p>Built with AI assistance; see the repository's AI-usage disclosure.</p></div>
+    </div>
+    <div class="wordmark" aria-hidden="true">pipe<em>memory</em></div>
+  </div>
+</footer>
+<script type="module" src="/js/landing.js"></script>
 </body>
 </html>

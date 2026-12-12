@@ -1,0 +1,57 @@
+/* PIPEMEMORY design system: shared tokens for the landing page and the application.
+   Warm paper, graphite ink, deep forest green for action, amber reserved for uncertainty,
+   an ember ramp reserved for contamination. Newsreader (editorial serif), Geist (UI), Geist Mono (numbers). */
+:root {
+  --paper: #F4F1EA;
+  --paper-2: #EDE8DD;
+  --paper-3: #E4DED0;
+  --card: #FBFAF6;
+  --ink: #1B1F1C;
+  --ink-2: #454C47;
+  --ink-3: #5E655F;
+  --ink-4: #9AA09A;
+  --rule: #DCD5C7;
+  --rule-2: #C9C1B0;
+  --forest: #1E4636;
+  --forest-2: #2D6650;
+  --forest-tint: #DCE5D8;
+  --graphite: #171B19;
+  --graphite-2: #212622;
+  --amber: #B7791F;
+  --amber-band: rgba(183, 121, 31, 0.22);
+  --amber-band-2: rgba(183, 121, 31, 0.11);
+  --ember: #B8492A;
+  --real: #1E4636;      /* measured lab data */
+  --sim: #5A6390;       /* simulated / solver output */
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wrap: 1240px;
+}
+
+/* ---------- brand mark ---------- */
+.mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; border: 0; }
+.mark svg { width: 22px; height: 22px; flex: none; }
+.mark span { font-family: var(--serif); font-size: 21px; font-weight: 450; letter-spacing: -0.015em; }
+
+/* ---------- buttons (one primary per stage) ---------- */
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--rule-2);
+  background: transparent; color: var(--ink); font: 450 15px/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap;
+  transition: background .2s var(--ease), border-color .2s var(--ease), transform .2s var(--ease), color .2s; }
+.pill:hover { border-color: var(--ink-3); background: rgba(27,31,28,.03); }
+.pill:active { transform: scale(.98); }
+.pill.go { background: var(--forest); border-color: var(--forest); color: #F4F1EA; }
+.pill.go:hover { background: var(--forest-2); border-color: var(--forest-2); }
+.pill.lg { height: 52px; padding: 0 26px; font-size: 16px; }
+.pill .arr { transition: transform .25s var(--ease); }
+.pill:hover .arr { transform: translateX(3px); }
+.pill:focus-visible { outline: 2px solid var(--forest-2); outline-offset: 3px; }
+
+/* ---------- provenance labels ---------- */
+.prov { display: inline-flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.prov::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.prov.real { color: var(--real); }
+.prov.sim { color: var(--sim); }
+.prov.code { color: var(--ink-2); }
+.prov.unc { color: var(--amber); }
