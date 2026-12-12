@@ -276,3 +276,8 @@ def test_designer_applies_sigma_floor_and_qoi_floor(ens):
     d = Designer(ens, StagnationTest(57, 3), 0.01, DL, n_particles=200, n_futures=30, seed=1)
     assert d.sigma == pytest.approx(0.142)
     assert d.qoi_floor_log == pytest.approx(np.log(0.05))
+
+
+def test_few_detects_warn_model_check_not_possible(ens):
+    d = update(ens, [(StagnationTest(0, 3), 50.0, DL), (StagnationTest(4, 3), 20.0, DL)], SIGMA)
+    assert any("cannot be detected" in w for w in d.warnings)

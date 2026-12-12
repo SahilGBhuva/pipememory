@@ -423,6 +423,26 @@ Also:
   a mismatch flag (99.9% χ² threshold), a prior-edge warning, a low-ESS warning, and an all-non-detect warning
   ("not proof of absence").
 - **Summaries:** `forecast`, `predictive_summary` (quantiles, P(exceed)), `parameter_marginals`, `scenario_table`.
+- **Adversarial fixes (validation session findings, verified):**
+  - The C_exp prior floor is 0.01, so a clean pipe is not reported as a mismatch.
+  - Edge checks cover D, K and T_exp (`FitDiagnostics.edges`).
+  - `.ess` counts physics draws.
+  - σ is floored at 0.142 (`sigma_used` reported, with a warning).
+- **Limitation:** history parameters are often NOT identifiable. A D 10× below the prior is explained by
+  in-prior histories, with the forecast still covered but C_exp biased (strict xfail kept).
+- **Structural uncertainty:** `build_structural_ensemble` mixes 6 structures:
+  - held or batch exposure
+  - sink or sealed outer wall
+  - wall ×1.6
+  - **flowing use between tests** (outside the paper's validated conditions; exact wall propagator with the
+    water held at 0)
+- **Structure diagnostics:** `structure_posterior()` and a `STRUCTURE:` warning.
+- **Measured on identical benchmark truths** (`results/structural_uncertainty.md`):
+  - Mismatch-regime coverage rises from 0.34 to 0.64.
+  - In-prior coverage rises from 0.88 to 0.91 at about 10% more width.
+- **History ambiguity** (`results/history_ambiguity.md`):
+  - The same first result gives a 1.7–2.6× different day-57 rebound across all published parameter sets.
+  - Exposure duration explains 75% of the forecast log-variance.
 
 ### Optimizer (implemented: `src/optimization/design.py`)
 
@@ -431,9 +451,15 @@ Also:
   - Noise streams are keyed per test, so every plan is scored on common random numbers.
   - Each candidate plan is evaluated with the exact schedule-aware model.
 - **Objectives:**
-  - `qoi_var`: E[Var(log QoI | y)].
+  - `qoi_var`: E[Var(log QoI | y)], with log QoI floored at min(DL, threshold)/10.
   - `exceed`: E[binary entropy of P(QoI > threshold)].
+  - `eig`: −EIG about the whole scenario.
+  - `history_var`: E[Var log C_exp + Var log T_exp].
   - Per-test EIG in bits is reported for explanation.
+- **Information-only scoring:** a plan is scored against the same flush schedule with no lab analysis, so flushing
+  alone earns no credit. Tests with < 1e-3 bits are never bought. Greedy stops early and reports `unspent` and
+  `stop_reason`. The designer also floors σ at 0.142. The inverse-crime expected/realized ratio is 1.02.
+- **UI wording:** treat objective values as a RELATIVE ranking, not a calibrated "uncertainty after testing".
 - **`greedy(cands, budget, now, costs)`:** benefit per cost, until the budget is spent. Feasibility: start ≥ now,
   no overlapping stagnation windows (including past tests), each candidate used once.
 - **Baselines** (same candidates, budget and feasibility):
@@ -442,6 +468,8 @@ Also:
   - `baseline_random`
   - `baseline_max_variance`
   - `baseline_max_concentration`
+  - `baseline_weekly` (72 h weekly), `baseline_late` (72 h packed before the window end), `baseline_epa_durations`
+    (8/24/48/72 h)
 - **Benchmark** (`src/validation/benchmark.py`, `scripts/run_benchmark.py` → `results/benchmark.*`):
   - Independent continuous truths simulated by a separate solver through the exact chosen chain.
   - Regimes: in_prior, mismatch (0.5 cm wall, sealed outer wall, batch exposure, flowing use between tests,
@@ -492,7 +520,7 @@ Also:
 
 - Public repo: https://github.com/SahilGBhuva/pipememory (branch main).
 - Physics, inference, optimizer, EPA retrospective validation and the benchmark harness are implemented.
-  108 tests pass (`.venv/bin/python -m pytest -q`).
+  152 tests pass, plus 1 strict xfail documenting a limitation (`.venv/bin/python -m pytest -q`).
 - See `PROGRESS.md` for the latest verified results and next actions.
 - **Not started:** app.py (Streamlit), README, submission materials, deployment.
 
