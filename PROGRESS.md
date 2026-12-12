@@ -33,14 +33,14 @@ Evidence labels used everywhere:
   - Plug-in intervals under-cover (80/95%: 0.73/0.92). With parameter uncertainty propagated, they cover 0.94/0.97.
   - The physics beats naive decay fits by about 2.5x (0.417 vs 0.163).
   - With C0 unknown, soak duration cannot be identified from days 0–3 (95% interval 3–60 d).
-- **[SYN] Benchmark v1** (100 truths per regime and window; budgets 3 and 5):
-  - **Front-loaded conventional cycles:** the optimizer beats them in every regime.
-  - **Max-variance heuristic:** the optimizer beats it in every regime except mismatch with a day-24 window and budget 5, where the heuristic wins.
-  - **Evenly spaced tests, in-prior:** mostly statistical ties (the CI crosses 0). The exception is the day-48 window with budget 3, where the optimizer wins by -0.056 in log error.
-  - **Unfavorable:**
-    - In the mismatch regime with a day-24 window, the optimizer loses to random (+0.15 and +0.26 log error for budgets 3 and 5) and, at budget 3, to uniform (+0.08).
-    - Under mismatch, 90% coverage is poor for every strategy (0–0.35). The mismatch flag fires for 59–90% of optimizer runs.
-- Tests: 120 pass. `tests/test_adversarial_engine.py` targets the old API and is being ported by the validation session.
+- **[SYN] Benchmark v2** (full write-up: `results/FINDINGS.md` and `results/benchmark_v2_analysis.md`; v1 is archived in `results/benchmark_v1/`).
+  - The optimizer beats back-to-back 72-h practice in 12 of 12 configurations and weekly 72-h tests in 9 of 12.
+  - Against the best fixed schedule chosen in hindsight it scores 1 win, 8 ties and 3 losses. This confirms the external JavaScript prototype's negative finding.
+  - The adaptive variant scores 0 / 4 / 8.
+  - The rebound objective ties the history objective on forecasts (2/9/1). The history objective recovers exposure duration better.
+- **[SYN] History ambiguity:** the same first result gives a 1.7–2.6× different day-57 rebound across all published parameter sets; exposure duration explains 75% of the forecast variance.
+- **[SYN] Structural ensemble:** under mismatch, coverage rises from 0.34 to 0.64 (partly an in-set result).
+- Tests: 181 pass, plus 2 strict xfails that document limitations.
 
 ## In progress (main session)
 - Fix adversarial findings F1–F6: clean-pipe prior, edge detection in all dimensions, zero-value tests, ESS over physics draws, σ floor.
