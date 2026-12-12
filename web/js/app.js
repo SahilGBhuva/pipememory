@@ -299,7 +299,7 @@ function renderCh2() {
         <td class="txt">${p.role === "target" ? "forecast target" : S.epa.revealed.includes(p.day) ? "revealed" : ""}</td></tr>`; }).join("")}
       </tbody></table></div>
       <p><label class="note"><input type="checkbox" id="show-hold" ${S.epa.showHoldout ? "checked" : ""}> Show held-out EPA measurements on the chart (they stay out of the model)</label></p>
-      <p class="small">The dataset reports values as % of C₀. We convert them to mg/L using the paper's Table 1 fitted C₀ (${r.case.C0} mg/L). The ${r.case.wall_cm} cm wall thickness is inferred, because the supporting information was not accessible. The ${r.diagnostics.dl} mg/L detection limit is an assumption.</p>`;
+      <p class="small">The dataset reports values as % of C₀. We convert them to mg/L using the paper's Table 1 fitted C₀ (${r.case.C0} mg/L). Pipe geometry (${r.case.inner_radius_cm} cm inner radius, ${r.case.wall_cm} cm wall) is measured, from the paper's SI Table S1. The ${r.diagnostics.dl} mg/L detection limit is an assumption.</p>`;
     $("#sheet").onchange = (e) => { S.epa.sheet = e.target.value; S.epa.observed = [0, 1, 2, 3]; S.epa.revealed = []; S.hist = 0; $("#reveal-out").innerHTML = ""; refresh(); };
     body.querySelectorAll("input[data-day]").forEach((cb) => (cb.onchange = () => {
       const d = +cb.dataset.day; S.epa.observed = cb.checked ? [...S.epa.observed, d] : S.epa.observed.filter((x) => x !== d);
