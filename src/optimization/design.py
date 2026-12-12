@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.special import logsumexp, log_ndtr
 
-from src.inference.ensemble import PRED_FLOOR, Ensemble, StagnationTest, resample_particles
+from src.inference.ensemble import PRED_FLOOR, SIGMA_FLOOR, Ensemble, StagnationTest, resample_particles
 
 
 def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
@@ -128,7 +128,11 @@ class Designer:
             raise ValueError("The exceedance objective needs a positive threshold.")
         if objective not in OBJECTIVES:
             raise ValueError(f"objective must be one of {OBJECTIVES}.")
+        sigma = max(sigma, SIGMA_FLOOR)  # same model-error floor as inference (else the design is over-optimistic)
         self.ens, self.query, self.sigma, self.dl, self.objective = ens, query, sigma, dl, objective
+        # Decision-irrelevant floor for the forecast target: below min(DL, threshold)/10 the exact value does not
+        # matter, and without a floor clean-pipe futures (QoI ~1e-4) dominate E[Var log QoI].
+        self.qoi_floor_log = np.log(min(dl, threshold or dl) / 10.0)
         self.threshold_log = np.log(threshold) if threshold else None
         self.past = list(ens.executed_tests() if past is None else past)
         self.fixed = list(fixed_schedule) if fixed_schedule is not None else None
@@ -152,7 +156,8 @@ class Designer:
             sched = self.past + list(key) + [self.query]
         U = self.ens.unit_predict(sched, draws=self.ud)[self.inv] * self.cscale[:, None]
         cols = [sched.index(t) for t in key]
-        out = (U[:, cols], np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)))
+        out = (U[:, cols], np.maximum(np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)),
+                                      self.qoi_floor_log))
         if len(self._fcache) > 5000:
             self._fcache.clear()
         self._fcache[key] = out
@@ -190,8 +195,8 @@ class Designer:
         """Information-only score J(A) (see module docstring); lower is better."""
         if not planned:
             return self.nodata_objective([])
-        return (self.expected_posterior_objective(planned) - self.nodata_objective(planned)
-                + self.nodata_objective([]))
+        J = self.expected_posterior_objective(planned) - self.nodata_objective(planned) + self.nodata_objective([])
+        return J if self.objective == "eig" else max(J, 0.0)
 
     def eig_bits(self, t: StagnationTest) -> float:
         L, _ = self._LL([t])
@@ -208,9 +213,11 @@ class Designer:
         return float(np.median(F[:, 0]))
 
     # -- greedy plan -----------------------------------------------------------
-    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3) -> Plan:
+    def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3,
+               min_eig_bits: float = 1e-3) -> Plan:
         """Greedy benefit-per-cost selection. Stops early (budget left unspent) when the best feasible
-        test's expected reduction is <= min_gain_frac x |prior objective|."""
+        test's expected reduction is <= min_gain_frac x |prior objective|. Tests whose result carries
+        < min_eig_bits of information about the scenario are never bought (a flush alone is not information)."""
         if not (np.isfinite(budget) and budget >= 0):
             raise ValueError("Budget must be a non-negative number.")
         costs = list(costs) if costs is not None else [1.0] * len(cands)
@@ -220,30 +227,40 @@ class Designer:
         cur = self.expected_objective([])
         plan = Plan([], cur, self.objective, budget)
         spent, first = 0.0, True
+        eig_cache: dict = {}
         blocked = self.past if self.fixed is None else []
         while True:
             ok = feasible(cands, blocked + chosen, now)
             best = None
+            any_feasible = False
             for i, c in enumerate(cands):
-                if not ok[i] or spent + costs[i] > budget + 1e-9:
+                if not ok[i]:
+                    continue
+                if c not in eig_cache:
+                    eig_cache[c] = self.eig_bits(c)
+                if eig_cache[c] < min_eig_bits:
+                    continue
+                any_feasible = True
+                if spent + costs[i] > budget + 1e-9:
                     continue
                 val = self.expected_objective(chosen + [c])
                 if first:
                     plan.candidate_scores[c] = cur - val
-                    plan.candidate_eig_bits[c] = self.eig_bits(c)
+                    plan.candidate_eig_bits[c] = eig_cache[c]
                 gain = (cur - val) / costs[i]
                 if best is None or gain > best[0] + 1e-15:
                     best = (gain, i, val)
             first = False
             if best is None:
-                plan.stop_reason = "no feasible test fits the remaining budget" if chosen or plan.candidate_scores \
-                    else "no feasible test"
+                plan.stop_reason = ("no remaining test fits the remaining budget" if any_feasible else
+                                    "no remaining informative test can be scheduled (all overlap earlier tests, "
+                                    "start before now, or carry no information)")
                 break
             if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
                 plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
                 break
             _, i, val = best
-            plan.steps.append(PlanStep(cands[i], val, cur - val, self.eig_bits(cands[i]), costs[i]))
+            plan.steps.append(PlanStep(cands[i], val, cur - val, eig_cache[cands[i]], costs[i]))
             chosen.append(cands[i])
             spent += costs[i]
             cur = val

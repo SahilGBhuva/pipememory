@@ -44,6 +44,7 @@ DL = 0.5
 THRESHOLD = 5.0
 FLAG_P = 0.10  # flag a line for follow-up if P(exceed) >= 10%
 TURNAROUND = 5.0
+QOI_FLOOR = min(DL, THRESHOLD) / 10.0
 WINDOW = (3.0, 48.0)  # candidate tests start >= 3 d and finish <= 48 d
 QOI = StagnationTest(57.0, 3.0, "QoI: 72-h stagnation, day 57-60")
 EVALS = [StagnationTest(51.0, 1.0, "eval: 24-h, day 51"), QOI]
@@ -134,7 +135,8 @@ def truth_chain(tr: Truth, tests) -> dict:
 def _posterior_metrics(ens, executed, truth_vals: dict) -> dict:
     w = ens.weights()
     P = ens.predict(list(executed) + EVALS)
-    lg = lambda x: np.log(max(x, PRED_FLOOR))
+    # errors are measured above a decision-irrelevant floor, min(DL, threshold)/10 = 0.05 ug/L (same as the designer)
+    lg = lambda x: np.log(max(x, QOI_FLOOR))
     errs = []
     for k, et in enumerate(EVALS):
         med = weighted_quantiles(P[:, :, len(executed) + k], w, [0.5])[0]

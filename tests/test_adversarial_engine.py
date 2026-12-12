@@ -364,8 +364,9 @@ def test_inverse_crime_expected_vs_realized():
     for _ in range(150):
         yo, yq = truth_obs_and_qoi(*draw_truth(rng, prior, c_range=prior.C_exp), obs_tests=plan_tests)
         update(ens, noisy(yo, plan_tests, rng, dl=0.5), SIGMA)
-        lq = np.log(np.maximum(forecast(ens, QOI), 1e-12))
-        se.append(((ens.weights() * lq).sum() - np.log(max(yq, 1e-12))) ** 2)
+        fl = des.qoi_floor_log  # the designer's decision-irrelevant floor, min(DL, threshold)/10
+        lq = np.maximum(np.log(np.maximum(forecast(ens, QOI), 1e-12)), fl)
+        se.append(((ens.weights() * lq).sum() - max(np.log(max(yq, 1e-12)), fl)) ** 2)
     mse = float(np.mean(se))
     measure(f"probe6 inverse-crime: expected E[Var log QoI]={expected:.4f} realized MSE(log QoI, off-particle "
             f"truths, 150 trials)={mse:.4f} ratio={mse / expected:.2f}")
