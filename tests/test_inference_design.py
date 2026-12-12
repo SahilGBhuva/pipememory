@@ -262,7 +262,7 @@ def test_structural_ensemble_weights_and_warning():
     from src.inference.ensemble import build_structural_ensemble, structure_posterior
     e = build_structural_ensemble(GEOM, Prior(), n_phys_per=40, n_conc=40, seed=1)
     sp = structure_posterior(e)
-    assert len(sp) == 6 and abs(sum(sp.values()) - 1) < 1e-9
+    assert len(sp) == 7 and abs(sum(sp.values()) - 1) < 1e-9
     # data from a flowing-use pipe: the flowing structure should gain weight
     f = build_ensemble(GEOM, Prior(), n_phys=2, n_conc=2, seed=9, between="flow")
     sched = [StagnationTest(0, 3), StagnationTest(9, 3), StagnationTest(20, 3), StagnationTest(35, 3)]

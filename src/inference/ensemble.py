@@ -265,6 +265,7 @@ DEFAULT_STRUCTURES = [
     dict(name="held exposure, sealed outer wall", mode="held", outer_bc="noflux", wall_factor=1.0),
     dict(name="batch exposure, outer sink", mode="batch", outer_bc="sink", wall_factor=1.0),
     dict(name="held exposure, outer sink, wall x1.6", mode="held", outer_bc="sink", wall_factor=1.6),
+    dict(name="held exposure, outer sink, wall x0.6", mode="held", outer_bc="sink", wall_factor=0.6),
     dict(name="batch exposure, sealed outer wall, wall x1.6", mode="batch", outer_bc="noflux", wall_factor=1.6),
     dict(name="flowing use between tests (outside validated conditions)", mode="held", outer_bc="sink",
          wall_factor=1.0, between="flow"),
