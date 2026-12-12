@@ -136,6 +136,23 @@ async function preload() {
 // ------------------------------------------------------------------ scenes
 const day27 = (r, h) => { const j = r.days.indexOf(r.qoi.day); return j < 0 ? null : h.curve[j]; };
 const warns = (r) => (r.diagnostics.warnings || []).map((w) => `<div class="cine-warn">${w}</div>`).join("") + (r.diagnostics.sigma > 0.15 + 1e-9 ? `<div class="cine-caveat">sigma used = ${r.diagnostics.sigma} (floor from EPA Fig. 1 measured-vs-model scatter)</div>` : "");
+// Simulated benchmark v2: verdicts over ALL configurations (regime x window x budget), not one slice.
+// WIN/LOSS = the 95% paired-bootstrap CI of (optimizer - baseline) excludes 0; otherwise tie.
+function tallyBlock() {
+  const T = PRE.syn.analysis.tally, A = PRE.syn.aggregate || [];
+  const NAME = { conventional: "back-to-back 72 h (convention)", weekly_72h: "weekly 72 h", uniform: "evenly spaced 72 h", epa_durations: "EPA 8/24/48/72 h", late_72h: "late 72 h", best_fixed_hindsight: "best fixed schedule, in hindsight" };
+  const ORDER = Object.keys(NAME);
+  const rows = ORDER.map((k) => T.find((t) => t.optimizer === "optimizer" && t.baseline === k)).filter(Boolean);
+  const N = rows.length ? rows[0].WIN + rows[0].tie + rows[0].LOSS : 0;
+  const ad = T.find((t) => t.optimizer === "optimizer_adaptive" && t.baseline === "best_fixed_hindsight");
+  const cfg = new Set(A.filter((a) => a.budget > 0).map((a) => `${a.regime}|${a.window_end}|${a.budget}`)).size;
+  const mm = A.filter((a) => a.regime === "mismatch" && a.budget > 0).map((a) => a.coverage90);
+  const nt = [...new Set(A.filter((a) => a.strategy === "optimizer" && a.budget > 0).map((a) => `${fmt(a.mean_n_tests, 2)}/${a.budget}`))].join(", ");
+  const bar = (r) => `<div class="tl-bar">${[...Array(r.WIN)].map(() => '<i class="w"></i>').join("")}${[...Array(r.tie)].map(() => '<i class="t"></i>').join("")}${[...Array(r.LOSS)].map(() => '<i class="l"></i>').join("")}</div>`;
+  return `<div class="cine-sub"><span class="badge sim">SYN</span> current run · all ${N} configurations · 100 synthetic truths each</div>
+    <div class="cine-tally">${rows.map((r) => `<div class="tl-row${r.baseline === "best_fixed_hindsight" ? " hind key" : r.baseline === "conventional" ? " key" : ""}"><span class="tl-n">${NAME[r.baseline]}</span>${bar(r)}<span class="tl-v"><b class="w">${r.WIN}</b> won · ${r.tie} tied · <b class="l">${r.LOSS}</b> lost</span></div>`).join("")}</div>
+    <div class="cine-caveat"><b>It matches, but does not beat, the best simple schedule</b>: the fixed schedule that did best, chosen after seeing results, ties or wins in ${rows.find((r) => r.baseline === "best_fixed_hindsight")?.tie + rows.find((r) => r.baseline === "best_fixed_hindsight")?.LOSS} of ${N}. ${ad ? `The receding-horizon adaptive variant does worse against it (${ad.WIN} won · ${ad.tie} tied · <b class="l">${ad.LOSS}</b> lost).` : ""} Won/lost = 95% paired-bootstrap interval excludes zero. Optimizer used the full budget (${nt}). ${mm.length ? `When the model is wrong, 90% coverage is ${fmt(Math.min(...mm), 2)}–${fmt(Math.max(...mm), 2)} across strategies (nominal 0.90). A structural ensemble (not used by this app) raised it 0.34 → 0.64; for a wall thinner than any member, 0.50 → 0.77, mostly unflagged (11/30).` : ""} Simulated, not field data. v1 results are superseded.</div>`;
+}
 const rng = (qq) => PM.fmtR(qq.q05, qq.q95);
 
 const SCENES = [
@@ -242,9 +259,9 @@ const SCENES = [
       panel(`<div class="ph"><span class="badge real">EXP</span> 4 EPA pipes · ${B.budget} extra analyses · typical error of the day-27 forecast</div>
         <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${(100 * (Math.exp(v.mean_abs_log_err) - 1)).toFixed(1)}%</span></div>`).join("")}</div>
         <div class="cine-note">${honest(pick("optimizer"), pick("conventional"))}</div>
-        ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per cell · wins–ties–losses on forecast error · budget 3${nTests != null ? ` · optimizer used ${fmt(nTests, 2)} tests on average` : ""}</div>
+        ${PRE.syn?.analysis?.tally?.length ? tallyBlock() : syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per cell · wins–ties–losses on forecast error · budget 3</div>
         ${matrix}
-        <div class="cine-caveat">Simulated, not field data${PRE.syn.version === "current" ? "" : "; this run predates several engine fixes"}. ${(() => { const lost = syn.filter((p) => p.losses > p.wins); return lost.length ? `The optimizer <b>loses</b> ${lost.map((p) => `${RNAME[p.regime]} vs ${BNAME[p.baseline]}`).join(", ")}.` : "No net losses in this matrix."; })()} ${(() => { const g = (k) => A.find((a) => a.regime === "mismatch" && a.budget === 3 && a.window_end === 24 && a.strategy === k); const c = g("conventional"), o = g("optimizer"); return PRE.syn.version !== "current" && c && o ? `The model-wrong win over back-to-back 72 h is largely timing (its last sample is day ${fmt(c.mean_t_last_sample, 2)} vs ${fmt(o.mean_t_last_sample, 3)}).` : ""; })()} ${mmCov.length ? `When the model is wrong, 90% coverage is ${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)} across strategies (nominal 0.90).` : ""} A structural ensemble (not used by this app) raised it 0.34 → 0.64, partly an in-set result; for a wall thinner than any member, 0.50 → 0.77, mostly unflagged (11/30).</div>` : ""}
+        <div class="cine-caveat">Simulated, not field data; this run predates several engine fixes. ${(() => { const lost = syn.filter((p) => p.losses > p.wins); return lost.length ? `The optimizer <b>loses</b> ${lost.map((p) => `${RNAME[p.regime]} vs ${BNAME[p.baseline]}`).join(", ")}.` : ""; })()}</div>` : ""}
         <div class="cine-caveat">n = 4 lab curves; illustrative, not statistically significant. Retrospective lab soak data, not field validation; uses EPA's C0, fitted to all days (mild leakage, 0.051 RMS log); our leak-free hold-out is 0.163.</div>`);
       requestAnimationFrame(() => document.querySelectorAll("#cine-panel .f").forEach((f) => (f.style.transform = `scaleX(${f.dataset.w / 100})`)));
     } },

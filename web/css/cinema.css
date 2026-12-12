@@ -127,3 +127,18 @@ body.cinema.hide-plan #ev-svg .plan-mark, body.cinema.hide-plan #ev-svg .plan-nu
 .cine-mx td.win b:first-child { color: var(--teal); }
 .cine-mx td.lose b:last-of-type { color: var(--coral); }
 .cine-mx td.lose { background: rgba(240,106,82,.06); }
+/* scene 7 v2 tally: one cell per configuration, losses never hidden */
+.cine-tally { display: grid; gap: 9px; margin: 10px 0 6px; }
+.tl-row { display: grid; grid-template-columns: 300px auto 1fr; align-items: center; gap: 18px; font-size: 16px; color: var(--ink-2); }
+.tl-row.hind { padding-top: 9px; border-top: 1px solid var(--rule-2); color: var(--ink); }
+.tl-bar { display: grid; grid-template-columns: repeat(12, 16px); gap: 4px; }
+.tl-bar i { height: 16px; border-radius: 2px; background: rgba(160,175,200,.22); }
+.tl-bar i.w { background: var(--teal); }
+.tl-bar i.l { background: var(--coral); }
+.tl-v { font-family: var(--mono); font-size: 14px; color: var(--ink-3); white-space: nowrap; }
+.tl-v b { font-weight: 400; color: var(--ink-2); }
+.tl-v b.w { color: var(--teal); } .tl-v b.l, .cine-caveat b.l { color: var(--coral); }
+.tl-row.key { font-size: 20px; color: var(--ink); }
+.tl-row.key .tl-bar { grid-template-columns: repeat(12, 20px); }
+.tl-row.key .tl-bar i { height: 20px; }
+.tl-row.key .tl-v { font-size: 17px; color: var(--ink-2); }

@@ -449,7 +449,13 @@ def synthetic_benchmark() -> dict | None:
     if not p.exists():
         return None
     d = json.loads(p.read_text())
-    return dict(evidence="SYN", kind="SIMULATED benchmark (hidden synthetic truths; not field data)", version=version,
+    # v2 verdict tally across all configurations (scripts/analyze_benchmark_v2.py); shown instead of one slice.
+    an_p = RESULTS / "benchmark_v2_analysis.json"
+    analysis = None
+    if version == "current" and an_p.exists():
+        an = json.loads(an_p.read_text())
+        analysis = dict(tally=an.get("tally", []), source=str(an_p.relative_to(RESULTS.parent)))
+    return dict(evidence="SYN", analysis=analysis, kind="SIMULATED benchmark (hidden synthetic truths; not field data)", version=version,
                 config=d.get("config", {}), aggregate=d.get("aggregate", []), paired=d.get("paired", []),
                 source=str(p.relative_to(RESULTS.parent)), mtime=time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime)))
 
