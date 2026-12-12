@@ -260,3 +260,5 @@ ul.lim li { margin: 4px 0; }
   .disclaimer, .profile { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.confirm { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--ink-2); margin: 12px 0 6px; line-height: 1.45; }
+.confirm input { margin-top: 3px; accent-color: var(--teal); }

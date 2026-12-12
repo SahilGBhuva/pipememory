@@ -10,7 +10,7 @@ const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+ta
 const S = {
   mode: "epa", meta: null,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
-  field: { obs: null, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
+  field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -311,12 +311,15 @@ function renderCh2() {
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
-      <table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
+      <table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>sampled</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
       ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-label="flush day"></td>
         <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
-        <td><input type="text" value="${o.value ?? ""}" placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
+        <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-label="sent to lab"></td>
+        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
         <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove">×</button></td></tr>`).join("")}
       </tbody></table>
+      <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
+      ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
       <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
       <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 72-h rebound forecast"], ["exceed", "Would the day-57 72-h first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -324,6 +327,7 @@ function renderCh2() {
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day 57.</p>`;
     body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
       const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
+      if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
       if (k === "value") {
         if (v === "" || /^nd$/i.test(v)) o.value = null;
         else if (!isFinite(+v) || +v < 0) { toast("Enter a non-negative number, or leave blank for a non-detect.", true); el.value = o.value ?? ""; return; }
@@ -334,6 +338,7 @@ function renderCh2() {
     body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true); S.field.obs.splice(+b.dataset.del, 1); refresh(); }));
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = refresh;
+    $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
     $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };

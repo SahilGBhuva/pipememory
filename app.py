@@ -42,6 +42,7 @@ class Obs(BaseModel):
     value: float | None = None
     dl: float | None = None
     source: str | None = None
+    sampled: bool = True
 
 
 class FieldReq(BaseModel):

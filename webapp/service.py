@@ -637,7 +637,13 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
         raise ValueError("Threshold must be positive.")
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
-    diag = update(ens, [(t, v, dl) for t, (_, _, v, dl) in zip(tests_obs, obs)], SIGMA)
+    # Every flush must be in the schedule (executed); only sampled tests carry data.
+    # Omitting unsampled flushes biases the history and can hide model mismatch.
+    sampled = [o.get("sampled", True) is not False for o in observations]
+    if not any(sampled):
+        raise ValueError("At least one test must have been sampled (a value or a non-detect).")
+    diag = update(ens, [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s], SIGMA,
+                  executed=tests_obs)
     w = ens.weights()
     executed = check_schedule(tests_obs)
     now = max(t.t_sample for t in executed)
@@ -690,7 +696,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
         units="ug/L", geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]),
         display=[dict(t_start=d.t_start, tau=d.tau) for d in disp],
         bands=_bands_from(Pd, w), prior_bands=_bands_from(Pd, _uniform(ens)),
-        observations=[dict(t_start=a, tau=b, value=v, dl=dl) for a, b, v, dl in obs],
+        observations=[dict(t_start=a, tau=b, value=v, dl=dl, sampled=sm) for (a, b, v, dl), sm in zip(obs, sampled)],
         obs_fit=_bands_from(Uobs[:, None, :] * ens.conc[None, :, None], w),
         qoi=dict(t_start=FIELD_QOI.t_start, tau=FIELD_QOI.tau, label=FIELD_QOI.label,
                  quantiles=_qd(weighted_quantiles(Pq, w, QUANTS)),
