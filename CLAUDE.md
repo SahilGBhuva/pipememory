@@ -380,7 +380,7 @@ Also:
 - ASTM D2239 SIDR inside diameters: ½" = 0.622 in, ¾" = 0.824 in; wall = ID/11.5 by default.
 - Validated indirectly: our solver reproduces the paper's **published model curves** for Fig2a/2b/2d to about **1% RMS log error**.
 - This is code verification, not experimental validation.
-- Results are almost **insensitive to wall thickness**, because penetration (≈ 0.08 cm) is well inside the wall, so the wall behaves semi-infinite.
+- CORRECTED: Wall thickness matters below ~0.3 cm: nominal SIDR-11.5 walls (0.137 cm 1/2", 0.182 cm 3/4") under-predict late days (Fig2b RMS log 0.35). Results stop changing once the wall reaches ~0.25-0.3 cm; validation uses an INFERRED 0.4 cm wall (reproduces published model to RMS log 0.003-0.02 for all Fig2-4 curves). PEX ID inferred 0.495 in. Fig3/4 imply a hidden day-8 changeout. Measurement+model log-residual SD from Fig1 = 0.142 (use sigma ~0.15). See results/epa_validation.md.
 - **PEX Fig2c mismatches by about 8%** with a 0.622 in ID. Under investigation; CTS PEX ½" has an ID of about 0.475 in.
 
 ### Inference (planned/in progress: `src/inference/`)
