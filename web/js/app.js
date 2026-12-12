@@ -16,6 +16,7 @@ const S = {
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
+const fmtR = (a, b) => { if (a == null || b == null) return "–"; const d = Math.max(0, 2 - Math.floor(Math.log10(Math.max(Math.abs(a), 1e-9)))); const k = Math.min(3, d); return `${a.toFixed(k)}–${b.toFixed(k)}`; };
 const fmtP = (p) => (p == null || !isFinite(p) ? "–" : p < 0.001 ? "< 0.001" : p > 0.999 ? "> 0.999" : "= " + (+p.toPrecision(2)));
 const fmtD = (v) => `${(v * 1e9).toFixed(2)}×10⁻⁹`;
 let busyN = 0;
@@ -445,8 +446,8 @@ function renderCh4() {
   $("#budget").value = epa ? S.epa.budget : S.field.budget; $("#budget-v").textContent = $("#budget").value;
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
-    ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmt(q.q05)}–${fmt(q.q95)} mg/L (90%, simulated).`
-    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmt(q.q05)}–${fmt(q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
+    ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (90%, simulated).`
+    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmtR(q.q05, q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
   drawCandidates();
   const B = epa ? S.epa.budget : S.field.budget, n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
   const reason = r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty";
@@ -480,7 +481,7 @@ async function reveal(key) {
   const lab = (p) => (p ? (S.mode === "epa" ? "day " + p.day : "day " + p.t_start + " · " + TAU_LABEL(p.tau)) : "none left");
   const out = { key, value: got.value, q0, q1, w0, w1, before: lab(firstBefore), after: lab(nxt) };
   $("#reveal-out").innerHTML = `<div class="callout ok"><b>${S.mode === "epa" ? `MEASURED (EPA): day ${key} = ${fmt(got.value)} mg/L.` : `SIMULATED result: ${got.value == null ? "non-detect (< " + got.dl + ")" : fmt(got.value) + " µg/L"}.`}</b> The histories were re-weighted.<br>
-    <span class="change">90% forecast: <span class="from">${fmt(q0.q05)}–${fmt(q0.q95)}</span> → <span class="to">${fmt(q1.q05)}–${fmt(q1.q95)}</span> ${U()} (max/min ×${fmt(w0, 3)} → ×${fmt(w1, 3)})</span><br>
+    <span class="change">90% forecast: <span class="from">${fmtR(q0.q05, q0.q95)}</span> → <span class="to">${fmtR(q1.q05, q1.q95)}</span> ${U()} (max/min ×${fmt(w0, 3)} → ×${fmt(w1, 3)})</span><br>
     <span class="change">Next best measurement: <span class="from">${out.before}</span> → <span class="to">${out.after}</span></span></div>`;
   toast("New observation added · histories re-weighted · plan recomputed");
   window.dispatchEvent(new CustomEvent("pm:reveal", { detail: out }));
@@ -602,7 +603,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { S, R, U, fmt, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+window.PM = { S, R, U, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
 const CINEMA = new URLSearchParams(location.search).has("cinema");
 if (CINEMA) document.body.classList.add("cinema");

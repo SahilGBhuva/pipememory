@@ -136,7 +136,7 @@ async function preload() {
 // ------------------------------------------------------------------ scenes
 const day27 = (r, h) => { const j = r.days.indexOf(r.qoi.day); return j < 0 ? null : h.curve[j]; };
 const warns = (r) => (r.diagnostics.warnings || []).map((w) => `<div class="cine-warn">${w}</div>`).join("") + (r.diagnostics.sigma > 0.15 + 1e-9 ? `<div class="cine-caveat">sigma used = ${r.diagnostics.sigma} (floor from EPA Fig. 1 measured-vs-model scatter)</div>` : "");
-const rng = (qq) => `${fmt(qq.q05)}–${fmt(qq.q95)}`;
+const rng = (qq) => PM.fmtR(qq.q05, qq.q95);
 
 const SCENES = [
   { name: "after the headlines", dur: 14, run: async () => {
