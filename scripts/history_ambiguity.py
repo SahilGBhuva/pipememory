@@ -29,8 +29,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.inference.ensemble import (Prior, StagnationTest, build_ensemble, predictive_summary,  # noqa: E402
-                                    update, weighted_quantiles)
+from src.inference.ensemble import (Prior, StagnationTest, build_ensemble,  # noqa: E402
+                                    build_structural_ensemble, predictive_summary, structure_posterior, update,
+                                    weighted_quantiles)
 from src.optimization.design import EPA_DURATIONS, Designer  # noqa: E402
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day  # noqa: E402
 
@@ -161,15 +162,18 @@ def main():
 
     # E. misspecified truth: thicker sealed wall, batch exposure; is it flagged, and are forecasts covered?
     E = []
-    for hist, T in (("short", SHORT_T), ("long", LONG_T)):
+    sens = build_structural_ensemble(GEOM, Prior(), n_phys_per=150, n_conc=120, seed=11)
+    for (ename, en), (hist, T) in [(a, b) for a in (("default", ens), ("structural", sens))
+                                   for b in (("short", SHORT_T), ("long", LONG_T))]:
         kw = dict(mode="batch", outer_bc="noflux", wall=0.5)
         unit, _ = chain(GEOM, 2.35, 26, T, 1.0, [INITIAL], **kw)
         C = FIRST / unit[INITIAL]
         tests = [INITIAL, StagnationTest(9.0, 3.0), StagnationTest(30.0, 3.0), LATER[1]]
         vals, _ = chain(GEOM, 2.35, 26, T, C, tests, **kw)
-        dd = update(ens, [(t, vals[t], DL) for t in tests[:3]], SIGMA)
-        s = predictive_summary(ens, LATER[1], threshold=MCL)
-        E.append(dict(history=hist, truth="0.5 cm sealed wall, batch exposure", obs={f"{t.t_start:g}+{t.tau:g}":
+        dd = update(en, [(t, vals[t], DL) for t in tests[:3]], SIGMA)
+        s = predictive_summary(en, LATER[1], threshold=MCL)
+        sp = structure_posterior(en)
+        E.append(dict(ensemble=ename, top_structure=max(sp, key=sp.get) if sp else "", history=hist, truth="0.5 cm sealed wall, batch exposure", obs={f"{t.t_start:g}+{t.tau:g}":
                  float(vals[t]) for t in tests[:3]}, true_day57=float(vals[LATER[1]]), mismatch=dd.mismatch,
                  best_chi2=dd.best_chi2, threshold=dd.chi2_threshold,
                  post_q05_q50_q95=[float(s["quantiles"][k]) for k in (0.05, 0.5, 0.95)],
@@ -231,11 +235,12 @@ def write_md(R):
         L.append(f"| {k.split(':')[0]} {o['test']} | {k.split(':')[1]} | {f(o['observed'])} | {f(o['true_day57'])} | "
                  f"{f(q[0])}-{f(q[2])} ({f(q[1])}) | {o['covered']} |")
     L += ["", "## E. Truth from physics the model does not assume (0.5 cm sealed wall, batch exposure)", "",
-          "| history | mismatch flagged | best chi2 / threshold | true day-57 | posterior 90% interval | covered |",
-          "|---|---|---|---|---|---|"]
+          "| ensemble | history | mismatch flagged | structure warning | best chi2 / threshold | true day-57 | "
+          "posterior 90% interval | covered |", "|---|---|---|---|---|---|---|---|"]
     for e in R["E_misspecified_truth"]:
         q = e["post_q05_q50_q95"]
-        L.append(f"| {e['history']} | {e['mismatch']} | {e['best_chi2']:.1f} / {e['threshold']:.1f} | "
+        sw = any(w.startswith("STRUCTURE") for w in e["warnings"])
+        L.append(f"| {e['ensemble']} | {e['history']} | {e['mismatch']} | {sw} | {e['best_chi2']:.1f} / {e['threshold']:.1f} | "
                  f"{f(e['true_day57'])} | {f(q[0])}-{f(q[2])} | {e['covered']} |")
     (OUT / "history_ambiguity.md").write_text("\n".join(L) + "\n")
 

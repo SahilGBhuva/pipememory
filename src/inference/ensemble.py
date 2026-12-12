@@ -432,6 +432,11 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
             warns.append(f"STRUCTURE: the data favour '{top}' ({sp[top]:.0%}) over the default pipe model "
                          f"({default:.0%}, prior {prior_default:.0%}). Exposure type, outer-wall condition or wall "
                          "thickness may differ from the assumptions; forecasts average over structures.")
+    n_det = sum(o[1] is not None for o in obs)
+    if 0 < n_det < 3 and not mismatch:
+        warns.append(f"Only {n_det} detected result(s): with fewer than 3, a wrong model usually cannot be detected "
+                     "yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as "
+                     "provisional and take a further sample to check the model.")
     if obs and ess < 20:
         warns.append(f"Only ~{ess:.0f} effective physics scenarios remain; results are coarse.")
     if all_nd:

@@ -1,0 +1,187 @@
+{
+ "aggregate": [
+  {
+   "regime": "in_prior",
+   "ensemble": "default",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.09011045108752523,
+   "coverage90": 0.88,
+   "mean_width90_log": 0.35352658046671565,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.0,
+   "range_flag": 0.1,
+   "any_flag": 0.1,
+   "missed": 0,
+   "false_alarms": 2,
+   "true_exceed": 70,
+   "brier": 0.003300574721723618
+  },
+  {
+   "regime": "in_prior",
+   "ensemble": "structural",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.08991051195881898,
+   "coverage90": 0.91,
+   "mean_width90_log": 0.3887365140177061,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.0,
+   "range_flag": 0.15,
+   "any_flag": 0.15,
+   "missed": 0,
+   "false_alarms": 2,
+   "true_exceed": 70,
+   "brier": 0.003502267895866545
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "default",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.25302421214033227,
+   "coverage90": 0.34,
+   "mean_width90_log": 0.2808781426218641,
+   "mismatch_flag": 0.58,
+   "structure_flag": 0.0,
+   "range_flag": 0.68,
+   "any_flag": 0.77,
+   "missed": 1,
+   "false_alarms": 0,
+   "true_exceed": 31,
+   "brier": 0.010149630942097471
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "structural",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.20107276620924344,
+   "coverage90": 0.64,
+   "mean_width90_log": 0.44792683055898946,
+   "mismatch_flag": 0.15,
+   "structure_flag": 0.78,
+   "range_flag": 0.29,
+   "any_flag": 0.85,
+   "missed": 1,
+   "false_alarms": 0,
+   "true_exceed": 31,
+   "brier": 0.010419116165033115
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "default",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.14722752824584634,
+   "coverage90": 0.59,
+   "mean_width90_log": 0.30711552783122065,
+   "mismatch_flag": 0.07,
+   "structure_flag": 0.0,
+   "range_flag": 0.52,
+   "any_flag": 0.52,
+   "missed": 1,
+   "false_alarms": 0,
+   "true_exceed": 96,
+   "brier": 0.008392395960468558
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "structural",
+   "n": 100,
+   "mean_abs_err_log_qoi": 0.14755109001313033,
+   "coverage90": 0.7,
+   "mean_width90_log": 0.3729845596135962,
+   "mismatch_flag": 0.06,
+   "structure_flag": 0.08,
+   "range_flag": 0.47,
+   "any_flag": 0.47,
+   "missed": 0,
+   "false_alarms": 0,
+   "true_exceed": 96,
+   "brier": 0.0030470498166657047
+  }
+ ],
+ "coverage_by_flag": [
+  {
+   "regime": "in_prior",
+   "ensemble": "default",
+   "any_flag": false,
+   "n": 90,
+   "coverage90": 0.8888888888888888
+  },
+  {
+   "regime": "in_prior",
+   "ensemble": "default",
+   "any_flag": true,
+   "n": 10,
+   "coverage90": 0.8
+  },
+  {
+   "regime": "in_prior",
+   "ensemble": "structural",
+   "any_flag": false,
+   "n": 85,
+   "coverage90": 0.9176470588235294
+  },
+  {
+   "regime": "in_prior",
+   "ensemble": "structural",
+   "any_flag": true,
+   "n": 15,
+   "coverage90": 0.8666666666666667
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "default",
+   "any_flag": false,
+   "n": 23,
+   "coverage90": 0.21739130434782608
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "default",
+   "any_flag": true,
+   "n": 77,
+   "coverage90": 0.37662337662337664
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "structural",
+   "any_flag": false,
+   "n": 15,
+   "coverage90": 0.4
+  },
+  {
+   "regime": "mismatch",
+   "ensemble": "structural",
+   "any_flag": true,
+   "n": 85,
+   "coverage90": 0.6823529411764706
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "default",
+   "any_flag": false,
+   "n": 48,
+   "coverage90": 0.5416666666666666
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "default",
+   "any_flag": true,
+   "n": 52,
+   "coverage90": 0.6346153846153846
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "structural",
+   "any_flag": false,
+   "n": 53,
+   "coverage90": 0.7547169811320755
+  },
+  {
+   "regime": "out_of_prior",
+   "ensemble": "structural",
+   "any_flag": true,
+   "n": 47,
+   "coverage90": 0.6382978723404256
+  }
+ ],
+ "runtime_s": 61.412723779678345
+}
