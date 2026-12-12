@@ -1,47 +1,55 @@
-# PROGRESS (updated 2026-12-12)
+# PROGRESS
 
-## Completed
-- **Repo:** created at `/Users/Sahil/code/pipememory` (moved from a temporary session folder with Git history preserved). First commit: 12ff185.
-- **EPA dataset:** `bz_pipe_data.xlsx` downloaded (public domain) and inspected. It has sheets Fig1, Fig2a–d, Fig3a–b and Fig4.
-- **Research reports:**
-  - `research/paper_parameters.md`: equations, boundary conditions, Table 1, protocol, sheet mapping, licenses.
-  - `research/field_context_and_protocols.md`: MCLs, stagnation protocols, field concentrations.
-  - `research/competitor_matrix.md`: capability matrix and gap analysis.
-- **Physics solver:** `src/physics/pipe_wall.py`. Finite-volume discretization with exact matrix-exponential time stepping, the paper's outer-sink boundary, batch soak, and an exact mass ledger.
+Last updated: Sat Dec 12 2026, main session. Repo: https://github.com/SahilGBhuva/pipememory
 
-## Tests executed (real results)
-- `.venv/bin/python -m pytest -q`: **78 passed** (physics only).
-- **Code check against the paper's published model curves** (our solver, ASTM SIDR inside diameters, the paper's D and K):
-  - Fig2a, Fig2b and Fig2d match to about 1% RMS log error.
-  - Fig2c (PEX) is off by about 8%.
-  - CORRECTED: Wall thickness matters below ~0.3 cm: nominal SIDR-11.5 walls (0.137 cm 1/2", 0.182 cm 3/4") under-predict late days (Fig2b RMS log 0.35). Results stop changing once the wall reaches ~0.25-0.3 cm; validation uses an INFERRED 0.4 cm wall (reproduces published model to RMS log 0.003-0.02 for all Fig2-4 curves). PEX ID inferred 0.495 in. Fig3/4 imply a hidden day-8 changeout. Measurement+model log-residual SD from Fig1 = 0.142 (use sigma ~0.15). See results/epa_validation.md.
+Evidence labels used everywhere:
+- **[REPRO]** numerical reproduction of the paper's *published model curves*. This is code verification, not physics validation.
+- **[EXP]** retrospective validation against *measured* EPA lab data (stagnant lab pipes; not field validation).
+- **[SYN]** synthetic benchmark with simulated hidden truths (not measurements).
 
-## Blockers / open issues
-- **Supporting information unreachable** (bot check / 403). Pipe inner diameter, wall thickness, node count and detection limit are therefore unknown, and geometry is an assumption.
-- **PEX inner diameter** needs inferring; Fig2c currently mismatches.
-- **Fig1 row order** is not documented. It is inferred to be 30 series.
+## Done
+- Physics solver (`src/physics/pipe_wall.py`):
+  - finite volume, exact matrix exponential
+  - outer sink, as in the paper
+  - exact mass ledger
+- Inference (`src/inference/ensemble.py`):
+  - exact schedule-aware forward model
+  - generalized-eigen propagation
+  - censored lognormal likelihood
+  - mismatch and edge diagnostics
+- Optimizer (`src/optimization/design.py`):
+  - greedy Bayesian design on common random numbers
+  - 5 baselines
+  - receding-horizon adaptive variant
+- EPA validation, with the merged validation-review audit and **measured SI Table S1 geometry**. The inferred geometry is retired.
+- Synthetic benchmark v1 (`results/benchmark.md`).
 
-## Next actions
-1. Finish EPA retrospective validation: calibrate on days 0–3, predict held-out later days, check interval coverage (validation work stream).
-2. Build `src/inference` (ensemble, censored likelihood, mismatch flag) and `src/optimization` (EIG / expected posterior variance, greedy budget, baselines).
-3. Run the synthetic benchmark plus the real-data hold-out benchmark into `results/`.
-4. Build the Streamlit app (sections A–I) and the export.
-5. Write the README, `submission/` materials and AI disclosure; deploy (free tier); create the public GitHub repo only with user approval.
+## Verified results
+- **[REPRO]** All 10 published model curves (Fig2–4) are reproduced to RMS log 0.0004–0.026, using measured geometry and no tuning.
+- **[EXP] Hold-out, Fig2a–d:**
+  - We fit D and C0 on days 0–3 and predict the later days.
+  - **Leak-free RMS log error: 0.163, about 18%.**
+  - If C0 is taken from the paper's all-data fit, the error is 0.112, but that leaks the later days.
+  - Plug-in intervals under-cover (80/95%: 0.73/0.92). With parameter uncertainty propagated, they cover 0.94/0.97.
+  - The physics beats naive decay fits by about 2.5x (0.417 vs 0.163).
+  - With C0 unknown, soak duration cannot be identified from days 0–3 (95% interval 3–60 d).
+- **[SYN] Benchmark v1** (100 truths per regime and window; budgets 3 and 5):
+  - **Front-loaded conventional cycles:** the optimizer beats them in every regime.
+  - **Max-variance heuristic:** the optimizer beats it in every regime except mismatch with a day-24 window and budget 5, where the heuristic wins.
+  - **Evenly spaced tests, in-prior:** mostly statistical ties (the CI crosses 0). The exception is the day-48 window with budget 3, where the optimizer wins by -0.056 in log error.
+  - **Unfavorable:**
+    - In the mismatch regime with a day-24 window, the optimizer loses to random (+0.15 and +0.26 log error for budgets 3 and 5) and, at budget 3, to uniform (+0.08).
+    - Under mismatch, 90% coverage is poor for every strategy (0–0.35). The mismatch flag fires for 59–90% of optimizer runs.
+- Tests: 120 pass. `tests/test_adversarial_engine.py` targets the old API and is being ported by the validation session.
 
-## Time-sensitive
-- Feature freeze: 10:30 PM PT tonight.
-- Target submission: Sun 9:15 AM PT. Hard deadline: 10:00 AM PT.
-- The demo video (2 minutes or less) is recorded Sunday morning.
+## In progress (main session)
+- Fix adversarial findings F1–F6: clean-pipe prior, edge detection in all dimensions, zero-value tests, ESS over physics draws, σ floor.
+- Objective study: rebound-forecast variance vs information gain about the exposure history.
+- Stronger conventional baselines: weekly 72-h, late 72-h, EPA multi-duration.
+- Benchmark v2.
 
-
-## Update (EPA validation complete)
-- `scripts/run_epa_validation.py` (~0.5 s, deterministic) -> results/epa_validation.{json,md}.
-- Held-out (fit D on days 0-3, K fixed): pooled RMS log error 0.112, median abs rel error 6.1%, 80/95% coverage 0.84/0.98 with Fig1 sigma. Refitting C0 too: RMS 0.182; 1/2" curves fail (C0-D trade-off with only 4 early points) -- reported honestly.
-- Fig1: 30 series; paper regression reproduced (slope 1.0297, intercept -0.351, r2 0.9798).
-- Test suite: 85 passed.
-- Public repo: https://github.com/SahilGBhuva/pipememory
-## Next (unowned work streams for parallel sessions)
-1. src/validation/benchmark.py: synthetic benchmark of optimizer vs 5 baselines (held-out truths, noise, censoring, model mismatch, out-of-prior truths), results/benchmark.*.
-2. tests/test_inference.py, tests/test_design.py.
-3. app.py (Streamlit) per CLAUDE.md product design + demo script.
-4. submission/ materials, README.md.
+## Next / time-sensitive
+- App (frontend session).
+- README.
+- Video.
+- Submission at 9:15 AM PT Sunday. Feature freeze 10:30 PM PT tonight.
