@@ -1,0 +1,139 @@
+"""Re-run code verification and hold-out validation with MEASURED pipe geometry.
+
+Source of geometry: Haupert et al. 2023, Supporting Information, Table S1
+("Type and average measured properties of plastic pipes used in sequential
+extraction experiments"), PMC10569255 supplementary PDF, page 9. Values
+(r_a = inner radius, L = wall thickness, cm) are transcribed in TABLE_S1 below.
+
+Compares two geometry sets for every curve:
+  * assumed  : the current validation default (SIDR nominal ID, inferred 0.4 cm wall,
+               inferred PEX ID 0.495 in)
+  * table_s1 : measured r_a and L from Table S1
+Writes results/table_s1_geometry_check.{json,md}. Deterministic (no randomness).
+
+Usage (repo root): .venv/bin/python scripts/table_s1_geometry_check.py
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import src.validation.epa_reproduction as epa  # noqa: E402
+
+INCH_CM = 2.54
+# pipe -> (r_a cm, L cm, density g/mL); Haupert et al. 2023 SI Table S1
+TABLE_S1 = {
+    "HDPE A 1/2\" SIDR-11.5": (0.794, 0.239, 0.958),
+    "HDPE A 3/4\" SIDR-11.5": (1.028, 0.308, 0.953),
+    "HDPE A 1\" SIDR-11.5": (1.300, 0.239, 0.952),
+    "HDPE B 1/2\" SIDR-11.5": (0.794, 0.160, 0.956),
+    "HDPE C 1/2\" SDR-13.5": (0.913, 0.218, 0.949),
+    "HDPE Field": (1.072, 0.318, 0.946),
+    "PEX-b 1/2\" CTS": (0.603, 0.190, 0.949),
+    "PEX-b 1\" CTS": (1.082, 0.337, 0.931),
+}
+FIG2_PIPE = {"Fig2a": "HDPE A 3/4\" SIDR-11.5", "Fig2b": "HDPE A 1/2\" SIDR-11.5",
+             "Fig2c": "PEX-b 1/2\" CTS", "Fig2d": "HDPE Field"}
+# Fig3 curves are labelled 3/4in in the dataset; Fig4 compares 3/4" vs 1/2" (assumed HDPE A).
+OTHER_PIPE = ["HDPE A 3/4\" SIDR-11.5"] * 5 + ["HDPE A 1/2\" SIDR-11.5"]
+ASSUMED_PEX_ID_IN = 0.495
+
+
+def id_in(pipe: str) -> float:
+    return 2 * TABLE_S1[pipe][0] / INCH_CM
+
+
+def wall(pipe: str) -> float:
+    return TABLE_S1[pipe][1]
+
+
+def geoms(m):
+    return (("assumed", ({"Fig2a": epa.ID_3Q_SIDR, "Fig2b": epa.ID_HALF_SIDR, "Fig2c": ASSUMED_PEX_ID_IN,
+                          "Fig2d": epa.ID_3Q_SIDR}[m.sheet], epa.LEGACY_INFERRED_WALL_CM)),
+            ("table_s1", (id_in(FIG2_PIPE[m.sheet]), wall(FIG2_PIPE[m.sheet]))))
+
+
+def code_verification(book) -> list[dict]:
+    rows = []
+    for m in epa.FIG2:
+        df = book[m.sheet]
+        days, ref = df.iloc[:, 0].values, df.iloc[:, 2].values
+        for name, (idin, L) in geoms(m):
+            pred = epa.simulate_pct(idin, m.D_cm2_s, m.K, 7 * m.soak_weeks, days, wall_cm=L)
+            rows.append(dict(curve=m.sheet, geometry=name, id_in=idin, wall_cm=L,
+                             **epa.curve_metrics(pred, ref)))
+    for k, (sheet, col, label, _i, D, K, soak, _w) in enumerate(epa.OTHER_MODEL_CURVES):
+        df = book[sheet]
+        days, ref = df.iloc[:, 0].values, df.iloc[:, col].values
+        pipe = OTHER_PIPE[k]
+        idin_a = epa.ID_HALF_SIDR if pipe.startswith("HDPE A 1/2") else epa.ID_3Q_SIDR
+        for name, (idin, L) in (("assumed", (idin_a, epa.LEGACY_INFERRED_WALL_CM)), ("table_s1", (id_in(pipe), wall(pipe)))):
+            pred = epa.simulate_pct(idin, D, K, soak, days, wall_cm=L)
+            rows.append(dict(curve=f"{sheet}:{label}", geometry=name, id_in=idin, wall_cm=L,
+                             **epa.curve_metrics(pred, ref)))
+    return rows
+
+
+def holdout(book, sigma_fig1: float) -> list[dict]:
+    """Same hold-out protocol as epa_reproduction (fit log D on days<=3, K fixed), per geometry."""
+    rows = []
+    if True:
+        for m in epa.FIG2:
+            df = book[m.sheet]
+            for name, (idin, L) in geoms(m):
+                for fit_scale in (False, True):
+                    r = epa.holdout_experiment(m, df, idin, 3, fit_scale, sigma_fig1, wall_cm=L)
+                    rows.append(dict(curve=m.sheet, geometry=name, fit_C0_scale=fit_scale,
+                                     D_fit=r["D_fit_cm2_s"], D_table1=r["D_table1_cm2_s"], scale=r["scale_fit"],
+                                     n=r["holdout_n"], rms_log=r["holdout_rms_log"],
+                                     bias=r["holdout_mean_log_meas_over_pred"],
+                                     cov80_fig1=r["pi_fig1_sigma"]["cov80"], cov95_fig1=r["pi_fig1_sigma"]["cov95"]))
+    return rows
+
+
+def main():
+    book = epa.load_workbook()
+    sigma = 0.1424  # Fig1 log(measured/paper-model) SD, results/epa_validation.md section 3
+    cv = code_verification(book)
+    ho = holdout(book, sigma)
+    out = dict(source="Haupert et al. 2023 SI Table S1 (PMC10569255 supplementary PDF p.9)",
+               table_s1=TABLE_S1, fig1_sigma=sigma, code_verification=cv, holdout=ho)
+    (ROOT / "results").mkdir(exist_ok=True)
+    (ROOT / "results" / "table_s1_geometry_check.json").write_text(json.dumps(out, indent=1))
+    L = ["# Measured geometry (SI Table S1) vs assumed geometry", "",
+         "Generated by `scripts/table_s1_geometry_check.py` (deterministic). Source: Haupert et al. 2023 SI "
+         "Table S1, PMC10569255 supplementary PDF p.9.", "",
+         "| pipe | r_a cm | ID in | wall cm | density g/mL |", "|---|---|---|---|---|"]
+    for k, (ra, Lw, rho) in TABLE_S1.items():
+        L.append(f"| {k} | {ra} | {2*ra/INCH_CM:.3f} | {Lw} | {rho} |")
+    L += ["", "## Code verification vs the paper's published model columns (RMS log error)", "",
+          "| curve | assumed ID in / wall cm | RMS log | Table S1 ID in / wall cm | RMS log |", "|---|---|---|---|---|"]
+    for a, b in zip(cv[::2], cv[1::2]):
+        L.append(f"| {a['curve']} | {a['id_in']:.3f} / {a['wall_cm']:.3f} | {a['rms_log']:.4f} | "
+                 f"{b['id_in']:.3f} / {b['wall_cm']:.3f} | {b['rms_log']:.4f} |")
+    L += ["", f"## Hold-out on MEASURED data (fit log D on days 0-3, K fixed; Fig1 sigma {sigma})", "",
+          "| curve | geometry | refit C0 | D fit e-9 | D Table1 e-9 | n | RMS log | bias | cov80/95 |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for r in ho:
+        L.append(f"| {r['curve']} | {r['geometry']} | {r['fit_C0_scale']} | {r['D_fit']*1e9:.2f} | "
+                 f"{r['D_table1']*1e9:.2f} | {r['n']} | {r['rms_log']:.3f} | {r['bias']:+.3f} | "
+                 f"{r['cov80_fig1']:.2f}/{r['cov95_fig1']:.2f} |")
+    L.append("")
+    for g in ("assumed", "table_s1"):
+        for fs in (False, True):
+            sel = [r for r in ho if r["geometry"] == g and r["fit_C0_scale"] == fs]
+            n = sum(r["n"] for r in sel)
+            rms = np.sqrt(sum(r["rms_log"] ** 2 * r["n"] for r in sel) / n)
+            L.append(f"- Pooled {g}, refit C0={fs}: n={n}, RMS log {rms:.3f}")
+    (ROOT / "results" / "table_s1_geometry_check.md").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
+if __name__ == "__main__":
+    main()
