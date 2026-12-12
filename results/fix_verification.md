@@ -282,3 +282,93 @@ Calling it a limitation rather than a bug is **fair**: the data really are expla
 - `test_designer_uses_same_sigma_as_update`
 - `test_qoi_var_objective_not_dominated_by_subdetection_futures` (rewritten)
 - `test_greedy_never_buys_zero_information_test`
+
+---
+
+# Re-verification of main `5df94c9` (conditional same-chain greedy) and `16b65be` (wall ×0.6 member)
+
+## Method and results
+- **Merges:** origin/main into `validation-review` (7c6c316, then e6ae655, which includes the owner's 8e15d59 test edits).
+- **Merge conflict:** the only conflict was the flowing-structure index in `test_structure_posterior_identification`. I kept the name-based lookup (`FLOW_IDX`, found by `between == "flow"`), which does not depend on member order.
+- **Result:** full suite **181 passed, 2 xfailed (strict)** on the final merged state (e6ae655 plus this doc).
+- Numbers come from the `MEASURE` lines.
+
+## Verdicts
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| Clip removed: `PlanStep.expected_objective` is the raw posterior objective | **VERIFIED** | See item 1. |
+| Premature stop | **VERIFIED fixed** | See item 2. |
+| Realised error, full plan vs raw plan (budget 3) | **VERIFIED** (matches or beats) | See item 3. |
+| No junk test bought with a large budget; EIG < 1e-3 rule kept | **VERIFIED** | See item 4. |
+| Inverse-crime calibration on the new objective | **VERIFIED** | See item 5. |
+| Thin wall: ×0.6 member added | **PARTIAL** | See item 6. |
+
+**1. The clip is gone.**
+- `test_reported_expected_objective_is_valid` passes for the right reason: the steps report 0.0361, 0.0162 and 0.0099, which are genuine posterior Var(log QoI) values. The prior objective is 0.0969, so the cumulative reduction is 0.0870, i.e. 90%, not 100%.
+- `expected_posterior_objective` for the same plan gives 0.0099, identical to the last step.
+
+**2. Premature stop is fixed.**
+- `test_greedy_does_not_stop_while_informative_tests_remain`: greedy now buys 6 tests: (10,7), (42,1), (35,7), (28,7), (21,7) and (7,1).
+- Each credited gain equals my independently computed same-chain information gain exactly: 0.07397, 0.02902, 0.00778, 0.00233, 0.00110 and 0.00032.
+- It stops only when **no feasible test remains** (0 feasible), leaving 15 of 21 units unspent. The stop text, "no remaining informative test can be scheduled (all overlap…)", is accurate.
+
+**3. Realised error, budget 3** (`test_info_vs_raw_scoring_realized`, 150 off-particle truths each, clipped log-QoI MSE):
+
+| prior floor | information-only plan | raw plan (3 tests) | no plan |
+|---|---|---|---|
+| 10 | (42,1), (35,7): **0.0147** | 0.0151 | 0.0801 |
+| 0.01 | (7,7), (42,1): **0.0232** | 0.0250 | 0.0843 |
+
+- At 812160e this test failed with 0.0463 vs 0.0151 in the floor-10 case. The marker removal is justified.
+- **Observation (not a defect):** with budget 3 the plan still buys only **2** tests. The stop rule (gain ≤ 1e-3 × prior objective) is scaled to the prior objective, which is large on a prior-only designer (7.79 and 15.9 here).
+  - The forgone best third test would have removed 32% (floor 10) or 15% (floor 0.01) of the **current** expected posterior variance (0.0168 and 0.0404).
+  - Adding it did not improve realised error on the same 150 truths (exploratory run): 0.0147 → 0.0168 and 0.0232 → 0.0250, within Monte Carlo noise.
+  - So the early stop cost nothing measurable here. The "plans spend the full budget" claim is nonetheless not true in general.
+  - **Suggestion:** scale `min_gain_frac` to the current posterior objective, or report `unspent` prominently in the UI.
+
+**4. EIG cutoff and junk tests** (`test_eig_cutoff_holds_for_near_threshold_tests`, new; `test_greedy_never_buys_zero_information_test`). Four near-detection-limit candidates were added to 21 real ones, with a large budget:
+
+| candidate | EIG (bits) | outcome |
+|---|---|---|
+| (50, 7e-5 d) | 4e-5 | excluded, not scored |
+| (51, 8e-5 d) | 1.1e-4 | excluded, not scored |
+| (55, 1e-9 d) | 0 | excluded, not scored |
+| (53, 1e-4 d) | 0.148 | scored 0.0054, **not bought** |
+
+- The plan has 6 steps; the smallest bought gain was 0.00032.
+- The zero-information test (50, 1e-9 d) is neither scored nor bought.
+- The EIG < 1e-3 rule is respected under conditional-gain greedy.
+
+**5. Inverse-crime calibration on the new objective.**
+- Designer expectation 0.0435 vs realised 0.0446 over 150 off-particle truths, clipped scale: **ratio 1.02** (`test_inverse_crime_expected_vs_realized`).
+- Split by detectability, 300 truths: 0.0435 vs 0.0473 (**1.09**); 1.14 on futures with a detect.
+- The σ-floor designer is conservative: 0.66 at a user σ of 0.05.
+
+**6. Thin wall: the ×0.6 member helps but does not fix it.**
+- `test_structural_mixture_honest_for_thin_wall` (strict xfail kept, reason updated). The truth has a wall ×0.5, which is still outside the set (30 truths).
+
+  | | before (6 structures) | after (7 structures) |
+  |---|---|---|
+  | coverage | 0.57 | **0.77** |
+  | interval width | 0.519 | 0.743 |
+  | flagged | 11/30 | 11/30 |
+
+  The default ensemble is unchanged at coverage 0.50, width 0.382, 6/30 flagged.
+- The +0.20 coverage gain is meaningful, but coverage is still below 0.8 against a nominal 0.9 and mostly unflagged. A ×0.5 or ×0.4 member, or a continuous wall-factor prior, would close the gap.
+- **Structure identification with 7 structures:**
+  - Flowing use: P(true) 0.774, top-1 in 12/12 runs, STRUCTURE warning in 9/12.
+  - The six stagnant variants: P(true) 0.160–0.205 against a prior of 0.143, 0–1/12 warnings.
+  - The ×0.6 member itself: P(true) 0.173, top-1 in 5/12.
+- **Flowing use + batch truth** (out of set): coverage improves from 0.70 to **0.80** (width 0.879, 24/30 flagged).
+
+## Strict xfails now in the suite (2)
+1. `test_D_outside_prior_is_flagged`: LIMITATION, unchanged.
+2. `test_structural_mixture_honest_for_thin_wall`: coverage 0.77 at ×0.5, 11/30 flagged.
+
+**Removed in this round, each verified fixed:**
+- `test_info_vs_raw_scoring_realized`
+- `test_reported_expected_objective_is_valid`
+- `test_greedy_does_not_stop_while_informative_tests_remain`
+
+The Huang 2-sample probe was converted on main (19f50be) to check the new provisional-forecast warning, and it passes.
