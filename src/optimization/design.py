@@ -22,7 +22,8 @@ Method (Bayesian experimental design, Monte Carlo, common random numbers):
      INFORMATION-ONLY SCORING: a planned test's flush physically changes the QoI it is forecasting. Plans are
      therefore scored relative to the SAME flush schedule with no lab analysis,
        J(A) = E[obj | y_A] - obj_nodata(A) + obj_nodata({}),
-     so a test is credited only for what its measurement teaches, not for flushing the pipe.
+     so a test is credited only for what its measurement teaches, not for flushing the pipe. Greedy uses the
+     conditional form: gain(c | A) = E[obj | y_A] - E[obj | y_A, y_c], both under the flush chain A + c.
   4. Greedy: add the candidate with the largest expected reduction per unit
      cost until the budget is spent. Greedy is a standard, transparent
      approximation of the intractable joint optimum.
@@ -169,11 +170,16 @@ class Designer:
             self._eps[t] = rng.standard_normal(self.truth.size)
         return self._eps[t]
 
-    def _LL(self, planned) -> tuple[np.ndarray, np.ndarray]:
+    def _LL(self, planned, analysed=None) -> tuple[np.ndarray, np.ndarray]:
+        """Log-likelihoods of simulated results for the tests in `analysed` (default: all), under the
+        flush chain of ALL `planned` tests (a flushed-but-not-analysed test still changes the physics)."""
         key = sorted(planned, key=lambda t: (t.t_start, t.tau))
         F, q = self._forward(key)
         LL = np.zeros((self.truth.size, F.shape[0]))
+        an = None if analysed is None else set(analysed)
         for k, t in enumerate(key):
+            if an is not None and t not in an:
+                continue
             y = F[self.truth, k] * np.exp(self.sigma * self._noise(t))
             LL += _loglik_matrix(F[:, k], y, y < self.dl, self.dl, self.sigma)
         return LL, q
@@ -181,10 +187,17 @@ class Designer:
     def _obj(self, LL, q) -> float:
         return float(_objective(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
 
-    def expected_posterior_objective(self, planned) -> float:
-        """Raw E[objective | data] under the plan's own flush schedule."""
-        LL, q = self._LL(planned)
+    def expected_posterior_objective(self, planned, analysed=None) -> float:
+        """Raw E[objective | data from `analysed` tests] under the flush schedule of all `planned` tests."""
+        LL, q = self._LL(planned, analysed)
         return self._obj(LL, q)
+
+    def conditional_gain(self, chosen, c) -> float:
+        """Information value of ANALYSING test c given the already chosen tests, with the same flush chain
+        (chosen + c) on both sides: E[obj | y_chosen] - E[obj | y_chosen, y_c]."""
+        chain = list(chosen) + [c]
+        return (self.expected_posterior_objective(chain, analysed=chosen)
+                - self.expected_posterior_objective(chain))
 
     def nodata_objective(self, planned) -> float:
         """Objective under the plan's flush schedule if no sample were analysed."""
@@ -195,8 +208,7 @@ class Designer:
         """Information-only score J(A) (see module docstring); lower is better."""
         if not planned:
             return self.nodata_objective([])
-        J = self.expected_posterior_objective(planned) - self.nodata_objective(planned) + self.nodata_objective([])
-        return J if self.objective == "eig" else max(J, 0.0)
+        return self.expected_posterior_objective(planned) - self.nodata_objective(planned) + self.nodata_objective([])
 
     def eig_bits(self, t: StagnationTest) -> float:
         L, _ = self._LL([t])
@@ -243,13 +255,13 @@ class Designer:
                 any_feasible = True
                 if spent + costs[i] > budget + 1e-9:
                     continue
-                val = self.expected_objective(chosen + [c])
+                g = self.conditional_gain(chosen, c)
                 if first:
-                    plan.candidate_scores[c] = cur - val
+                    plan.candidate_scores[c] = g
                     plan.candidate_eig_bits[c] = eig_cache[c]
-                gain = (cur - val) / costs[i]
+                gain = g / costs[i]
                 if best is None or gain > best[0] + 1e-15:
-                    best = (gain, i, val)
+                    best = (gain, i, g)
             first = False
             if best is None:
                 plan.stop_reason = ("no remaining test fits the remaining budget" if any_feasible else
@@ -259,11 +271,13 @@ class Designer:
             if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
                 plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
                 break
-            _, i, val = best
-            plan.steps.append(PlanStep(cands[i], val, cur - val, eig_cache[cands[i]], costs[i]))
+            _, i, g = best
             chosen.append(cands[i])
+            # expected_objective of a step = raw expected posterior objective under the chosen chain (never
+            # negative); reduction = conditional information value of analysing that test
+            plan.steps.append(PlanStep(cands[i], self.expected_posterior_objective(chosen), g,
+                                       eig_cache[cands[i]], costs[i]))
             spent += costs[i]
-            cur = val
         plan.unspent = float(budget - spent)
         return plan
 
