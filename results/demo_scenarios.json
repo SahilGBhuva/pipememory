@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/demo_scenarios.py",
-  "engine_commit": "1d8e874",
+  "engine_commit": "f606efe",
   "safety_note": "Research prototype and decision-support aid only. It does not certify water quality, does not recommend lifting advisories, and does not replace required regulatory sampling. A non-detect is not proof of absence. Benzene in HDPE/PEX-b only; stagnant-pipe physics only. Real decisions need qualified engineers, accredited labs and regulators.",
   "labels": {
     "REAL_LAB": "EPA lab measurement or engine output computed from it",
@@ -1270,7 +1270,7 @@
       },
       "truth_inside_90": true
     },
-    "runtime_s": 1.16
+    "runtime_s": 2.23
   },
   "ambiguous_histories": {
     "featured": "Fig2d",
@@ -1396,7 +1396,7 @@
           "objective": "qoi_var",
           "budget": 2,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective": 0.1546,
           "steps": [
             {
@@ -1865,7 +1865,7 @@
           "objective": "qoi_var",
           "budget": 2,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective": 0.1311,
           "steps": [
             {
@@ -2329,7 +2329,7 @@
           "objective": "qoi_var",
           "budget": 2,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective": 0.124,
           "steps": [
             {
@@ -2793,7 +2793,7 @@
           "objective": "qoi_var",
           "budget": 2,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective": 0.1593,
           "steps": [
             {
@@ -3143,7 +3143,7 @@
         }
       }
     },
-    "runtime_s": 2.42,
+    "runtime_s": 5.4,
     "note": "Single retrospective lab cases per curve; NOT a benchmark (see results/benchmark.md)."
   },
   "repeated_nondetects": {
@@ -3232,7 +3232,7 @@
           "threshold": 5.0,
           "budget": 1,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective_bits": 0.05292,
           "steps": [
             {
@@ -3390,7 +3390,7 @@
           "threshold": 5.0,
           "budget": 1,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "prior_objective_bits": 0.05292,
           "steps": [
             {
@@ -3633,7 +3633,7 @@
         "t_sample_days": 14.0
       }
     ],
-    "runtime_s": 0.809
+    "runtime_s": 1.62
   },
   "twin_pipes": {
     "label": "SIMULATED (two hidden histories chosen by us; solver outputs, not measurements)",
@@ -3848,7 +3848,7 @@
           ],
           "prior_objective": 0.5203,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "top3": [
             {
               "t_start_days": 52.0,
@@ -3888,7 +3888,7 @@
           ],
           "prior_objective": 1.557,
           "unspent": 0.0,
-          "stop_reason": "no feasible test fits the remaining budget",
+          "stop_reason": "no remaining test fits the remaining budget",
           "top3": [
             {
               "t_start_days": 45.0,
@@ -3985,7 +3985,80 @@
         }
       }
     },
-    "runtime_s": 0.429
+    "runtime_s": 1.39
   },
-  "total_runtime_s": 4.93
+  "total_runtime_s": 11.2,
+  "key_numbers": {
+    "S1 Fig2a held-out 90% coverage": "14/16",
+    "S1 Fig2b held-out 90% coverage": "7/15",
+    "S1 Fig2c held-out 90% coverage": "11/15",
+    "S1 Fig2d held-out 90% coverage": "15/16",
+    "S1 field 72-h 90% interval ug/L": "6.36-48.4",
+    "S1 field P(>5)": "0.991",
+    "S2 Fig2a plan (days)": "20, 24",
+    "S2 Fig2a day-27 90% after reveal %": "0.813-1.25",
+    "S2 Fig2b plan (days)": "20, 24",
+    "S2 Fig2b day-27 90% after reveal %": "0.852-1.25",
+    "S2 Fig2c plan (days)": "20, 24",
+    "S2 Fig2c day-27 90% after reveal %": "0.805-1.35",
+    "S2 Fig2d plan (days)": "20, 24",
+    "S2 Fig2d day-27 90% after reveal %": "0.895-1.36",
+    "S3 modest_exposure P(72h>5)": "0.00675",
+    "S3 modest_exposure mismatch": "False",
+    "S3 modest_exposure plan": "72 h from day 10",
+    "S3 clean_pipe P(72h>5)": "0.00675",
+    "S3 clean_pipe mismatch": "False",
+    "S3 clean_pipe plan": "72 h from day 10",
+    "S3 clean_pipe_legacy_prior_floor10 P(72h>5)": "0.0349",
+    "S3 clean_pipe_legacy_prior_floor10 mismatch": "False",
+    "S4 day-57 90% interval ug/L": "0.649-6.96",
+    "S4 P(>5)": "0.162",
+    "S4 interval spans both twins": "False",
+    "S4 plan (qoi_var)": "cycle ending day 57",
+    "S4 plan (history_var)": "cycle ending day 52",
+    "S4 after reveal, pipe short 90% ug/L": "1.21-2.14",
+    "S4 after reveal, pipe long 90% ug/L": "5.6-8.96"
+  },
+  "previous_run": {
+    "engine_commit": "1d8e874",
+    "key_numbers": {
+      "S1 Fig2a held-out 90% coverage": "14/16",
+      "S1 Fig2b held-out 90% coverage": "7/15",
+      "S1 Fig2c held-out 90% coverage": "11/15",
+      "S1 Fig2d held-out 90% coverage": "15/16",
+      "S1 field 72-h 90% interval ug/L": "6.36-48.4",
+      "S1 field P(>5)": "0.991",
+      "S2 Fig2a plan (days)": "20, 24",
+      "S2 Fig2a day-27 90% after reveal %": "0.813-1.25",
+      "S2 Fig2b plan (days)": "20, 24",
+      "S2 Fig2b day-27 90% after reveal %": "0.852-1.25",
+      "S2 Fig2c plan (days)": "20, 24",
+      "S2 Fig2c day-27 90% after reveal %": "0.805-1.35",
+      "S2 Fig2d plan (days)": "20, 24",
+      "S2 Fig2d day-27 90% after reveal %": "0.895-1.36",
+      "S3 modest_exposure P(72h>5)": "0.00675",
+      "S3 modest_exposure mismatch": "False",
+      "S3 modest_exposure plan": "72 h from day 10",
+      "S3 clean_pipe P(72h>5)": "0.00675",
+      "S3 clean_pipe mismatch": "False",
+      "S3 clean_pipe plan": "72 h from day 10",
+      "S3 clean_pipe_legacy_prior_floor10 P(72h>5)": "0.0349",
+      "S3 clean_pipe_legacy_prior_floor10 mismatch": "False",
+      "S4 day-57 90% interval ug/L": "0.649-6.96",
+      "S4 P(>5)": "0.162",
+      "S4 interval spans both twins": "False",
+      "S4 plan (qoi_var)": "cycle ending day 57",
+      "S4 plan (history_var)": "cycle ending day 52",
+      "S4 after reveal, pipe short 90% ug/L": "1.21-2.14",
+      "S4 after reveal, pipe long 90% ug/L": "5.6-8.96"
+    },
+    "other_changes": {
+      "count": 8,
+      "examples": [
+        "/ambiguous_histories/curves/Fig2a/plan/stop_reason: 'no feasible test fits the remaining budget' -> 'no remaining test fits the remaining budget'",
+        "/ambiguous_histories/curves/Fig2b/plan/stop_reason: 'no feasible test fits the remaining budget' -> 'no remaining test fits the remaining budget'",
+        "/ambiguous_histories/curves/Fig2c/plan/stop_reason: 'no feasible test fits the remaining budget' -> 'no remaining test fits the remaining budget'"
+      ]
+    }
+  }
 }
