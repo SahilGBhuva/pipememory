@@ -109,6 +109,7 @@ a { color: var(--teal); text-decoration: none; border-bottom: 1px solid rgba(67,
 .track .seg-b[data-k="expose"], .track .seg-b[data-k="expose_batch"] { background: rgba(240,106,82,.55); }
 .track .seg-b[data-k="stagnate"] { background: rgba(155,123,216,.5); }
 .track .seg-b[data-k="flow"] { background: rgba(67,198,182,.35); }
+.track .seg-b[data-k="idle"] { background: rgba(120,140,170,.3); }
 .track .ticks { position: absolute; left: 0; right: 0; top: 19px; height: 14px; font-family: var(--mono); font-size: 9.5px; color: var(--ink-4); }
 .track .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .track .sample { position: absolute; top: 1px; width: 2px; height: 16px; background: var(--teal); transform: translateX(-1px); opacity: .8; }

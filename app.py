@@ -47,17 +47,16 @@ class Obs(BaseModel):
 class FieldReq(BaseModel):
     observations: list[Obs] | None = None
     budget: int = Field(3, ge=0, le=10)
-    objective: str = "exceed"
+    objective: str = "qoi_var"
     threshold: float = 5.0
-    id_in: float | None = None
-    wall_cm: float | None = None
+    geometry: str | None = None
 
 
 class RevealReq(BaseModel):
     t_start: float
     tau: float
-    id_in: float | None = None
-    wall_cm: float | None = None
+    observations: list[Obs] = []
+    geometry: str | None = None
 
 
 class EpaFramesReq(BaseModel):
@@ -75,8 +74,7 @@ class FieldFramesReq(BaseModel):
     C_exp: float
     T_exp_days: float
     tests: list[dict] = []
-    id_in: float | None = None
-    wall_cm: float | None = None
+    geometry: str | None = None
 
 
 class ExportReq(BaseModel):
@@ -92,8 +90,10 @@ def health():
 def meta():
     return dict(epa_cases=S.epa_cases_meta(), sigma=S.SIGMA, lab_dl_mgL=S.LAB_DL_MGL, field_dl_ugL=S.FIELD_DL_UGL,
                 thresholds=dict(federal_mcl_ugL=S.MCL_FED_UGL, california_mcl_ugL=S.MCL_CA_UGL),
-                field_geometry=S.FIELD_GEOMETRY, field_default_observations=S.field_default_observations(),
+                field_geometry=S.FIELD_GEOMETRY, geometry_presets=S.GEOMETRY_PRESETS,
+                field_default_observations=S.field_default_observations(),
                 field_candidate_grid=dict(starts=list(S.FIELD_STARTS), taus=list(S.FIELD_TAUS)),
+                field_qoi=dict(t_start=S.FIELD_QOI.t_start, tau=S.FIELD_QOI.tau),
                 limitations=S.LIMITATIONS, references=S.REFERENCES,
                 strategies=[dict(key=k, name=n, desc=d) for k, n, d in S.STRATEGIES])
 
@@ -116,18 +116,25 @@ def epa_frames(req: EpaFramesReq):
 @app.post("/api/field/analyze")
 def field_analyze(req: FieldReq):
     obs = None if req.observations is None else [o.model_dump() for o in req.observations]
-    return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.id_in, req.wall_cm)
+    return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry)
 
 
 @app.post("/api/field/reveal")
 def field_reveal(req: RevealReq):
-    return _guard(S.field_reveal, req.t_start, req.tau, req.id_in, req.wall_cm)
+    return _guard(S.field_reveal, req.t_start, req.tau, [o.model_dump() for o in req.observations], req.geometry)
 
 
 @app.post("/api/field/frames")
 def field_frames(req: FieldFramesReq):
-    return _guard(S.field_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days, req.tests,
-                  req.id_in, req.wall_cm)
+    return _guard(S.field_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days, req.tests, req.geometry)
+
+
+@app.get("/api/benchmark/synthetic")
+def synthetic_benchmark():
+    b = S.synthetic_benchmark()
+    if b is None:
+        raise HTTPException(404, "The synthetic benchmark has not been generated yet.")
+    return b
 
 
 @app.get("/api/results/{name}")

@@ -10,7 +10,7 @@ const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+ta
 const S = {
   mode: "epa", meta: null,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
-  field: { obs: null, budget: 3, objective: "exceed", threshold: 5, res: null },
+  field: { obs: null, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -51,7 +51,7 @@ async function fetchFrames(h) {
     const r = R();
     fr = S.mode === "epa"
       ? await api("/api/epa/frames", { sheet: S.epa.sheet, D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days })
-      : await api("/api/field/frames", { D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days, tests: fieldTests(), ...r.geometry });
+      : await api("/api/field/frames", { D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days, tests: fieldTests(), geometry: r.geometry.name });
     S.frameCache.set(key, fr);
   }
   return fr;
@@ -93,7 +93,7 @@ function setFrame(i) {
   pipe.setState({ Cp, Cw, K: fr.K, scaleMax: fr.scaleMax, decades: 3, phase: b.phase === "flush" ? "flush" : a.phase });
   const t = a.t + (b.t - a.t) * w + fr.t_offset;
   $("#head").style.left = (S.f / (fr.frames.length - 1)) * 100 + "%";
-  const phaseName = { start: "clean pipe", expose: "contaminated water held", expose_batch: "contaminated soak", stagnate: "stagnant water", flow: "normal flowing service", flush: "flush / changeout", fill: "refill" }[a.phase] || a.phase;
+  const phaseName = { start: "clean pipe", expose: "contaminated water held", expose_batch: "contaminated soak", stagnate: "stagnant water", flow: "normal flowing service", idle: "line idle (stagnant, not sampled)", flush: "flush / changeout", fill: "refill" }[a.phase] || a.phase;
   S.phaseName = phaseName; S.tNow = t; S.CwNow = Cw;
   $("#tl-meta").innerHTML = `<b>day ${t >= 0 ? "+" : ""}${t.toFixed(t < -1 || t > 10 ? 1 : 2)}</b> · ${phaseName}`;
   const wallMax = d3.max(fr.frames, (x) => x.wall_mass) || 1;
@@ -218,14 +218,13 @@ function drawEvidence() {
       else if (p.role === "target" && r.qoi.measured != null) pts.push({ x: p.day, y: r.qoi.measured, cls: "pt-revealed", lab: "MEASURED (EPA) · day-27 target revealed" });
     });
   } else {
-    const sp = r.specs.filter((s) => Math.abs(s.tau - 3) < 1e-6 && s.t_start <= 56);
-    series = sp.map((s) => ({ x: s.t_start + s.tau, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][s.j]])), p05: r.prior_bands.q05[s.j], p95: r.prior_bands.q95[s.j] }));
+    series = r.display.map((s, j) => ({ x: s.t_start + s.tau, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][j]])), p05: r.prior_bands.q05[j], p95: r.prior_bands.q95[j] }));
     r.observations.forEach((o) => pts.push({ x: o.t_start + o.tau, y: o.value ?? o.dl, nd: o.value == null, cls: "pt-obs", lab: `SIMULATED ${TAU_LABEL(o.tau)}-stagnation result${o.value == null ? " (non-detect, plotted at DL)" : ""}` }));
   }
   const allY = series.flatMap((s) => [s.q05, s.q95, s.p05, s.p95]).concat(pts.map((p) => p.y)).filter((v) => v > 0);
   if (!epa) allY.push(r.thresholds.california_mcl, r.qoi.quantiles.q05 || 0.01, r.qoi.quantiles.q95);
   const ymin = Math.max(d3.min(allY) * 0.6, epa ? 0.05 : 0.01), ymax = d3.max(allY) * 1.6;
-  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : 96], [m.l, W - m.r]);
+  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : 62], [m.l, W - m.r]);
   const y = d3.scaleLog([ymin, ymax], [H - m.b, m.t]).clamp(true);
   EV = { x, y, m, H, W };
   svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(""));
@@ -255,20 +254,20 @@ function drawEvidence() {
       svg.append("line").attr("class", "thr").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v));
       svg.append("text").attr("class", "thr-l").attr("x", W - m.r - 2).attr("y", y(v) - 3).attr("text-anchor", "end").text(l);
     });
-    glyph(x(93), r.qoi.quantiles, "forecast · day 90 + 72 h");
+    glyph(x(60), r.qoi.quantiles, "forecast · 72 h from day 57 (simulated)");
     r.plan.forEach((p) => { const cx = x(p.t_start + p.tau);
       svg.append("line").attr("class", "plan-mark").attr("x1", cx).attr("x2", cx).attr("y1", m.t + 10).attr("y2", H - m.b).attr("stroke-dasharray", "2 3");
       svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6).attr("text-anchor", "middle").text(`${p.rank}·${TAU_LABEL(p.tau)}`); });
   }
   const ov = svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent");
   ov.on("mousemove", (e) => { const xv = x.invert(d3.pointer(e)[0]); const s = series.reduce((a, b) => (Math.abs(b.x - xv) < Math.abs(a.x - xv) ? b : a));
-    showTip(e, `<b>${epa ? "day " + s.x : "72-h test drawn day " + fmt(s.x)}</b> · SIMULATED forecast<br>median ${fmt(s.q50)} ${U()}<br>90% interval ${fmt(s.q05)} – ${fmt(s.q95)}<br><span style="color:var(--ink-3)">prior 90%: ${fmt(s.p05)} – ${fmt(s.p95)}</span>`); })
+    showTip(e, `<b>${epa ? "day " + s.x : "if the next test were 72 h, drawn day " + fmt(s.x)}</b> · SIMULATED forecast<br>median ${fmt(s.q50)} ${U()}<br>90% interval ${fmt(s.q05)} – ${fmt(s.q95)}<br><span style="color:var(--ink-3)">prior 90%: ${fmt(s.p05)} – ${fmt(s.p95)}</span>`); })
     .on("mouseleave", hideTip);
   const dots = svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", (d) => (d.nd ? "pt-hold" : d.cls)).attr("cx", (d) => x(d.x)).attr("cy", (d) => y(d.y)).attr("r", 4.2);
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
-  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : "72-h stagnation first draw · forecast";
-  $("#ev-sub").textContent = epa ? "days after soak · each point = water after the preceding stagnation" : "day the sample is drawn · simulated site";
+  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : "Stagnation tests · simulated site";
+  $("#ev-sub").textContent = epa ? "days after soak · each point = water after the preceding stagnation" : "day the first draw is collected · band = a 72-h test started from now on";
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(150,175,205,.07);border-color:rgba(150,175,205,.3)"></i>prior</span>`
     : `<span><i class="k-dot" style="background:var(--violet)"></i>simulated result</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`;
@@ -313,14 +312,15 @@ function renderCh2() {
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       <table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
       ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-label="flush day"></td>
-        <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3, 7].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
+        <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
         <td><input type="text" value="${o.value ?? ""}" placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
         <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove">×</button></td></tr>`).join("")}
       </tbody></table>
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
-      <div class="ctl"><label for="objective">Decision focus</label><select id="objective"><option value="exceed" ${S.field.objective === "exceed" ? "selected" : ""}>Would a 72-h first draw on day 90 exceed the threshold? (modelled)</option><option value="qoi_var" ${S.field.objective === "qoi_var" ? "selected" : ""}>Narrow the day-90 72-h forecast</option></select></div>
+      <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
+      <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 72-h rebound forecast"], ["exceed", "Would the day-57 72-h first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
-      <p class="small">Pipe: ¾″ HDPE, inner diameter ${r.geometry.id_in} in, wall ${r.geometry.wall_cm} cm (assumed). The 0.5 µg/L detection limit is an assumption; no source states one.</p>`;
+      <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day 57.</p>`;
     body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
       const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
       if (k === "value") {
@@ -331,10 +331,11 @@ function renderCh2() {
       o.source = "user";
     }));
     body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true); S.field.obs.splice(+b.dataset.del, 1); refresh(); }));
-    $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(365, (lastO?.t_start ?? 0) + 7), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
+    $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = refresh;
     $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
+    $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
   }
 }
@@ -360,6 +361,7 @@ async function renderHistList() {
   $("#ch3-diag").innerHTML = `<div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">histories simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective histories still consistent</div></div>
     <div><div class="v">${d.mismatch ? "yes" : "no"}</div><div class="l">model mismatch (χ² ${fmt(d.best_chi2, 2)} vs ${fmt(d.chi2_threshold, 3)})</div></div></div>
+    <p class="small">Error model: log-normal, sigma used = ${d.sigma}${d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : ""}; non-detects are censored at DL ${d.dl} ${U()}. Effective scenarios count physics draws.</p>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
@@ -408,12 +410,12 @@ function drawCandidates() {
     const y = d3.scaleLinear([0, d3.max(c, (d) => d.reduction) * 1.15 || 1], [H - m.b, m.t]);
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3, "~g").tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected reduction in forecast variance, if analysed alone");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected information value if analysed alone (relative ranking score)");
     svg.append("text").attr("class", "axlabel").attr("x", W - m.r).attr("y", H - 2).attr("text-anchor", "end").text("extraction day");
     const rank = Object.fromEntries(r.plan.map((p) => [p.day, p.rank]));
     svg.selectAll("rect.b").data(c).join("rect").attr("x", (d) => x(d.day)).attr("width", x.bandwidth()).attr("y", (d) => y(Math.max(0, d.reduction))).attr("height", (d) => y(0) - y(Math.max(0, d.reduction)))
       .attr("fill", (d) => (rank[d.day] ? "var(--teal)" : "rgba(150,175,205,.28)"))
-      .on("mousemove", (e, d) => showTip(e, `<b>Day ${d.day}</b>${rank[d.day] ? ` · plan pick ${rank[d.day]}` : ""}<br>variance reduction ${fmt(d.reduction)}<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} mg/L (simulated)`)).on("mouseleave", hideTip);
+      .on("mousemove", (e, d) => showTip(e, `<b>Day ${d.day}</b>${rank[d.day] ? ` · plan pick ${rank[d.day]}` : ""}<br>information value ${fmt(d.reduction)} (relative)<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} mg/L (simulated)`)).on("mouseleave", hideTip);
     svg.selectAll("text.r").data(c.filter((d) => rank[d.day])).join("text").attr("class", "plan-num").attr("x", (d) => x(d.day) + x.bandwidth() / 2).attr("y", (d) => y(Math.max(0, d.reduction)) - 4).attr("text-anchor", "middle").text((d) => rank[d.day]);
   } else {
     const starts = [...new Set(r.candidates.map((c) => c.t_start))].sort((a, b) => a - b), taus = [...new Set(r.candidates.map((c) => c.tau))].sort((a, b) => a - b);
@@ -424,10 +426,10 @@ function drawCandidates() {
     const chosen = Object.fromEntries(r.plan.map((p) => [`${p.t_start}|${p.tau}`, p.rank]));
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat(TAU_LABEL).tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected uncertainty reduction · flush day × stagnation");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected information value (relative) · flush day × stagnation");
     svg.selectAll("rect.c").data(r.candidates).join("rect").attr("x", (d) => x(d.t_start)).attr("y", (d) => y(d.tau)).attr("width", x.bandwidth()).attr("height", y.bandwidth())
       .attr("fill", (d) => col(Math.max(0, d.reduction))).attr("stroke", (d) => (chosen[`${d.t_start}|${d.tau}`] ? "var(--teal)" : "none")).attr("stroke-width", 1.5)
-      .on("mousemove", (e, d) => showTip(e, `<b>Flush day ${d.t_start}, ${TAU_LABEL(d.tau)} stagnation</b><br>uncertainty reduction ${fmt(d.reduction)}<br>information ${fmt(d.eig_bits)} bits<br>predicted median ${fmt(d.pred_median)} µg/L (simulated)`)).on("mouseleave", hideTip);
+      .on("mousemove", (e, d) => showTip(e, `<b>Flush day ${d.t_start}, ${TAU_LABEL(d.tau)} stagnation</b><br>information value ${fmt(d.reduction)} (relative)<br>information ${fmt(d.eig_bits)} bits`)).on("mouseleave", hideTip);
     svg.selectAll("text.r").data(r.candidates.filter((d) => chosen[`${d.t_start}|${d.tau}`])).join("text").attr("class", "plan-num").attr("fill", "var(--ink)")
       .attr("x", (d) => x(d.t_start) + x.bandwidth() / 2).attr("y", (d) => y(d.tau) + y.bandwidth() / 2 + 3.5).attr("text-anchor", "middle").text((d) => chosen[`${d.t_start}|${d.tau}`]);
   }
@@ -438,13 +440,13 @@ function renderCh4() {
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
     ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmt(q.q05)}–${fmt(q.q95)} mg/L (90%, simulated).`
-    : `The decision: which stagnation tests to run, and when. For every candidate it simulates the outcomes under all plausible histories, then scores how much each would settle ${S.field.objective === "exceed" ? `whether a 72-h first draw on day 90 would exceed ${S.field.threshold} µg/L (modelled probability now ${fmt(r.qoi.p_exceed, 2)})` : "the day-90 forecast"}.`;
+    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmt(q.q05)}–${fmt(q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) = ${fmt(r.qoi.p_exceed, 2)}).`;
   drawCandidates();
   $("#plan").innerHTML = r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
       <div class="why">${p.why}</div>
       ${p.rank === 1 ? `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>` : ""}
-    </div></div>`).join("") || `<p class="small">No feasible candidates within this budget.</p>`;
+    </div></div>`).join("") + (r.plan_meta?.unspent > 0 ? `<p class="small">${r.plan_meta.unspent} of the budget is left unspent: no further test is expected to reduce uncertainty.</p>` : "") || `<p class="small">No further test is expected to reduce uncertainty.</p>`;
   $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
 }
 $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);
@@ -455,7 +457,7 @@ async function reveal(key) {
   if (S.mode === "epa") { const d = +key; S.epa.observed.push(d); S.epa.revealed.push(d); }
   else {
     const [a, b] = key.split("|").map(Number);
-    const res = await api("/api/field/reveal", { t_start: a, tau: b, ...before.geometry });
+    const res = await api("/api/field/reveal", { t_start: a, tau: b, observations: S.field.obs, geometry: before.geometry.name });
     S.field.obs.push({ t_start: a, tau: b, value: res.value, dl: res.dl, source: "simulated" });
   }
   await refresh();
@@ -477,12 +479,12 @@ function renderCh5() {
   const r = R(), epa = S.mode === "epa";
   const key = epa ? "expected_var" : "expected_objective";
   const st = r.strategies; if (!st.length) { $("#strat").innerHTML = ""; $("#bench").innerHTML = ""; return; }
-  const mx = d3.max(st, (s) => s[key]) || 1;
+  const lo = Math.min(0, d3.min(st, (s) => s[key])), mx = (d3.max(st, (s) => s[key]) - lo) || 1;
   $("#ch5-intro").innerHTML = epa
-    ? `Expected remaining uncertainty in the day-27 forecast after each strategy's ${r.budget} analyses (preposterior Monte Carlo; lower is better). All strategies start from the same data and choose from the same candidates. The conventional strategy prefers samples taken after 72 hours or more of stagnation.`
-    : `Expected remaining uncertainty (${S.field.objective === "exceed" ? "binary entropy of the exceedance question, bits" : "variance of the log forecast"}) after each strategy's ${r.budget} tests. Lower is better. All strategies start from the same data and follow the same feasibility rules and budget.`;
-  $("#strat").innerHTML = `<div class="subhead">Model-based expected uncertainty · ${epa ? "EPA case" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
-      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${(100 * s[key]) / mx}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
+    ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in off-model tests the realised error was about 1.5× the expected value. All strategies start from the same data and choose from the same candidates.`
+    : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.`;
+  $("#strat").innerHTML = `<div class="subhead">Expected information value (relative) · ${epa ? "EPA case" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
+      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
       <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
   if (epa) renderBench(); else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
 }
@@ -534,7 +536,7 @@ $("#btn-export-json").onclick = () => download(new Blob([JSON.stringify(R(), nul
 async function refresh() {
   try {
     if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget });
-    else S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold });
+    else S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry });
   } catch (e) { toast(e.message, true); return; }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
