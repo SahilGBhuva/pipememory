@@ -132,7 +132,7 @@ def test_conc_grid_isolated_discretisation():
             d = update(ens, noisy(C * np.array(yo1), OBS, rng), SIGMA)
             lo, hi = interval(ens)
             hits += lo <= C * yq1 <= hi
-            ess.append(d.ess / 2)  # two identical physics draws double the ESS
+            ess.append(d.ess_grid / 2)  # grid ESS; two identical physics draws double it
             med = predictive_summary(ens, QOI, qs=(0.5,))["quantiles"][0.5]
             err.append(abs(np.log(med / (C * yq1))))
         res[n_conc] = (hits / 400, float(np.median(ess)))
@@ -399,3 +399,203 @@ def test_ess_is_resolution_invariant():
     (e60, (l60, h60)), (e240, (l240, h240)) = out[60], out[240]
     assert abs(np.log(h60 / l60) - np.log(h240 / l240)) < 0.1
     assert e240 / e60 < 1.5
+
+
+# ---------------------------------------------------------------------------
+# 8. Verification of the F2-F6 fixes (main fadb669) and regressions they introduce
+# ---------------------------------------------------------------------------
+from src.inference.ensemble import SIGMA_FLOOR  # noqa: E402
+from src.optimization.design import _loglik_matrix, _objective, feasible  # noqa: E402
+
+PLAN3 = [StagnationTest(0, 3), StagnationTest(4, 3), StagnationTest(14, 3)]
+
+
+def _coverage_floor(sigma_true, sigma_floor, n_trials=200):
+    ens = build_ensemble(GEOM, n_phys=60, n_conc=60, seed=1, n_cells=N_CELLS)
+    rng = np.random.default_rng(7)
+    hits, widths, warned, used = 0, [], 0, None
+    for _ in range(n_trials):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, Prior()))
+        d = update(ens, noisy(yo, OBS, rng, sigma_true), sigma_true, sigma_floor=sigma_floor)
+        lo, hi = interval(ens)
+        hits += lo <= yq <= hi
+        widths.append(np.log(hi / lo))
+        warned += any("raised" in w for w in d.warnings)
+        used = d.sigma_used
+    return hits / n_trials, float(np.median(widths)), warned, used
+
+
+def test_f6_coverage_fix_comes_from_sigma_floor_only():
+    """F6 'fix' = sigma floored 0.05 -> 0.142. With the floor disabled the ensemble is as over-confident
+    as before; with it, coverage is restored at the price of ~2.8x wider intervals than the truth noise
+    warrants (defensible for real data, where Fig1 scatter includes model error)."""
+    cov_on, w_on, warned, used = _coverage_floor(0.05, SIGMA_FLOOR)
+    cov_off, w_off, _, _ = _coverage_floor(0.05, 0.0)
+    measure(f"verify-F6 truth noise 0.05, n_phys=60 n_conc=60: floor ON coverage90={cov_on:.3f} width={w_on:.3f} "
+            f"sigma_used={used} warned={warned}/200 | floor OFF coverage90={cov_off:.3f} width={w_off:.3f}")
+    assert cov_on >= 0.85 and warned == 200 and used == pytest.approx(SIGMA_FLOOR)
+    assert cov_off < 0.8  # the ensemble itself did not get better
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: Designer does not apply the sigma floor that update() applies; "
+                   "with a user sigma below 0.142 the designer's expected posterior variance is ~2x optimistic")
+def test_designer_uses_same_sigma_as_update():
+    pr = Prior(C_exp=(10.0, 1e5))  # all futures detectable: isolates the sigma effect
+    ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    expected = Designer(ens, QOI, 0.05, 0.5, n_particles=1500, n_futures=400, seed=0,
+                        past=[]).expected_posterior_objective(PLAN3)
+    rng, se = np.random.default_rng(5), []
+    for _ in range(150):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, pr, c_range=pr.C_exp), obs_tests=PLAN3)
+        d = update(ens, noisy(yo, PLAN3, rng, sigma=0.05, dl=0.5), 0.05)
+        lq = np.log(np.maximum(forecast(ens, QOI), 1e-12))
+        se.append(((ens.weights() * lq).sum() - np.log(yq)) ** 2)
+    realized = float(np.mean(se))
+    measure(f"verify-sigma designer(sigma=0.05) expected={expected:.4f} realized MSE (update used sigma "
+            f"{d.sigma_used})={realized:.4f} ratio={realized / expected:.2f}")
+    assert realized < 1.5 * expected
+
+
+def test_inverse_crime_split_by_detectability():
+    """The 1.3-1.5 ratio comes from all-non-detect futures (new 0.01 floor); detectable cases are ~calibrated."""
+    ens = build_ensemble(GEOM, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    des = Designer(ens, QOI, SIGMA, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
+    raw, info = des.expected_posterior_objective(PLAN3), des.expected_objective(PLAN3)
+    key = sorted(PLAN3, key=lambda t: (t.t_start, t.tau))
+    F, q = des._forward(key)
+    LL = np.zeros((des.truth.size, F.shape[0]))
+    det = np.zeros(des.truth.size, bool)
+    for k, t in enumerate(key):
+        y = F[des.truth, k] * np.exp(des.sigma * des._noise(t))
+        det |= y >= des.dl
+        LL += _loglik_matrix(F[:, k], y, y < des.dl, des.dl, des.sigma)
+    per = _objective(LL, q, "qoi_var", None)
+    prior, rng = Prior(), np.random.default_rng(5)
+    se, dets = [], []
+    for _ in range(300):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, prior, c_range=prior.C_exp), obs_tests=PLAN3)
+        ob = noisy(yo, PLAN3, rng, dl=0.5)
+        update(ens, ob, SIGMA)
+        lq = np.log(np.maximum(forecast(ens, QOI), 1e-12))
+        se.append(((ens.weights() * lq).sum() - np.log(max(yq, 1e-12))) ** 2)
+        dets.append(any(v >= 0.5 for _, v, _ in ob))
+    se, dets = np.array(se), np.array(dets)
+    measure(f"verify-invcrime raw={raw:.4f} info-only J={info:.4f} realized={se.mean():.4f} "
+            f"ratio(raw)={se.mean() / raw:.2f} | designer P(detect)={det.mean():.2f} exp|det={per[det].mean():.4f} "
+            f"exp|ND={per[~det].mean():.3f} share_of_obj_from_ND={per[~det].sum() / per.sum():.2f} | "
+            f"truth P(detect)={dets.mean():.2f} real|det={se[dets].mean():.4f} "
+            f"ratio|det={se[dets].mean() / per[det].mean():.2f} real|ND={se[~dets].mean():.3f}")
+    assert se[dets].mean() < 1.3 * per[det].mean()
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: with the 0.01 C_exp floor the qoi_var design objective is "
+                   "dominated by decision-irrelevant uncertainty among all-non-detect (sub-ug/L) futures")
+def test_qoi_var_objective_not_dominated_by_subdetection_futures():
+    ens = build_ensemble(GEOM, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    des = Designer(ens, QOI, SIGMA, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
+    F, q = des._forward([])
+    tiny = np.exp(q[des.truth]) < 0.05  # true QoI 100x below the MCL and 10x below the DL
+    var_all = float(q.var())
+    measure(f"verify-objective prior Var(log QoI)={var_all:.2f}; share of futures with QoI<0.05 ug/L="
+            f"{tiny.mean():.2f}; Var(log QoI) restricted to QoI>=0.05: {q[np.exp(q) >= 0.05].var():.2f}")
+    assert tiny.mean() < 0.2
+
+
+def test_info_vs_raw_scoring_realized():
+    """Does F4b information-only scoring pick different tests, and are they better on realized error?"""
+    def raw_greedy(des, budget):
+        chosen = []
+        for _ in range(budget):
+            ok = feasible(CANDS, des.past + chosen, NOW)
+            chosen.append(min((c for i, c in enumerate(CANDS) if ok[i]),
+                              key=lambda c: des.expected_posterior_objective(chosen + [c])))
+        return chosen
+    res = {}
+    for floor in (10.0, 0.01):
+        pr = Prior(C_exp=(floor, 1e5))
+        ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+        des = Designer(ens, QOI, SIGMA, 0.5, n_particles=800, n_futures=200, seed=0, past=INIT)
+        plans = {"info": des.greedy(CANDS, 3, now=NOW).tests, "raw": raw_greedy(des, 3), "none": []}
+        for name, plan in plans.items():
+            rng, se, sec = np.random.default_rng(11), [], []
+            sched = INIT + list(plan)
+            for _ in range(150):
+                y = truth_chain(*draw_truth(rng, pr, c_range=pr.C_exp), sched + [QOI])
+                update(ens, noisy([y[t] for t in sched], sched, rng, dl=0.5), SIGMA)
+                f, w = forecast(ens, QOI), ens.weights()
+                se.append(((w * np.log(np.maximum(f, 1e-12))).sum() - np.log(max(y[QOI], 1e-12))) ** 2)
+                sec.append(((w * np.log(np.maximum(f, 0.05))).sum() - np.log(max(y[QOI], 0.05))) ** 2)
+            res[(floor, name)] = (float(np.mean(se)), float(np.mean(sec)))
+            measure(f"verify-F4b floor={floor} {name} plan={[(t.t_start, t.tau) for t in plan]} realized MSE "
+                    f"log QoI={np.mean(se):.4f} clipped@0.05={np.mean(sec):.4f}")
+    for floor in (10.0, 0.01):  # information-only picks are at least as good as raw picks (10% slack)
+        assert res[(floor, "info")][1] <= 1.1 * res[(floor, "raw")][1]
+        assert res[(floor, "info")][1] < res[(floor, "none")][1]
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: information-only score J(A) is reported as 'expected_objective' "
+                   "but can be negative (reduction > 100% of prior uncertainty)")
+def test_reported_expected_objective_is_valid(designer):
+    plan = designer.greedy(CANDS_U, budget=3, now=NOW)
+    measure(f"verify-J prior={plan.prior_objective:.4f} steps expected_objective="
+            f"{[round(s.expected_objective, 4) for s in plan.steps]} cumulative reduction="
+            f"{plan.prior_objective - plan.steps[-1].expected_objective:.4f}")
+    assert all(s.expected_objective >= 0 for s in plan.steps)
+
+
+def test_f4_unspent_and_stop_reason_reported(designer):
+    plan = designer.greedy(CANDS_U, budget=len(CANDS_U), now=NOW)
+    measure(f"verify-F4 budget={len(CANDS_U)} steps={len(plan.steps)} unspent={plan.unspent} "
+            f"stop_reason='{plan.stop_reason}'")
+    assert plan.unspent == pytest.approx(len(CANDS_U) - len(plan.steps))
+    assert plan.stop_reason
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: greedy still buys a zero-information test (EIG = 0) late in the "
+                   "plan: the information-only correction is exact for a single test but not for a set, so the "
+                   "flush's effect on how well OTHER tests predict the QoI is credited as information")
+def test_greedy_never_buys_zero_information_test(designer):
+    plan = designer.greedy(CANDS_U, budget=len(CANDS_U), now=NOW)
+    steps = [(i + 1, s.test.t_start, s.test.tau, round(s.reduction, 5), round(s.eig_bits, 4))
+             for i, s in enumerate(plan.steps)]
+    bad = [x for x in steps if x[4] < 1e-6]
+    measure(f"verify-F4 zero-information steps bought (step, t, tau, reduction, EIG bits): {bad}; "
+            f"first-step score of that test={plan.candidate_scores[UNINFORMATIVE]:.3g}; "
+            f"prior objective={plan.prior_objective:.4f}")
+    assert not bad
+
+
+def test_c_floor_no_bias_for_moderate_contamination():
+    """Regression check: the 7-decade log-uniform C_exp prior must not drag a 200 ug/L history low."""
+    out = {}
+    for floor, nc in ((10.0, 60), (0.01, 90)):
+        pr = Prior(C_exp=(floor, 1e5))
+        ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=nc, seed=1, n_cells=N_CELLS)
+        rng, hq, hc, bq, bc = np.random.default_rng(21), 0, 0, [], []
+        for _ in range(100):
+            D, K, T, _ = draw_truth(rng, Prior())
+            yo, yq = truth_obs_and_qoi(D, K, T, 200.0, obs_tests=OBS[:3])
+            update(ens, noisy(yo, OBS[:3], rng, dl=0.5), SIGMA)
+            s = predictive_summary(ens, QOI, qs=(0.05, 0.5, 0.95))["quantiles"]
+            hq += s[0.05] <= yq <= s[0.95]; bq.append(np.log(s[0.5] / yq))
+            mg = parameter_marginals(ens)["C_exp"]
+            hc += mg[0] <= 200.0 <= mg[2]; bc.append(np.log(mg[1] / 200.0))
+        out[floor] = (hq / 100, float(np.median(bq)), hc / 100, float(np.median(bc)))
+        measure(f"verify-floor C=200, 3 detects, floor={floor} n_conc={nc}: QoI cov90={hq / 100:.2f} "
+                f"median log bias={np.median(bq):+.3f} | C_exp cov90={hc / 100:.2f} median log bias={np.median(bc):+.3f}")
+    assert abs(out[0.01][1]) < 0.1 and abs(out[0.01][3]) < 0.1
+    assert out[0.01][0] >= out[10.0][0] - 0.1
+
+
+def test_clean_pipe_exceedance_plausible():
+    res = {}
+    for floor in (0.001, 0.01, 1.0):
+        ens = build_ensemble(GEOM, Prior(C_exp=(floor, 1e5)), n_phys=80, n_conc=90, seed=1, n_cells=N_CELLS)
+        d = update(ens, [(t, None, 0.5) for t in OBS], SIGMA)
+        s = predictive_summary(ens, StagnationTest(33, 3), threshold=5.0)
+        res[floor] = s
+        measure(f"verify-clean floor={floor}: mismatch={d.mismatch} P(day-33 72h test > 5 ug/L)={s['p_exceed']:.3g} "
+                f"q95={s['quantiles'][0.95]:.3g} warnings={len(d.warnings)}")
+        assert not d.mismatch and any("non-detect" in w.lower() for w in d.warnings)
+    assert all(r["p_exceed"] < 0.01 for r in res.values())
+    assert res[1.0]["quantiles"][0.95] / res[0.001]["quantiles"][0.95] < 3
