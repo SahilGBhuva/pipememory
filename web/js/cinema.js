@@ -27,14 +27,16 @@ document.body.insertAdjacentHTML("beforeend", `
 // ------------------------------------------------------------------ camera: eased tweens + view offset
 const cam = pipe.camera, ctl = pipe.controls;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-let view = { shift: 0 }, camAnim = 0;
+let view = { sx: 0, sy: 0 }, camAnim = 0;
+const PANEL_CAM = [9.4, 5.0, 7.6], PANEL_SHIFT = [0.22, 0.09];
 function applyView() {
   const el = $("#pipe"), w = el.clientWidth, h = el.clientHeight;
   if (!w || !h) return;
-  cam.setViewOffset(w, h, view.shift * w, 0, w, h); cam.updateProjectionMatrix();
+  cam.setViewOffset(w, h, view.sx * w, view.sy * h, w, h); cam.updateProjectionMatrix();
 }
-function camTo(pos, target = [0, -0.15, 0], dur = 2.4, shift = view.shift) {
-  const id = ++camAnim, p0 = cam.position.clone(), t0 = ctl.target.clone(), s0 = view.shift, start = performance.now();
+function camTo(pos, target = [0, -0.15, 0], dur = 2.4, shift = [view.sx, view.sy]) {
+  if (!Array.isArray(shift)) shift = [shift, 0];
+  const id = ++camAnim, p0 = cam.position.clone(), t0 = ctl.target.clone(), s0 = [view.sx, view.sy], start = performance.now();
   pipe.setAutoRotate?.(false);
   return new Promise((res) => {
     const step = (now) => {
@@ -42,7 +44,7 @@ function camTo(pos, target = [0, -0.15, 0], dur = 2.4, shift = view.shift) {
       const k = Math.min(1, (now - start) / (dur * 1000)), e = ease(k);
       cam.position.set(p0.x + (pos[0] - p0.x) * e, p0.y + (pos[1] - p0.y) * e, p0.z + (pos[2] - p0.z) * e);
       ctl.target.set(t0.x + (target[0] - t0.x) * e, t0.y + (target[1] - t0.y) * e, t0.z + (target[2] - t0.z) * e);
-      view.shift = s0 + (shift - s0) * e; applyView(); ctl.update();
+      view.sx = s0[0] + (shift[0] - s0[0]) * e; view.sy = s0[1] + (shift[1] - s0[1]) * e; applyView(); ctl.update();
       k < 1 ? requestAnimationFrame(step) : res();
     };
     requestAnimationFrame(step);
@@ -139,31 +141,31 @@ const rng = (qq) => `${fmt(qq.q05)}–${fmt(qq.q95)}`;
 const SCENES = [
   { name: "after the headlines", dur: 14, run: async () => {
       await PM.selectHist(0); badge("SIMULATED");
-      cam.position.set(12.5, 7.2, 10.4); ctl.target.set(0, -0.15, 0); view.shift = 0; applyView(); ctl.update();
+      cam.position.set(12.5, 7.2, 10.4); ctl.target.set(0, -0.15, 0); view.sx = 0; view.sy = 0; applyView(); ctl.update();
       PM.setFrame(0);
       caption("01 · after the headlines", "The wildfire is gone.<br>The pipes remember.",
         "After a wildfire, benzene can soak into plastic water pipes. This is a ¾″ HDPE pipe wall, coloured by our solver's computed concentration during a 14-day contaminated soak.", LBL.SIMULATED);
       camTo([6.2, 3.3, 5.0], [0, -0.15, 0], 9);
-      await playDays(null, 0, 11);
+      await playDays(null, -0.02, 11);
     } },
   { name: "flushing", dur: 16, run: async () => {
       badge("SIMULATED");
       caption("02 · the hidden reservoir", "Flushing replaces the water,<br>not the wall.",
         "Each changeout empties the pipe, but the benzene stored in the plastic diffuses back. Watch the water concentration rebound during every stagnation.", LBL.SIMULATED);
-      camTo([5.6, 2.7, 4.9], [0, -0.15, 0], 4);
-      await playDays(0, 6.0, 13);
+      camTo([5.6, 2.7, 4.9], [0, -0.15, 0], 4, [0, 0]);
+      await playDays(0, 5.98, 13);
     } },
   { name: "real evidence", dur: 15, run: async () => {
       const r = R(), obs = r.points.filter((p) => p.role === "observed");
-      badge("MEASURED"); evidence(true);
-      camTo([5.8, 3.1, 4.6], [0, -0.15, 0], 2.6, 0.24);
+      badge("MEASURED"); document.body.classList.add("hide-plan"); evidence(true);
+      camTo(PANEL_CAM, [0, -0.15, 0], 2.6, PANEL_SHIFT);
       caption("03 · real evidence", `${obs.length} real measurements.`,
         `EPA's ¾″ HDPE experiment (Haupert et al. 2023): ${obs.map((p) => `day ${p.day} <b class="mono">${fmt(p.value)}</b>`).join(" · ")} mg/L. The model sees only these. The later rebound stays hidden.`, LBL.MIXED);
-      PM.setFrame(frameAtDay(3)); orbit(2.5);
+      PM.setFrame(frameAtDay(2.98)); orbit(1.5);
     } },
   { name: "competing histories", dur: 17, run: async () => {
       const r = R(); evidence(false); stopOrbit(); badge("SIMULATED");
-      camTo([6.4, 3.4, 5.2], [0, -0.15, 0], 2.4, 0.24);
+      camTo(PANEL_CAM, [0, -0.15, 0], 2.4, PANEL_SHIFT);
       caption("04 · competing histories", "Different pasts.<br>Same data.",
         `${r.diagnostics.n_scenarios.toLocaleString()} histories simulated; about ${fmt(r.diagnostics.ess, 2)} effective ones stay consistent with the four measurements. They store different amounts of benzene in the wall.`, LBL.SIMULATED);
       const p = panel(`<div class="ph">Plausible histories at day 0 · wall cross-sections from solver profiles</div>
@@ -174,23 +176,23 @@ const SCENES = [
       for (const [i, h] of r.histories.entries()) { const fr = await PM.fetchFrames(h); PM.ringCanvas(p.querySelectorAll("canvas")[i], PM.startFrame(fr).Cp, fr, PM.scaleMaxFor(h), 150); }
       for (const i of r.histories.keys()) {
         p.querySelectorAll(".h").forEach((el, j) => el.classList.toggle("sel", j === i));
-        await PM.selectHist(i); PM.setFrame(frameAtDay(0)); await PM.sleep(3600);
+        await PM.selectHist(i); PM.setFrame(frameAtDay(-0.02)); await PM.sleep(3600);
         if (!SCENES.active(3)) return;
       }
     } },
   { name: "optimizer", dur: 15, run: async () => {
       const r = R(); await PM.selectHist(0); badge("SIMULATED");
-      camTo([6.0, 3.6, 5.0], [0, -0.15, 0], 2.4, 0.24);
+      camTo(PANEL_CAM, [0, -0.15, 0], 2.4, PANEL_SHIFT);
       caption("05 · the next measurement", "Which analysis is worth<br>the lab's time?",
         "For every candidate day, the optimizer simulates the possible lab results under all plausible histories, and scores how much each would narrow the day-27 forecast.", LBL.SIMULATED);
       const top = r.plan[0], mx = Math.max(...r.candidates.map((c) => c.reduction)) || 1;
-      panel(`<div class="ph">Expected information value (relative) · candidate EPA extraction days</div>
+      panel(`<div class="ph">Candidate EPA extraction days · bar: expected narrowing of the day-27 forecast (relative) · right: expected information about the history</div>
         <div class="cine-bars">${r.candidates.map((c) => `<div class="row ${c.day === top.day ? "opt" : ""}" style="grid-template-columns:110px 1fr 120px;margin:4px 0">
           <span class="nm mono">day ${c.day}</span><span class="tr" style="height:12px"><span class="f" data-w="${(100 * c.reduction) / mx}"></span></span><span class="v">${fmt(c.eig_bits, 2)} bits</span></div>`).join("")}</div>
         <div class="cine-pick"><div class="n">1</div><div><div class="w">Analyse the day-${top.day} extraction</div><div class="why">${top.why}</div></div></div>
         <div class="cine-caveat">Bar length: expected reduction in forecast variance. A relative ranking, not a calibrated error.</div>`);
       requestAnimationFrame(() => document.querySelectorAll("#cine-panel .f").forEach((f) => (f.style.transform = `scaleX(${f.dataset.w / 100})`)));
-      orbit(2);
+      orbit(1.5);
     } },
   { name: "live reveal", dur: 16, run: async () => {
       stopOrbit();
@@ -200,7 +202,7 @@ const SCENES = [
       caption("06 · reveal and update", "A real measurement<br>changes the plan.",
         `We now give the model EPA's <b>measured</b> day-${top.day} value. The histories are re-weighted and the plan is recomputed, live.`, LBL.MEASURED);
       panel(`<div class="ph">Live update · backend recompute</div><div class="cine-note">Re-weighting ${before.diagnostics.n_scenarios.toLocaleString()} histories…</div>`);
-      camTo([5.4, 2.9, 4.4], [0, -0.15, 0], 2.4, 0.24);
+      camTo(PANEL_CAM, [0, -0.15, 0], 2.4, PANEL_SHIFT);
       await PM.sleep(1200);
       const out = await PM.reveal(String(top.day));
       const after = R();
@@ -211,12 +213,12 @@ const SCENES = [
         <div class="cine-note">90% interval width ×${fmt(out.w0, 3)} → ×${fmt(out.w1, 3)} (max/min, simulated forecast). Effective histories ${fmt(before.diagnostics.ess, 2)} → ${fmt(after.diagnostics.ess, 2)}.</div>
         <div class="cine-pick"><div class="n">→</div><div><div class="w">Next best analysis: ${out.after}</div><div class="why">was ${out.before}; the plan changed because the evidence changed.</div></div></div>${warns(after)}`);
       evidence(false);
-      await PM.selectHist(0); await playDays(13, 20, 4);
+      await PM.selectHist(0); await playDays(13, 19.98, 4);
     } },
   { name: "against convention", dur: 14, run: async () => {
       if (!S.epa.revealed.length) { const top = R().plan[0]; await PM.reveal(String(top.day)); }
       badge("MEASURED");
-      camTo([7.0, 3.8, 5.6], [0, -0.15, 0], 2.4, 0.24); orbit(2.5);
+      camTo(PANEL_CAM, [0, -0.15, 0], 2.4, PANEL_SHIFT); orbit(1.5);
       caption("07 · against convention", "Scored against<br>what was measured.",
         "Same budget, same starting data, same candidates. Each strategy's forecast is checked against the measured day-27 value it never saw.", LBL.MEASURED);
       const B = PRE.bench, pick = (k) => B.pooled.find((p) => p.strategy === k);
@@ -228,10 +230,10 @@ const SCENES = [
       panel(`<div class="ph"><span class="badge real">EXP</span> 4 EPA pipes · ${B.budget} extra analyses · typical error of the day-27 forecast</div>
         <div class="cine-bars">${rows.map(([n, v, c]) => `<div class="row ${c}"><span class="nm">${n}</span><span class="tr"><span class="f" data-w="${(100 * v.mean_abs_log_err) / mx}"></span></span><span class="v">${fmt(100 * (Math.exp(v.mean_abs_log_err) - 1), 2)}%</span></div>`).join("")}</div>
         <div class="cine-note">${honest(pick("optimizer"), pick("conventional"))}</div>
-        ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> v1, superseded · 100 hidden synthetic truths per row · budget 3 · Δ = optimizer minus baseline log-error</div>
+        ${syn.length ? `<div class="cine-sub"><span class="badge sim">SYN</span> ${PRE.syn.version === "current" ? "current run" : PRE.syn.version} · 100 hidden synthetic truths per row · budget 3 · Δ = optimizer minus baseline log-error</div>
         <div class="cine-bars">${syn.map((p) => `<div class="row" style="grid-template-columns:290px 1fr;font-size:17px;margin:6px 0;white-space:nowrap"><span class="nm">${p.regime.replace(/_/g, " ")}, day ${p.window_end} · vs ${p.baseline}</span>
           <span class="mono" style="color:var(--ink-2)">${p.wins} W · ${p.ties} T · <b style="color:${p.losses > p.wins ? "var(--coral)" : "var(--ink)"}">${p.losses} L</b> · Δ ${fmt(p.mean_diff, 2)} [${fmt(p.ci95[0], 2)}, ${fmt(p.ci95[1], 2)}]</span></div>`).join("")}</div>
-        <div class="cine-caveat">Simulated, not field data. Under deliberate model mismatch the optimizer <b>loses to random and uniform sampling</b> (day-24 window), and 90% coverage is poor for every strategy (${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)}). A structural ensemble raises mismatch coverage from 0.34 to 0.64, still below the nominal 0.90 (results/structural_uncertainty.md).</div>` : ""}
+        <div class="cine-caveat">Simulated, not field data. ${(() => { const lost = syn.filter((p) => p.losses > p.wins); return lost.length ? `The optimizer <b>loses</b> in ${lost.map((p) => `${p.regime.replace(/_/g, " ")} vs ${p.baseline}`).join(", ")}.` : "The optimizer has no net losses in these rows."; })()} Under deliberate model mismatch, 90% coverage ranges ${fmt(Math.min(...mmCov), 2)}–${fmt(Math.max(...mmCov), 2)} across strategies (nominal 0.90). A structural ensemble raises mismatch coverage from 0.34 to 0.64, still below nominal (results/structural_uncertainty.md).</div>` : ""}
         <div class="cine-caveat">n = 4 lab curves; illustrative, not statistically significant. Retrospective lab soak data, not field validation; uses the paper's fitted C0 normalisation. Headline lab result remains the leak-free hold-out (RMS log error 0.163).</div>`);
       requestAnimationFrame(() => document.querySelectorAll("#cine-panel .f").forEach((f) => (f.style.transform = `scaleX(${f.dataset.w / 100})`)));
     } },
@@ -262,7 +264,7 @@ async function goto(i, fromAuto = false) {
   $("#cine-step").textContent = `${i + 1}/${SCENES.length} · ${SCENES[i].name}${auto ? " · autoplay" : ""}`;
   if (i <= 4 && S.epa.revealed.length) await resetData();
   if (i < SCENES.length - 1) $("#cine-end").classList.remove("on");
-  if (i !== 2) evidence(false);
+  if (i !== 2) { evidence(false); document.body.classList.remove("hide-plan"); }
   if (i < 3) panel(null);
   try { await SCENES[i].run(); } catch (e) { console.error(e); }
   return tok;

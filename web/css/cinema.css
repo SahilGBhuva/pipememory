@@ -106,3 +106,10 @@ body.cinema .evidence { height: 520px; }
 body.cinema #toast { display: none; }
 body.cinema .cine-panel { width: 940px; }
 .cine-warn { font-size: 16px; color: var(--amber); border-left: 2px solid var(--amber); padding: 4px 0 4px 12px; margin-top: 12px; line-height: 1.4; }
+/* review pass: scrim only behind the caption block; legend off while panels are up */
+body.cinema .stage::after { background: linear-gradient(0deg, rgba(7,13,24,.94) 0%, rgba(7,13,24,.9) 30%, rgba(7,13,24,0) 47%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 44%, transparent 56%); mask-image: linear-gradient(90deg, #000 0%, #000 44%, transparent 56%); }
+body.cinema .legend { width: 430px; transition: opacity .5s var(--ease); }
+body.cinema.panel-on .legend { opacity: 0; }
+body.cinema.hide-plan #ev-svg .plan-mark, body.cinema.hide-plan #ev-svg .plan-num:not(.qoi-l) { display: none; }
+.cine-panel .ph { line-height: 1.5; }

@@ -441,13 +441,17 @@ def epa_benchmark(budget: int = 2, n_phys: int = 300, seed: int = 0) -> dict:
 # [SYN] synthetic benchmark (executed by scripts/run_benchmark.py; read-only here)
 # ---------------------------------------------------------------------------
 def synthetic_benchmark() -> dict | None:
-    p = RESULTS / "benchmark_summary.json"
+    # Current results live at results/benchmark_summary.json; the superseded v1 run is archived
+    # under results/benchmark_v1/. Serve the current one when present, else v1 labelled superseded.
+    p, version = RESULTS / "benchmark_summary.json", "current"
+    if not p.exists():
+        p, version = RESULTS / "benchmark_v1" / "benchmark_summary.json", "v1, superseded"
     if not p.exists():
         return None
     d = json.loads(p.read_text())
-    return dict(evidence="SYN", kind="SIMULATED benchmark (hidden synthetic truths; not field data)",
+    return dict(evidence="SYN", kind="SIMULATED benchmark (hidden synthetic truths; not field data)", version=version,
                 config=d.get("config", {}), aggregate=d.get("aggregate", []), paired=d.get("paired", []),
-                source="results/benchmark_summary.json", mtime=time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime)))
+                source=str(p.relative_to(RESULTS.parent)), mtime=time.strftime("%Y-%m-%d %H:%M", time.localtime(p.stat().st_mtime)))
 
 
 # ---------------------------------------------------------------------------

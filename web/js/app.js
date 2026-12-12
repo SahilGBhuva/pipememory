@@ -91,7 +91,7 @@ function setFrame(i) {
   const k = Math.floor(S.f), a = fr.frames[k], b = fr.frames[Math.min(k + 1, fr.frames.length - 1)], w = S.f - k;
   const Cp = a.Cp.map((v, j) => v + (b.Cp[j] - v) * w);
   const Cw = a.Cw + (b.Cw - a.Cw) * w;
-  pipe.setState({ Cp, Cw, K: fr.K, scaleMax: fr.scaleMax, decades: 3, phase: b.phase === "flush" ? "flush" : a.phase });
+  pipe.setState({ Cp, Cw, K: fr.K, scaleMax: fr.scaleMax, decades: 3, phase: b.phase === "flush" && w > 0.5 ? "flush" : a.phase });
   const t = a.t + (b.t - a.t) * w + fr.t_offset;
   $("#head").style.left = (S.f / (fr.frames.length - 1)) * 100 + "%";
   const phaseName = { start: "clean pipe", expose: "contaminated water held", expose_batch: "contaminated soak", stagnate: "stagnant water", flow: "normal flowing service", idle: "line idle (stagnant, not sampled)", flush: "flush / changeout", fill: "refill" }[a.phase] || a.phase;
@@ -231,7 +231,7 @@ function drawEvidence() {
   svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(""));
   svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(epa ? 10 : 12).tickSizeOuter(0));
   svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4, "~g").tickSizeOuter(0));
-  svg.append("text").attr("class", "axlabel").attr("x", 6).attr("y", m.t + 2).attr("transform", `rotate(-90 6 ${m.t + 2})`).attr("text-anchor", "end").text(U());
+  svg.append("text").attr("class", "axlabel").attr("x", 10).attr("y", H - m.b).attr("transform", `rotate(-90 10 ${H - m.b})`).attr("text-anchor", "start").text(U());
   const curve = epa ? d3.curveLinear : d3.curveMonotoneX;
   const area = (lo, hi) => d3.area().x((d) => x(d.x)).y0((d) => y(d[lo])).y1((d) => y(d[hi])).curve(curve);
   svg.append("path").datum(series).attr("class", "priorband").attr("d", area("p05", "p95"));
@@ -241,7 +241,7 @@ function drawEvidence() {
   const glyph = (gx, q, label) => {
     svg.append("line").attr("x1", gx).attr("x2", gx).attr("y1", y(q.q05)).attr("y2", y(q.q95)).attr("stroke", "var(--amber)").attr("stroke-width", 6).attr("opacity", 0.35);
     svg.append("line").attr("x1", gx - 6).attr("x2", gx + 6).attr("y1", y(q.q50)).attr("y2", y(q.q50)).attr("stroke", "var(--amber)").attr("stroke-width", 1.6);
-    svg.append("text").attr("class", "plan-num").attr("x", gx - 8).attr("y", y(q.q95) - 5).attr("text-anchor", "end").attr("fill", "var(--amber)").text(label);
+    svg.append("text").attr("class", "plan-num qoi-l").attr("x", gx - 10).attr("y", y(q.q05) + 16).attr("text-anchor", "end").attr("fill", "var(--amber)").text(label);
   };
   if (epa) {
     r.histories.forEach((h, i) => svg.append("path").attr("class", "hist-line").attr("stroke", HIST_COLORS[i]).attr("stroke-width", i === S.hist ? 1.8 : 0.9)
