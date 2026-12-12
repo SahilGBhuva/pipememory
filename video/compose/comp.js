@@ -101,7 +101,7 @@ function spark(name, cx, day, alpha) {
   g.beginPath(); g.moveTo(x0, Y(TW.mcl_ugL)); g.lineTo(x0 + w, Y(TW.mcl_ugL)); g.stroke();
   g.setLineDash([]);
   g.strokeStyle = C.coral;
-  g.lineWidth = 2.6;
+  g.lineWidth = 3.4;
   g.beginPath();
   let pen = false, last = null;
   TW.times.forEach((t, i) => {
@@ -113,14 +113,23 @@ function spark(name, cx, day, alpha) {
   g.stroke();
   if (last) { g.fillStyle = C.ink; g.beginPath(); g.arc(last[0], last[1], 4.5, 0, 7); g.fill(); }
   g.restore();
-  text('5 µg/L', x0 + w + 8, Y(TW.mcl_ugL) + 5, { size: 14, font: MONO, color: C.amber, align: 'left', alpha });
-  text('benzene in the water (simulated)', x0, y0 - 2, { size: 14, color: C.faint, align: 'left', alpha });
+  text('5 µg/L', x0 + w + 8, Y(TW.mcl_ugL) + 6, { size: 19, font: MONO, color: C.amber, align: 'left', alpha });
+  text('benzene in the water (simulated)', x0, y0 - 6, { size: 19, color: C.dim, align: 'left', alpha });
 }
 
 function twinsOverlay(P) {
   const row = plateRow(P);
   const xs = row.short.c[0], xl = row.long.c[0];
   const S = TW.short, L = TW.long;
+
+  const shade = env(P, 1.25, 15.9, 0.8, 0.5);
+  if (shade > 0) {
+    for (const [y0, y1, k] of [[0, 270, 0.82], [H, 820, 0.78]]) {
+      const gr = g.createLinearGradient(0, y0, 0, y1);
+      gr.addColorStop(0, `rgba(0,0,0,${k * shade})`); gr.addColorStop(0.55, `rgba(0,0,0,${k * 0.6 * shade})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, Math.min(y0, y1), W, Math.abs(y1 - y0));
+    }
+  }
 
   // 1. identical pipes
   headline(P, 1.25, 3.0, 'Two identical pipes.', 1000, 96);
@@ -146,9 +155,8 @@ function twinsOverlay(P) {
   // 3. identical first result
   const a3 = env(P, 8.5, 10.45);
   headline(P, 8.55, 10.45, 'Same first lab result.', 120, 88);
-  const counted = S.first_ugL * out((P - 8.55) / 0.55);
   for (const x of [xs, xl]) {
-    text(counted.toFixed(1), x - 34, 988, { size: 104, font: MONO, weight: 250, alpha: a3 });
+    text(S.first_ugL.toFixed(1), x - 34, 988, { size: 104, font: MONO, weight: 250, alpha: a3 });
     text('µg/L', x + 130, 988, { size: 28, font: MONO, color: C.dim, alpha: a3 });
     text('first draw after 72 hours standing', x, 1036, { size: 19, color: C.dim, alpha: a3 });
   }
@@ -156,7 +164,7 @@ function twinsOverlay(P) {
   // 4. time passes
   const a4 = env(P, 10.55, 13.45);
   headline(P, 10.55, 13.4, 'Now wait.', 120, 88);
-  text('flushed once a week, standing still in between', W / 2, 162, { size: 21, color: C.dim, alpha: a4 });
+  text('flushed once a week, standing still in between', W / 2, 164, { size: 25, color: C.ink, alpha: a4 });
   spark('short', xs, row.day, a4);
   spark('long', xl, row.day, a4);
   if (a4 > 0) dayCounter(row.day, a4);
@@ -260,8 +268,8 @@ async function drawPlate(P, alpha) {
   og.globalCompositeOperation = 'source-over';
   og.clearRect(0, 0, W, H);
   og.drawImage(img, 0, 0, W, H);
-  const rad = lerp(1400, 430, ease(m * 1.6));
-  const gr = og.createRadialGradient(W / 2, H / 2, rad, W / 2, H / 2, rad + 170);
+  const rad = lerp(800, 430, ease(m * 2.2));
+  const gr = og.createRadialGradient(W / 2, H / 2, rad, W / 2, H / 2, rad + 160);
   gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   og.globalCompositeOperation = 'destination-in';
   og.fillStyle = gr; og.fillRect(0, 0, W, H);
@@ -337,12 +345,12 @@ async function compose(P) {
     twinsOverlay(P);
   }
   // bridge caption: from simulation to measured data
-  const b = env(P, 16.35, 17.55, 0.4, 0.35);
+  const b = env(P, 16.3, 17.3, 0.35, 0.3);
   if (b > 0) {
     const sh = g.createLinearGradient(0, 740, 0, H);
     sh.addColorStop(0, 'rgba(4,8,16,0)'); sh.addColorStop(0.55, `rgba(4,8,16,${0.92 * b})`); sh.addColorStop(1, `rgba(4,8,16,${0.97 * b})`);
     g.fillStyle = sh; g.fillRect(0, 740, W, H - 740);
-    headline(P, 16.4, 17.55, 'Now, measured data.', 990, 80);
+    headline(P, 16.35, 17.3, 'Now, measured data.', 990, 80);
     text('US EPA benzene extraction tests, in the working application', W / 2, 1036, { size: 22, color: C.teal, alpha: b });
   }
   payoff(P);
@@ -377,8 +385,7 @@ function coldOpen(T) {
   }
   const a = (s, e) => env(T, s, e, 0.9, 0.5);
   text('PARADISE, CALIFORNIA · AFTER THE 2018 CAMP FIRE', W / 2, 300, { size: 20, font: MONO, color: C.amber, track: 5, alpha: a(0.6, 10.7) });
-  const count = 2200 * out((T - 1.6) / 2.2);
-  text(Math.round(count).toLocaleString('en-US'), W / 2 - 60, 580, { size: 290, font: SERIF, alpha: a(1.6, 10.7) });
+  text('2,200', W / 2 - 60, 580, { size: 290, font: SERIF, alpha: a(1.6, 10.7) });
   text('µg/L', W / 2 + 320, 580, { size: 46, font: MONO, color: C.dim, align: 'left', alpha: a(1.6, 10.7) });
   text('benzene in one plastic water service line, about eleven weeks after the fire', W / 2, 668, { size: 34, alpha: a(3.4, 10.7) });
   text('federal drinking-water limit: 5 µg/L', W / 2, 742, { size: 34, color: C.coral, alpha: a(7.4, 10.7) });
@@ -413,13 +420,14 @@ async function cinemaImage(slot, T) {
 async function appScenes(T) {
   const i = Math.max(FILM.app.findIndex(s => T < s.to), 0);
   const slot = FILM.app[i];
-  const fade = ease((T - slot.from) / 0.45);
+  const fade = ease((T - slot.from) / (i === 0 ? 0.9 : 0.45));
   if (fade < 1) {
-    if (i === 0) await compose(17.45);
+    if (i === 0) await compose(plateAt(slot.from));
     else g.drawImage(await cinemaImage(FILM.app[i - 1], slot.from), 0, 0, W, H);
   }
   const img = await cinemaImage(slot, T);
-  g.save(); g.globalAlpha = fade; g.drawImage(img, 0, 0, W, H); g.restore();
+  const z = 1 + 0.03 * ease((T - slot.from) / (slot.to - slot.from));  // a slow push keeps held shots alive
+  g.save(); g.globalAlpha = fade; g.translate(W / 2, H / 2); g.scale(z, z); g.drawImage(img, -W / 2, -H / 2, W, H); g.restore();
 }
 
 function subtitle(T) {
