@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -31,6 +32,40 @@ async def revalidate_static(request, call_next):
     return resp
 
 
+MAX_BODY = 1_000_000  # bytes; the largest real request (an export of a full state) is far smaller
+
+
+@app.middleware("http")
+async def limit_body(request, call_next):
+    n = request.headers.get("content-length")
+    if n is not None and n.isdigit() and int(n) > MAX_BODY:
+        return JSONResponse({"detail": "Request too large."}, status_code=413)
+    return await call_next(request)
+
+
+_FIELD = {"t_start": "Test start (day)", "tau": "Stagnation (days)", "value": "Measured value", "dl": "Detection limit",
+          "budget": "Lab budget", "threshold": "Threshold", "observations": "Measurements", "tests": "Tests",
+          "D_cm2_s": "Diffusivity D", "K": "Partition coefficient K", "C_exp": "Exposure concentration",
+          "T_exp_days": "Exposure duration", "observed_days": "Observed days"}
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    msgs = []
+    for e in exc.errors()[:3]:
+        loc = [str(x) for x in e.get("loc", []) if x != "body"]
+        name = next((_FIELD[x] for x in reversed(loc) if x in _FIELD), " ".join(loc) or "Input")
+        row = next((int(x) + 1 for x in loc if x.isdigit()), None)
+        msgs.append(f"{name}{f' (row {row})' if row else ''}: {e.get('msg', 'invalid').replace('Input should be', 'must be')}")
+    return JSONResponse({"detail": "Invalid input. " + "; ".join(msgs) + "."}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unexpected(request, exc):
+    # Never leak a traceback; the client shows this message as a toast.
+    return JSONResponse({"detail": "The solver could not complete this request. Please check the inputs and try again."}, status_code=500)
+
+
 def _guard(fn, *a, **kw):
     try:
         return fn(*a, **kw)
@@ -38,53 +73,63 @@ def _guard(fn, *a, **kw):
         raise HTTPException(status_code=422, detail=str(e))
 
 
+# Input limits. Generous enough for any real investigation, tight enough that one request cannot
+# exhaust a serverless function (every list is bounded, every number finite and in a physical range).
+MAX_OBS = 60
+Fin = dict(allow_inf_nan=False)
+
+
 class EpaReq(BaseModel):
-    sheet: str = "Fig2a"
-    observed_days: list[int] | None = None
+    sheet: str = Field("Fig2a", max_length=16)
+    observed_days: list[int] | None = Field(None, max_length=40)
     budget: int = Field(3, ge=0, le=10)
     reveal_target: bool = False
 
 
 class Obs(BaseModel):
-    t_start: float
-    tau: float
-    value: float | None = None
-    dl: float | None = None
-    source: str | None = None
+    t_start: float = Field(ge=0, le=365, **Fin)
+    tau: float = Field(ge=0, le=30, **Fin)
+    value: float | None = Field(None, ge=0, le=1e9, **Fin)
+    dl: float | None = Field(None, ge=0, le=1e6, **Fin)
+    source: str | None = Field(None, max_length=40)
     sampled: bool = True
 
 
+class TestSpec(BaseModel):
+    t_start: float = Field(ge=0, le=365, **Fin)
+    tau: float = Field(ge=0, le=30, **Fin)
+
+
 class FieldReq(BaseModel):
-    observations: list[Obs] | None = None
+    observations: list[Obs] | None = Field(None, max_length=MAX_OBS)
     budget: int = Field(3, ge=0, le=10)
-    objective: str = "qoi_var"
-    threshold: float = 5.0
-    geometry: str | None = None
+    objective: str = Field("qoi_var", max_length=24)
+    threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
+    geometry: str | None = Field(None, max_length=40)
 
 
 class RevealReq(BaseModel):
-    t_start: float
-    tau: float
-    observations: list[Obs] = []
-    geometry: str | None = None
+    t_start: float = Field(ge=0, le=365, **Fin)
+    tau: float = Field(ge=0, le=30, **Fin)
+    observations: list[Obs] = Field([], max_length=MAX_OBS)
+    geometry: str | None = Field(None, max_length=40)
 
 
-class EpaFramesReq(BaseModel):
-    sheet: str = "Fig2a"
-    D_cm2_s: float
-    K: float
-    C_exp: float
-    T_exp_days: float
-    upto_day: int = 27
+class _FramesBase(BaseModel):
+    D_cm2_s: float = Field(gt=0, le=1e-6, **Fin)
+    K: float = Field(gt=0, le=1e4, **Fin)
+    C_exp: float = Field(ge=0, le=1e9, **Fin)
+    T_exp_days: float = Field(gt=0, le=400, **Fin)
 
 
-class FieldFramesReq(BaseModel):
-    D_cm2_s: float
-    K: float
-    C_exp: float
-    T_exp_days: float
-    tests: list[dict] = []
-    geometry: str | None = None
+class EpaFramesReq(_FramesBase):
+    sheet: str = Field("Fig2a", max_length=16)
+    upto_day: int = Field(27, ge=0, le=60)
+
+
+class FieldFramesReq(_FramesBase):
+    tests: list[TestSpec] = Field([], max_length=MAX_OBS)
+    geometry: str | None = Field(None, max_length=40)
 
 
 class ExportReq(BaseModel):
@@ -136,7 +181,7 @@ def field_reveal(req: RevealReq):
 
 @app.post("/api/field/frames")
 def field_frames(req: FieldFramesReq):
-    return _guard(S.field_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days, req.tests, req.geometry)
+    return _guard(S.field_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days, [t.model_dump() for t in req.tests], req.geometry)
 
 
 @app.get("/api/benchmark/synthetic")

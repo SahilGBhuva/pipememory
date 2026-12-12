@@ -1,0 +1,21 @@
+# Keep the deployment to the web app, the engine and the data/results it reads at runtime.
+.claude/
+.impeccable/
+.pytest_cache/
+**/__pycache__/
+video/
+research/
+review/
+submission/
+scripts/
+tests/
+data/raw/
+data/external/
+results/benchmark_v1/
+results/*.csv
+results/*.md
+web/explore/
+CLAUDE.md
+PROGRESS.md
+requirements-dev.txt
+pytest.ini

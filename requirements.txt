@@ -1,8 +1,6 @@
+# Runtime dependencies of the deployed web app (FastAPI + scientific engine). Kept minimal so the
+# serverless bundle stays well under Vercel's 250 MB limit (measured: 173 MB unpacked on Linux).
 numpy==2.5.5
-openpyxl==3.1.5
-pandas==3.1.2
-plotly==7.2.0
-pytest==9.2.0
 scipy==1.18.1
-streamlit==1.68.0
-tabulate==0.10.0
+fastapi==0.168.0
+pydantic==2.14.4
