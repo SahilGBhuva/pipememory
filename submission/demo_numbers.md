@@ -24,9 +24,9 @@ Independent validation stream, 2026-12-12. Every number below comes from a commi
 - **"Safe", "clears", "certifies".**
 - **Projected health, cost or time savings.**
 
-## Caveat on rows 5–8
+## Engine version
 
-These numbers come from the engine at b93e4e6 or 1d8e874. The engine session has since pushed 812160e, which changes the designer objective. Rerun `scripts/demo_scenarios.py` on the final engine before recording, and quote the rerun values.
+Rows 4–8 were rerun on engine f606efe (main 812160e merged), in commit 9f4efc4. No headline value changed: plans, intervals, P(exceed), coverage and mismatch flags are identical. Rerun `scripts/demo_scenarios.py` once more if the engine changes before recording.
 
 ## Suggested climax (§12, 75–110 s)
 
