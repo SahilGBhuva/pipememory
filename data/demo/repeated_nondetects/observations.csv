@@ -1,0 +1,7 @@
+test_id,t_start_days,tau_days,value_ug_per_L_or_pct,nondetect,detection_limit,source,note
+modest_exposure_t1,2.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=15 ug/L held 14 d; simulated value 0.443 censored as ND
+modest_exposure_t2,4.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=15 ug/L held 14 d; simulated value 0.283 censored as ND
+modest_exposure_t3,7.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=15 ug/L held 14 d; simulated value 0.202 censored as ND
+clean_pipe_t1,2.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=0 ug/L held 14 d; simulated value 0.0 censored as ND
+clean_pipe_t2,4.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=0 ug/L held 14 d; simulated value 0.0 censored as ND
+clean_pipe_t3,7.0,0.0104167,,True,0.5,SIMULATED,ug/L; 15-min first draw after flush; hidden truth C_exp=0 ug/L held 14 d; simulated value 0.0 censored as ND

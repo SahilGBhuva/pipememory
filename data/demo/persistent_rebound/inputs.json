@@ -1,0 +1,110 @@
+{
+  "scenario": "persistent_rebound",
+  "units": "lab values: % of initial soak concentration (C/C0 x 100); field values: ug/L; times: days",
+  "data_source": "REAL-LAB: EPA dataset doi:10.23719/1528322 (bz_pipe_data.xlsx, sheets Fig2a-d), paper doi:10.1021/acsestwater.3c00040",
+  "geometry": {
+    "Fig2a": {
+      "inner_radius_cm": 1.028,
+      "wall_cm": 0.308,
+      "label": "HDPE A 3/4in SIDR-11.5",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2b": {
+      "inner_radius_cm": 0.794,
+      "wall_cm": 0.239,
+      "label": "HDPE A 1/2in SIDR-11.5",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2c": {
+      "inner_radius_cm": 0.603,
+      "wall_cm": 0.19,
+      "label": "PEX-b 1/2in CTS",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    },
+    "Fig2d": {
+      "inner_radius_cm": 1.072,
+      "wall_cm": 0.318,
+      "label": "HDPE field",
+      "source": "Haupert et al. 2023 SI Table S1 (measured)"
+    }
+  },
+  "field_geometry": "3/4\" HDPE A, inner radius 1.028 cm, wall 0.308 cm, measured (Haupert et al. 2023 SI Table S1)",
+  "sigma": 0.15,
+  "sigma_source": "ASSUMPTION ~ Fig1 measured-vs-model log residual SD 0.142",
+  "detection_limit_lab_pct": 0.09,
+  "detection_limit_lab_source": "ASSUMPTION from metal-control extracts < 0.24 mg/L / C0 ~268 mg/L",
+  "detection_limit_field_ug_L": 0.5,
+  "detection_limit_field_source": "ASSUMPTION",
+  "prior": {
+    "featured": "Fig2b",
+    "featured_rule": "fixed in advance: Fig2b, the 8-week soak (longest exposure in Fig2)",
+    "calibration_days": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "n_phys": 300,
+    "n_conc": 90,
+    "seed": 0,
+    "prior": {
+      "D_cm2_s": [
+        2e-10,
+        6e-09
+      ],
+      "K": [
+        21.0,
+        27.0
+      ],
+      "C_exp": [
+        30.0,
+        300.0
+      ],
+      "exposure_mode": "batch"
+    },
+    "T_exp_days": "fixed at each curve's known soak (lab protocol known)"
+  },
+  "field_illustration": {
+    "truth": {
+      "C_exp_ug_L": 60.0,
+      "T_exp_days": 14.0,
+      "D_cm2_s": 2.31e-09,
+      "K": 24.0,
+      "exposure_mode": "held"
+    },
+    "post_flush": {
+      "t_start": 2.0,
+      "tau": 0.010416666666666666
+    },
+    "stagnation_test": {
+      "t_start": 7.0,
+      "tau": 3.0
+    },
+    "n_phys": 300,
+    "n_conc": 90,
+    "seed": 1,
+    "noise_seed": 11,
+    "prior": {
+      "D_cm2_s": [
+        2e-10,
+        6e-09
+      ],
+      "K": [
+        21.0,
+        27.0
+      ],
+      "T_exp_days": [
+        1.0,
+        60.0
+      ],
+      "C_exp": [
+        0.01,
+        100000.0
+      ],
+      "exposure_mode": "held"
+    }
+  },
+  "exposure_mode": "batch (lab soak) for REAL-LAB; held for SIMULATED field",
+  "candidate_tests": "none (forecast only)",
+  "budget": 0
+}

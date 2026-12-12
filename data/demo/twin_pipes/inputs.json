@@ -1,0 +1,63 @@
+{
+  "scenario": "twin_pipes",
+  "units": "ug/L; days",
+  "geometry": "3/4\" HDPE A, inner radius 1.028 cm, wall 0.308 cm, measured (Haupert et al. 2023 SI Table S1)",
+  "physics": {
+    "D_cm2_s": 2.31e-09,
+    "K": 24.0,
+    "n_cells": 40,
+    "grid_stretch": 1.5,
+    "outer_bc": "sink",
+    "label": "ASSUMPTION: D = Table 1 pooled mean, K = 24"
+  },
+  "histories": {
+    "short": {
+      "T_exp_days": 1.0,
+      "mode": "held"
+    },
+    "long": {
+      "T_exp_days": 60.0,
+      "mode": "held"
+    },
+    "rule": "exposure concentration solved so the first 72-h sample = 50 ug/L"
+  },
+  "schedule": "flush day 0; 72-h stagnation -> sample 1; flush day 3; weekly flushes (stagnant between); flush day 57; 72-h stagnation -> late sample",
+  "sigma": 0.15,
+  "detection_limit_ug_L": 0.5,
+  "threshold_ug_L": 5.0,
+  "engine_prior": "default Prior()",
+  "candidate_tests": "analyse the first draw of one weekly flush cycle (flushes happen regardless)",
+  "budget": 1,
+  "config": {
+    "D_cm2_s": 2.31e-09,
+    "K": 24.0,
+    "n_cells": 40,
+    "outer_bc": "sink",
+    "T_short": 1.0,
+    "T_long": 60.0,
+    "sample1_ug_L": 50.0,
+    "cadence_days": 7.0,
+    "late_start": 57.0,
+    "late_tau": 3.0,
+    "first_tau": 3.0,
+    "sensitivity_D": [
+      1e-09,
+      2.31e-09,
+      4e-09
+    ],
+    "sensitivity_cadence": [
+      1.0,
+      7.0,
+      null
+    ],
+    "n_phys": 300,
+    "n_conc": 90,
+    "seed": 0,
+    "designer": {
+      "n_particles": 1000,
+      "n_futures": 150,
+      "seed": 0
+    },
+    "budget": 1
+  }
+}
