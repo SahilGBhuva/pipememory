@@ -146,3 +146,139 @@ Calling it a limitation rather than a bug is **fair**: the data really are expla
 5. **`test_D_outside_prior_is_flagged`:** the owner's "LIMITATION" wording is kept; recommendation above.
 
 **Not touched:** `src/`, the demo-scenario files, and the other untracked files from concurrent sessions.
+
+---
+
+# Re-verification of main `812160e` (merged as `f606efe`) and attack on the structural ensemble
+
+## Method and results
+- **Starting point:** after the merge the suite stood at 4 failed, 166 passed, 2 xfailed. Three of the failures were strict xfails that now XPASS. The fourth was `test_info_vs_raw_scoring_realized`, which fails for a real reason (fix 3 below).
+- **Changes to the tests:**
+  - I removed xfail markers only where the defect is genuinely fixed.
+  - I rewrote two probes whose original assertion had become trivially true. The sub-detection share is now measured on the designer's own per-future objective. Inverse crime is now measured on the same clipped scale as the designer.
+  - Probes for the structural ensemble and for Huang 2018 are in section 9 of `tests/test_adversarial_engine.py`.
+- **Result:**
+  - Full suite: **175 passed, 6 xfailed (strict)**.
+  - Adversarial file: 37 passed, 6 xfailed.
+- **Data provenance:** every number below comes from `MEASURE verify-…` lines, except where labelled as an exploratory run. Everything is simulated, apart from Huang 2018, which is real cross-lab data.
+
+## Verdicts on the owner's claimed fixes
+
+| # | Claim | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Log QoI floored at min(DL, threshold)/10 | **VERIFIED** | See fix 1. |
+| 2 | Designer applies max(σ, 0.142) | **VERIFIED** | See fix 2. |
+| 3 | `expected_objective` clipped ≥ 0 | **NOT VERIFIED: hides the sign bug and causes a regression** | See fix 3. |
+| 4 | Tests with EIG < 1e-3 bits are never bought; `stop_reason` text clarified | **VERIFIED** for the cutoff; **PARTIAL** for the "stops after 2 steps" claim | See fix 4. |
+
+**Fix 1: log QoI floored at min(DL, threshold)/10.**
+- The floor is 0.05 µg/L.
+- The share of E[Var log QoI] coming from all-nondetect futures fell from 0.95 to **0.15**, while P(all-nondetect future) stays at 0.32.
+- Inverse crime on the clipped scale: designer 0.0435 vs realised 0.0473 (ratio **1.09**). On detectable futures the ratio is 1.14.
+- The owner's figure of 1.02 at 150 truths is consistent with this.
+
+**Fix 2: the Designer floors σ.**
+- `Designer(σ=0.05).sigma` is now 0.142.
+- Expected 0.0357 vs realised 0.0234 (ratio **0.66**; previously 1.85). The designer is now conservative when the truth noise is below the floor.
+- Residual: `update()` lets the user switch the floor off (`sigma_floor=0`), but `Designer` has no such option. The two stay consistent only if the user does not opt out.
+
+**Fix 3: `expected_objective` clipped at 0 (this hides the sign bug and introduces a regression).**
+- On the conditioned fixture the reported values are J = 0.0229 then 0.0. That is a **100% "uncertainty reduction"**.
+- The plan's real posterior variance is still 0.0199. The ratio form `nodata({})·E[obj|y_A]/nodata(A)` gives 0.0163.
+- The additive correction still overshoots; the clip only hides it.
+- **The clip causes a new failure, premature stopping** (`test_greedy_does_not_stop_while_informative_tests_remain`):
+  - With budget 22, greedy buys (10,7) and (21,7), then stops with "no remaining feasible test is expected to reduce uncertainty", leaving 19 units unspent (budget 21 in that probe).
+  - The best remaining test, (42,1), still has a **true information-only gain of 0.0183**, i.e. 18.9% of the prior objective, under the same flush chain.
+- **Effect on realised error** (`test_info_vs_raw_scoring_realized`, now a strict xfail): with budget 3, information-only greedy buys only **one** test.
+
+  | prior floor | information-only plan (1 test) | raw plan (3 tests) | no plan |
+  |---|---|---|---|
+  | 10 | (7,3): 0.0463 | 0.0151 | 0.0801 |
+  | 0.01 | (7,7): 0.0244 | 0.0250 | 0.0843 |
+
+  The regression is about **3×** with the floor-10 prior.
+- **Fix:** replace the additive score with the per-candidate conditional gain under a common flush chain:
+  `gain(c | chosen) = E[obj | y_chosen, flush(chosen+c)] − E[obj | y_chosen+c, flush(chosen+c)]`.
+  This is exact, ≥ 0 in expectation, and reduces to today's single-test value. The test helper `_subset_objective` implements it with designer internals. Alternatively, report the ratio form, which stays positive and does not saturate at 0. Either way, remove the clip.
+
+**Fix 4: the EIG cutoff and the stop text.**
+- The zero-information test (50, 1e-9 d) is now never scored or bought.
+- Is the 1e-3-bit cutoff robust?
+  - Tests with EIG < 1e-3 had a true information gain of exactly 0: τ from 1e-6 to 3e-5 d at days 50–56 all gave EIG 0.
+  - The shortest tests with real information are genuinely informative: τ = 1e-4 d gave EIG 0.08–0.20 bits and a gain of 0.004–0.007; τ ≥ 3e-4 d gave about 1.5–1.9 bits. These reflect real detections at high C, not junk.
+  - In sets, the credited reduction exceeds the true information gain by at most 4%: step 2 was credited 0.0229 against a true 0.0220 (exploratory run).
+  - So no cheap junk test slipped through in these probes.
+- "Stops after 2 steps" is true, but the cause is the clip (fix 3), not running out of informative tests.
+
+## Structural ensemble (`build_structural_ensemble`, `structure_posterior`, STRUCTURE warning)
+
+| Question | Verdict | Evidence |
+|---|---|---|
+| Is the flowing-use propagator consistent with an independent simulation? | **VERIFIED** | See below. |
+| Does the structure posterior identify the true structure? | **Only for flowing use; otherwise it follows the prior** | See below. |
+| Can sampling noise alone trigger the STRUCTURE warning? | **No** | See below. |
+| Does mixing make intervals honest under model mismatch? | **PARTIAL: only for mismatch near a member structure** | See below. |
+
+**Propagator consistency.**
+- Compared against an independent `PipeState` chain (where a flowing gap is `expose(0, gap)`, an independent `expm` path), all six structures agree to **1.4e-13** in log on the same grid.
+- Against a finer 40-cell reference, the maximum log error is 0.02–0.06 at the ensemble's 20 cells (flow structure: 0.049). That is discretisation error, not a propagator error.
+- The "within 3%" claim holds for the engine's default of 30 cells; at 20 cells the error reaches 5–6%.
+
+**Identification.** 12 truths per structure, five 72 h tests, σ 0.15:
+- **Flowing use:** mean P(true) = 0.635 (prior 0.167), top-1 in 10/12 runs, STRUCTURE warning in 7/12.
+- **The five stagnant variants** (sealed outer wall, batch exposure, wall ×1.6, and combinations): mean P(true) only 0.194–0.207, and **0/12 STRUCTURE warnings** for each.
+- Reading `structure_posterior` as identifying the outer-wall condition or exposure mode would be over-claiming.
+
+**False-alarm control.** With six identical copies of the default structure, the STRUCTURE warning fired 0/40 times. The maximum structure posterior had median 0.198 and maximum 0.269, so Monte Carlo noise between per-structure draws does not trigger the warning.
+
+**Honesty under mismatch.** Truths from outside the structure set, 30 each; 90% coverage, interval width and warnings:
+
+| truth | default ensemble (360 draws) | structural ensemble (6×60) |
+|---|---|---|
+| flowing use + batch exposure | coverage **0.00**, width 0.301, flagged 19/30 | coverage **0.70**, width 0.854, flagged 23/30 |
+| wall ×0.5 (thinner than any structure) | coverage 0.50, width 0.382, flagged 6/30 | coverage **0.57**, width 0.519, flagged **11/30** |
+
+- The mixture helps only when the mismatch is close to a member structure.
+- For a wall thinner than any structure (e.g. a user entering a nominal SIDR wall) the intervals are wider but not honest, and mostly unflagged. This is the new strict xfail `test_structural_mixture_honest_for_thin_wall`.
+- Additional exploratory runs, 30 truths each:
+  - Sealed wall ×2.5, batch exposure: default coverage 0.87, structural 0.90.
+  - Flowing use + sealed wall ×1.6: default 0.00, structural 0.87.
+  - In-set default truth: structural coverage 0.90 with a 20% wider interval (0.513 vs 0.426); default coverage was 0.93.
+- **Fix:** add a thin-wall member (e.g. ×0.5–0.6) and a thick-wall member (×2.5) so the set brackets plausible field walls. Also report coverage as conditional on the set; mixing over a finite set cannot cover model forms outside it.
+
+**Claims in `results/structural_uncertainty.md` (main working tree, c33ef94) do not match the code.**
+- The document says the mixture is over 5 structures, and that the mismatch regime's flowing use is "no structure represents".
+- But the script calls `build_structural_ensemble` with its default list, which includes "flowing use between tests" as the 6th structure.
+- So the mismatch-regime gain (coverage 0.34 → 0.64) is partly an **in-set** result. The document should be corrected.
+- Its own section E agrees with my thin/thick-wall finding: a 0.5 cm sealed-wall batch truth with a long history is not covered and not flagged by either ensemble (241 vs 154–241, structural).
+
+## Huang 2018 (real data from a different lab; `data/external/huang2018_benzene.csv`)
+**Calibrating on days 3 and 6 (0.05% condition):**
+- Both ensembles produce **no warnings and cover 0/3 forecasts**, for both HDPE and PEX-B.
+- The structural ensemble does not change the silent 2-sample failure. This is a strict xfail labelled LIMITATION, `test_huang2018_two_samples_not_silent`; the top structure posterior is only 0.17.
+
+**With the 3rd sample (day 9):**
+- Both ensembles flag MODEL MISMATCH:
+  - HDPE: χ² 16.8 (default) and 16.9 (structural), against a threshold of 16.3.
+  - PEX-B: χ² 18.8 in both.
+- Coverage is unchanged: HDPE 0/2, PEX-B 1/2.
+- So the structural ensemble neither improves nor worsens the Huang outcome.
+
+**New risk: an omitted flush can be absorbed by the flowing structure.** (`test_huang2018_omitted_flushes_absorbed_by_flow_structure`, passes as a guard.)
+- **What happens:** if the unsampled changeouts on days 9 and 12 are not passed as `executed=` (calibrating on days 3, 6, 9, 15), the "flowing use" structure explains the missing flushes with 0.99 posterior.
+- **Effect on the mismatch flag:** the structural ensemble then clears MODEL MISMATCH (χ² 17.0, below the 18.5 threshold). On the same input the default ensemble flags it (χ² 25.6).
+- **Mitigation:** the STRUCTURE warning still fires. With the executed changeouts entered, the structural ensemble flags the mismatch (χ² 19.0).
+- **Fix:** the UI must require the full flush/changeout log, and the STRUCTURE warning for the flow structure should say "or flushes are missing from the schedule".
+
+## Strict xfails now in the suite
+1. **`test_D_outside_prior_is_flagged`:** the owner's LIMITATION wording is unchanged.
+2. **`test_info_vs_raw_scoring_realized`:** 812160e regression; the clip stops greedy after one test, giving about 3× the realised error.
+3. **`test_reported_expected_objective_is_valid`:** J is clipped to 0, i.e. a 100% reduction, while the real posterior variance is 0.0199.
+4. **`test_greedy_does_not_stop_while_informative_tests_remain`:** greedy stops with a test still offering an 18.9% true gain.
+5. **`test_structural_mixture_honest_for_thin_wall`:** coverage 0.57, flagged 11/30.
+6. **`test_huang2018_two_samples_not_silent`:** LIMITATION; 0/3 covered and no warning.
+
+**Removed** (genuinely fixed in 812160e):
+- `test_designer_uses_same_sigma_as_update`
+- `test_qoi_var_objective_not_dominated_by_subdetection_futures` (rewritten)
+- `test_greedy_never_buys_zero_information_test`
