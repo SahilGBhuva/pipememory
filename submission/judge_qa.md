@@ -57,6 +57,10 @@ No public implementation of the EPA model exists ("available upon request"), and
 Only retrospectively at lab scale, and we keep three things separate:
 - **Code verification (S1):** with the paper's measured pipe geometry and no tuning, we reproduce all 10 published model curves to RMS log 0.0004–0.026. This shows we implement EPA's equations correctly.
 - **Lab hold-out (AUD):** after fitting on days 0–3, the held-out measured extractions are predicted to RMS log **0.163**, about 18% typical error, without leakage. The often-quoted 0.112 uses the paper's C0, which was fitted on all days and so leaks information.
+- **Cross-lab test:** we also tested against an independent lab dataset, Huang 2018 (Purdue): HDPE and PEX, benzene from crude-oil-contaminated water, known 3-day soak. **It failed.**
+  - With EPA's parameters, release is over-predicted 3–35×, and no physically consistent parameter set fits.
+  - The engine flags MODEL MISMATCH from the third sample onward. With only two samples it fails silently, which is now a stated limitation.
+  - We report this rather than hide it (`results/independent_huang2018.md`).
 - **Field validation:** none. We found no public pipe-level field time series (see `research/phase2_wrf_and_datasets.md`).
 
 **Q10. Your 0.112 number: isn't that leaked?**
@@ -80,15 +84,18 @@ Yes, on held-out lab data. RMS log is 0.163 for the leak-free physics against 0.
 
 **Q15. What happens with a perfectly clean pipe and all nondetects?**
 - *Fixed:* the tool always warns that a nondetect is not proof of absence.
-- *Defect found by our own adversarial tests (ADV, major):* with the default exposure range, five nondetects get labelled "model mismatch". *(Update when the engine fix is verified; see `results/fix_verification.md`.)*
+- *Defect found by our own adversarial tests (ADV, major):* with the default exposure range, five nondetects get labelled "model mismatch". *Update (fix verified, `results/fix_verification.md`):* with the exposure floor at 0.01, clean pipes are no longer flagged (χ² 0, ESS 80), and contaminated-pipe coverage is unchanged (0.85).
 - *Prior sensitivity:* the exceedance probability after nondetects at a high detection limit depends heavily on the prior, ranging 0.04–0.35. We show the prior explicitly.
 
 **Q16. What if the true history is outside your prior?**
 - *Caught:* exposure-concentration outliers, wildly inconsistent data and a 1000× outlier all trigger a mismatch or edge warning.
-- *Not yet caught (ADV, major):* a very long exposure or an out-of-range D raised no specific warning, and in one case the forecast interval missed the truth. *(Update after the fix.)*
+- *Not yet caught (ADV, major):* a very long exposure or an out-of-range D raised no specific warning. *Update:* the exposure-duration case now warns. For a diffusion coefficient 10× below the prior, the forecast is still covered but the history estimate is biased; that is a documented limitation.
 
 **Q17. Is it fast enough to use in the field?**
 The forward model is exact in time (matrix exponential, about 1 ms per curve), and the full test suite runs in under 10 s. *(Quote app runtimes from DEMO.)*
+
+**Q17b. Does your model work outside EPA's lab?**
+Not demonstrably. On the one independent dataset we could find (Huang 2018, crude-oil-contaminated water), the EPA physics with EPA's parameters does not reproduce the measurements. The tool detects this: it raises MODEL MISMATCH once three samples are in. That is the behaviour we want, a refusal to forecast rather than a confident wrong answer. It is also why we claim scope only for benzene in polyethylene under EPA-like conditions.
 
 ## Limitations and safety
 

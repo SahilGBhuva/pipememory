@@ -132,7 +132,7 @@ def test_conc_grid_isolated_discretisation():
             d = update(ens, noisy(C * np.array(yo1), OBS, rng), SIGMA)
             lo, hi = interval(ens)
             hits += lo <= C * yq1 <= hi
-            ess.append(d.ess / 2)  # two identical physics draws double the ESS
+            ess.append(d.ess_grid / 2)  # grid ESS; two identical physics draws double it
             med = predictive_summary(ens, QOI, qs=(0.5,))["quantiles"][0.5]
             err.append(abs(np.log(med / (C * yq1))))
         res[n_conc] = (hits / 400, float(np.median(ess)))
@@ -400,3 +400,440 @@ def test_ess_is_resolution_invariant():
     (e60, (l60, h60)), (e240, (l240, h240)) = out[60], out[240]
     assert abs(np.log(h60 / l60) - np.log(h240 / l240)) < 0.1
     assert e240 / e60 < 1.5
+
+
+# ---------------------------------------------------------------------------
+# 8. Verification of the F2-F6 fixes (main fadb669) and regressions they introduce
+# ---------------------------------------------------------------------------
+from src.inference.ensemble import SIGMA_FLOOR  # noqa: E402
+from src.optimization.design import _loglik_matrix, _objective, feasible  # noqa: E402
+
+PLAN3 = [StagnationTest(0, 3), StagnationTest(4, 3), StagnationTest(14, 3)]
+
+
+def _coverage_floor(sigma_true, sigma_floor, n_trials=200):
+    ens = build_ensemble(GEOM, n_phys=60, n_conc=60, seed=1, n_cells=N_CELLS)
+    rng = np.random.default_rng(7)
+    hits, widths, warned, used = 0, [], 0, None
+    for _ in range(n_trials):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, Prior()))
+        d = update(ens, noisy(yo, OBS, rng, sigma_true), sigma_true, sigma_floor=sigma_floor)
+        lo, hi = interval(ens)
+        hits += lo <= yq <= hi
+        widths.append(np.log(hi / lo))
+        warned += any("raised" in w for w in d.warnings)
+        used = d.sigma_used
+    return hits / n_trials, float(np.median(widths)), warned, used
+
+
+def test_f6_coverage_fix_comes_from_sigma_floor_only():
+    """F6 'fix' = sigma floored 0.05 -> 0.142. With the floor disabled the ensemble is as over-confident
+    as before; with it, coverage is restored at the price of ~2.8x wider intervals than the truth noise
+    warrants (defensible for real data, where Fig1 scatter includes model error)."""
+    cov_on, w_on, warned, used = _coverage_floor(0.05, SIGMA_FLOOR)
+    cov_off, w_off, _, _ = _coverage_floor(0.05, 0.0)
+    measure(f"verify-F6 truth noise 0.05, n_phys=60 n_conc=60: floor ON coverage90={cov_on:.3f} width={w_on:.3f} "
+            f"sigma_used={used} warned={warned}/200 | floor OFF coverage90={cov_off:.3f} width={w_off:.3f}")
+    assert cov_on >= 0.85 and warned == 200 and used == pytest.approx(SIGMA_FLOOR)
+    assert cov_off < 0.8  # the ensemble itself did not get better
+
+
+def test_designer_uses_same_sigma_as_update():
+    """Was a strict xfail at 1d8e874 (ratio 1.85); fixed in 812160e (Designer floors sigma at 0.142)."""
+    pr = Prior(C_exp=(10.0, 1e5))  # all futures detectable: isolates the sigma effect
+    ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    des = Designer(ens, QOI, 0.05, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
+    des_sigma = des.sigma
+    expected = des.expected_posterior_objective(PLAN3)
+    rng, se = np.random.default_rng(5), []
+    for _ in range(150):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, pr, c_range=pr.C_exp), obs_tests=PLAN3)
+        d = update(ens, noisy(yo, PLAN3, rng, sigma=0.05, dl=0.5), 0.05)
+        lq = np.log(np.maximum(forecast(ens, QOI), 1e-12))
+        se.append(((ens.weights() * lq).sum() - np.log(yq)) ** 2)
+    realized = float(np.mean(se))
+    measure(f"verify-sigma designer(sigma=0.05 -> {des_sigma}) expected={expected:.4f} realized MSE (update used sigma "
+            f"{d.sigma_used})={realized:.4f} ratio={realized / expected:.2f}")
+    assert des_sigma == pytest.approx(SIGMA_FLOOR)
+    assert realized < 1.5 * expected
+
+
+def test_inverse_crime_split_by_detectability():
+    """Designer expectation vs realised clipped log-QoI error, split by whether any planned sample is detected."""
+    ens = build_ensemble(GEOM, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    des = Designer(ens, QOI, SIGMA, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
+    raw, info = des.expected_posterior_objective(PLAN3), des.expected_objective(PLAN3)
+    key = sorted(PLAN3, key=lambda t: (t.t_start, t.tau))
+    F, q = des._forward(key)
+    LL = np.zeros((des.truth.size, F.shape[0]))
+    det = np.zeros(des.truth.size, bool)
+    for k, t in enumerate(key):
+        y = F[des.truth, k] * np.exp(des.sigma * des._noise(t))
+        det |= y >= des.dl
+        LL += _loglik_matrix(F[:, k], y, y < des.dl, des.dl, des.sigma)
+    per = _objective(LL, q, "qoi_var", None)
+    prior, rng = Prior(), np.random.default_rng(5)
+    se, dets = [], []
+    for _ in range(300):
+        yo, yq = truth_obs_and_qoi(*draw_truth(rng, prior, c_range=prior.C_exp), obs_tests=PLAN3)
+        ob = noisy(yo, PLAN3, rng, dl=0.5)
+        update(ens, ob, SIGMA)
+        fl = des.qoi_floor_log  # same decision-irrelevant floor as the designer objective
+        lq = np.maximum(np.log(np.maximum(forecast(ens, QOI), 1e-12)), fl)
+        se.append(((ens.weights() * lq).sum() - max(np.log(max(yq, 1e-12)), fl)) ** 2)
+        dets.append(any(v >= 0.5 for _, v, _ in ob))
+    se, dets = np.array(se), np.array(dets)
+    measure(f"verify-invcrime raw={raw:.4f} info-only J={info:.4f} realized={se.mean():.4f} "
+            f"ratio(raw)={se.mean() / raw:.2f} | designer P(detect)={det.mean():.2f} exp|det={per[det].mean():.4f} "
+            f"exp|ND={per[~det].mean():.3f} share_of_obj_from_ND={per[~det].sum() / per.sum():.2f} | "
+            f"truth P(detect)={dets.mean():.2f} real|det={se[dets].mean():.4f} "
+            f"ratio|det={se[dets].mean() / per[det].mean():.2f} real|ND={se[~dets].mean():.3f}")
+    assert se[dets].mean() < 1.3 * per[det].mean()
+    assert 0.7 < se.mean() / raw < 1.4
+
+
+def test_qoi_var_objective_not_dominated_by_subdetection_futures():
+    """Was a strict xfail at 1d8e874 (95% of the objective from all-non-detect futures); 812160e clips log QoI at
+    min(DL, threshold)/10. Measured on the designer's own per-future posterior objective."""
+    ens = build_ensemble(GEOM, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+    des = Designer(ens, QOI, SIGMA, 0.5, n_particles=1500, n_futures=400, seed=0, past=[])
+    key = sorted(PLAN3, key=lambda t: (t.t_start, t.tau))
+    F, q = des._forward(key)
+    LL = np.zeros((des.truth.size, F.shape[0]))
+    det = np.zeros(des.truth.size, bool)
+    for k, t in enumerate(key):
+        y = F[des.truth, k] * np.exp(des.sigma * des._noise(t))
+        det |= y >= des.dl
+        LL += _loglik_matrix(F[:, k], y, y < des.dl, des.dl, des.sigma)
+    per = _objective(LL, q, "qoi_var", None)
+    share = float(per[~det].sum() / per.sum())
+    measure(f"verify-objective qoi_floor={np.exp(des.qoi_floor_log):.3g} ug/L; P(all-ND future)={1 - det.mean():.2f}; "
+            f"share of E[Var log QoI] from all-ND futures={share:.2f}; prior Var(clipped log QoI)={q.var():.2f}")
+    assert share < 0.5
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING (812160e regression): clipping J(A) at 0 makes greedy stop after one "
+                   "test; the information-only plan leaves budget unspent and realises ~3x the error of the raw plan")
+def test_info_vs_raw_scoring_realized():
+    """Does F4b information-only scoring pick different tests, and are they better on realized error?"""
+    def raw_greedy(des, budget):
+        chosen = []
+        for _ in range(budget):
+            ok = feasible(CANDS, des.past + chosen, NOW)
+            chosen.append(min((c for i, c in enumerate(CANDS) if ok[i]),
+                              key=lambda c: des.expected_posterior_objective(chosen + [c])))
+        return chosen
+    res = {}
+    for floor in (10.0, 0.01):
+        pr = Prior(C_exp=(floor, 1e5))
+        ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=60, seed=2, n_cells=N_CELLS)
+        des = Designer(ens, QOI, SIGMA, 0.5, n_particles=800, n_futures=200, seed=0, past=INIT)
+        plans = {"info": des.greedy(CANDS, 3, now=NOW).tests, "raw": raw_greedy(des, 3), "none": []}
+        for name, plan in plans.items():
+            rng, se, sec = np.random.default_rng(11), [], []
+            sched = INIT + list(plan)
+            for _ in range(150):
+                y = truth_chain(*draw_truth(rng, pr, c_range=pr.C_exp), sched + [QOI])
+                update(ens, noisy([y[t] for t in sched], sched, rng, dl=0.5), SIGMA)
+                f, w = forecast(ens, QOI), ens.weights()
+                se.append(((w * np.log(np.maximum(f, 1e-12))).sum() - np.log(max(y[QOI], 1e-12))) ** 2)
+                sec.append(((w * np.log(np.maximum(f, 0.05))).sum() - np.log(max(y[QOI], 0.05))) ** 2)
+            res[(floor, name)] = (float(np.mean(se)), float(np.mean(sec)))
+            measure(f"verify-F4b floor={floor} {name} plan={[(t.t_start, t.tau) for t in plan]} realized MSE "
+                    f"log QoI={np.mean(se):.4f} clipped@0.05={np.mean(sec):.4f}")
+    for floor in (10.0, 0.01):  # information-only picks are at least as good as raw picks (10% slack)
+        assert res[(floor, "info")][1] <= 1.1 * res[(floor, "raw")][1]
+        assert res[(floor, "info")][1] < res[(floor, "none")][1]
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: J(A) is now clipped at 0 instead of fixed: the additive correction "
+                   "still overshoots (raw posterior variance stays > 0), so the plan reports a 100% uncertainty "
+                   "reduction")
+def test_reported_expected_objective_is_valid(designer):
+    plan = designer.greedy(CANDS_U, budget=3, now=NOW)
+    measure(f"verify-J prior={plan.prior_objective:.4f} steps expected_objective="
+            f"{[round(s.expected_objective, 4) for s in plan.steps]} cumulative reduction="
+            f"{plan.prior_objective - plan.steps[-1].expected_objective:.4f}")
+    raw = designer.expected_posterior_objective(plan.tests)
+    ratio_form = designer.nodata_objective([]) * raw / designer.nodata_objective(plan.tests)
+    measure(f"verify-J raw E[Var|y] under plan={raw:.4f}; ratio-form J={ratio_form:.4f}")
+    assert all(s.expected_objective > 0 for s in plan.steps)
+    assert plan.prior_objective - plan.steps[-1].expected_objective < 0.99 * plan.prior_objective
+
+
+def test_f4_unspent_and_stop_reason_reported(designer):
+    plan = designer.greedy(CANDS_U, budget=len(CANDS_U), now=NOW)
+    measure(f"verify-F4 budget={len(CANDS_U)} steps={len(plan.steps)} unspent={plan.unspent} "
+            f"stop_reason='{plan.stop_reason}'")
+    assert plan.unspent == pytest.approx(len(CANDS_U) - len(plan.steps))
+    assert plan.stop_reason
+
+
+def test_greedy_never_buys_zero_information_test(designer):
+    """Was a strict xfail at 1d8e874 (bought at step 6); 812160e never buys tests with EIG < 1e-3 bits."""
+    plan = designer.greedy(CANDS_U, budget=len(CANDS_U), now=NOW)
+    steps = [(i + 1, s.test.t_start, s.test.tau, round(s.reduction, 5), round(s.eig_bits, 4))
+             for i, s in enumerate(plan.steps)]
+    bad = [x for x in steps if x[4] < 1e-6]
+    measure(f"verify-F4 zero-information steps bought (step, t, tau, reduction, EIG bits): {bad}; "
+            f"zero-information test scored at all={UNINFORMATIVE in plan.candidate_scores}; "
+            f"prior objective={plan.prior_objective:.4f}")
+    assert not bad and UNINFORMATIVE not in plan.candidate_scores
+
+
+def _subset_objective(des, planned, observed):
+    """E[objective | data from `observed` only] under the flush chain of `planned` (designer internals)."""
+    key = sorted(planned, key=lambda t: (t.t_start, t.tau))
+    F, q = des._forward(key)
+    LL = np.zeros((des.truth.size, F.shape[0]))
+    for k, t in enumerate(key):
+        if t in observed:
+            y = F[des.truth, k] * np.exp(des.sigma * des._noise(t))
+            LL += _loglik_matrix(F[:, k], y, y < des.dl, des.dl, des.sigma)
+    return des._obj(LL, q)
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING (812160e regression): greedy stops ('no remaining feasible test is "
+                   "expected to reduce uncertainty') while a feasible test still has a large information-only gain "
+                   "under the same flush chain; the stop is caused by clipping J at 0")
+def test_greedy_does_not_stop_while_informative_tests_remain(designer):
+    plan = designer.greedy(CANDS, budget=len(CANDS), now=NOW)
+    chosen = plan.tests
+    ok = feasible(CANDS, designer.past + chosen, NOW)
+    gains = sorted(((_subset_objective(designer, chosen + [c], chosen)
+                     - _subset_objective(designer, chosen + [c], chosen + [c]), c) for i, c in enumerate(CANDS) if ok[i]),
+                   key=lambda g: -g[0])
+    best, c = gains[0]
+    credited = [(s.test.t_start, s.test.tau, round(s.reduction, 5),
+                 round(_subset_objective(designer, plan.tests[:i + 1], plan.tests[:i])
+                       - _subset_objective(designer, plan.tests[:i + 1], plan.tests[:i + 1]), 5))
+                for i, s in enumerate(plan.steps)]
+    measure(f"verify-stop steps (t, tau, credited, true info gain)={credited}; stop='{plan.stop_reason}' "
+            f"unspent={plan.unspent}; raw E[Var|y]={designer.expected_posterior_objective(chosen):.4f}; best remaining "
+            f"test ({c.t_start}, {c.tau}) true gain={best:.4f} = {best / plan.prior_objective:.1%} of prior objective")
+    assert best <= 1e-3 * plan.prior_objective
+
+
+def test_c_floor_no_bias_for_moderate_contamination():
+    """Regression check: the 7-decade log-uniform C_exp prior must not drag a 200 ug/L history low."""
+    out = {}
+    for floor, nc in ((10.0, 60), (0.01, 90)):
+        pr = Prior(C_exp=(floor, 1e5))
+        ens = build_ensemble(GEOM, pr, n_phys=80, n_conc=nc, seed=1, n_cells=N_CELLS)
+        rng, hq, hc, bq, bc = np.random.default_rng(21), 0, 0, [], []
+        for _ in range(100):
+            D, K, T, _ = draw_truth(rng, Prior())
+            yo, yq = truth_obs_and_qoi(D, K, T, 200.0, obs_tests=OBS[:3])
+            update(ens, noisy(yo, OBS[:3], rng, dl=0.5), SIGMA)
+            s = predictive_summary(ens, QOI, qs=(0.05, 0.5, 0.95))["quantiles"]
+            hq += s[0.05] <= yq <= s[0.95]; bq.append(np.log(s[0.5] / yq))
+            mg = parameter_marginals(ens)["C_exp"]
+            hc += mg[0] <= 200.0 <= mg[2]; bc.append(np.log(mg[1] / 200.0))
+        out[floor] = (hq / 100, float(np.median(bq)), hc / 100, float(np.median(bc)))
+        measure(f"verify-floor C=200, 3 detects, floor={floor} n_conc={nc}: QoI cov90={hq / 100:.2f} "
+                f"median log bias={np.median(bq):+.3f} | C_exp cov90={hc / 100:.2f} median log bias={np.median(bc):+.3f}")
+    assert abs(out[0.01][1]) < 0.1 and abs(out[0.01][3]) < 0.1
+    assert out[0.01][0] >= out[10.0][0] - 0.1
+
+
+def test_clean_pipe_exceedance_plausible():
+    res = {}
+    for floor in (0.001, 0.01, 1.0):
+        ens = build_ensemble(GEOM, Prior(C_exp=(floor, 1e5)), n_phys=80, n_conc=90, seed=1, n_cells=N_CELLS)
+        d = update(ens, [(t, None, 0.5) for t in OBS], SIGMA)
+        s = predictive_summary(ens, StagnationTest(33, 3), threshold=5.0)
+        res[floor] = s
+        measure(f"verify-clean floor={floor}: mismatch={d.mismatch} P(day-33 72h test > 5 ug/L)={s['p_exceed']:.3g} "
+                f"q95={s['quantiles'][0.95]:.3g} warnings={len(d.warnings)}")
+        assert not d.mismatch and any("non-detect" in w.lower() for w in d.warnings)
+    assert all(r["p_exceed"] < 0.01 for r in res.values())
+    assert res[1.0]["quantiles"][0.95] / res[0.001]["quantiles"][0.95] < 3
+
+
+# ---------------------------------------------------------------------------
+# 9. Structural (model-form) ensemble, main 812160e
+# ---------------------------------------------------------------------------
+from pathlib import Path  # noqa: E402
+
+import pandas as pd  # noqa: E402
+
+from src.inference.ensemble import (DEFAULT_STRUCTURES, build_structural_ensemble, lab_chain_tests,  # noqa: E402
+                                    structure_posterior)
+
+
+def truth_struct(st, D, K, T, C, schedule, n_cells=N_CELLS):
+    """Independent PipeState truth for a structure dict (mode, outer_bc, wall_factor, between)."""
+    g = PipeGeometry(GEOM.inner_radius_cm, GEOM.wall_thickness_cm * st.get("wall_factor", 1.0))
+    m = WallModel(g, cm2s_to_cm2day(D), K, n_cells=n_cells, grid_stretch=1.5, outer_bc=st.get("outer_bc", "sink"))
+    s = PipeState(m)
+    (s.expose if st.get("mode", "held") == "held" else s.expose_batch)(C, T)
+    s.flush()
+    t, out = 0.0, {}
+    for x in sorted(schedule, key=lambda z: z.t_start):
+        gap = x.t_start - t
+        if st.get("between", "stagnant") == "flow":
+            s.expose(0.0, gap)  # flowing clean water: inner water held at 0
+        else:
+            s.stagnate(gap)
+        s.flush(); s.stagnate(x.tau)
+        out[x] = s.Cw
+        t = x.t_sample
+    return out
+
+
+@pytest.fixture(scope="module")
+def ens_struct():
+    return build_structural_ensemble(GEOM, n_phys_per=60, n_conc=90, seed=0, n_cells=N_CELLS)
+
+
+def test_structural_propagators_match_independent_simulation(ens_struct):
+    sched = OBS + [QOI]
+    worst, worst_fine = {}, {}
+    for si, st in enumerate(DEFAULT_STRUCTURES):
+        idx = np.flatnonzero(ens_struct.struct == si)[:5]
+        U = ens_struct.unit_predict(sched, draws=idx)
+        e, ef = [], []
+        for r, p in enumerate(idx):
+            D, K, T = ens_struct.phys[p]
+            for nc, acc in ((N_CELLS, e), (40, ef)):
+                ref = truth_struct(st, D, K, T, 1.0, sched, n_cells=nc)
+                acc.append(np.max(np.abs(np.log(U[r] / np.array([ref[x] for x in sched])))))
+        worst[si], worst_fine[si] = max(e), max(ef)
+    measure(f"verify-struct propagator max|log err| same grid={max(worst.values()):.2e}; vs 40-cell reference "
+            f"per structure={[round(v, 4) for v in worst_fine.values()]} (flow={worst_fine[5]:.4f})")
+    assert max(worst.values()) < 1e-8
+    assert worst_fine[5] < 0.1
+
+
+def test_structure_posterior_identification(ens_struct):
+    """Does the structure posterior identify the true structure from 5 realistic tests, or follow the prior?"""
+    prior = Prior()
+    p_true = {}
+    for si, st in enumerate(DEFAULT_STRUCTURES):
+        rng, pt, top, warn = np.random.default_rng(100 + si), [], 0, 0
+        for _ in range(12):
+            y = truth_struct(st, *draw_truth(rng, prior), OBS + [QOI])
+            d = update(ens_struct, noisy([y[t] for t in OBS], OBS, rng, dl=0.5), SIGMA)
+            v = list(structure_posterior(ens_struct).values())
+            pt.append(v[si]); top += int(np.argmax(v) == si); warn += any("STRUCTURE" in w for w in d.warnings)
+        p_true[si] = float(np.mean(pt))
+        measure(f"verify-struct-id truth='{st['name']}': mean P(true)={p_true[si]:.3f} (prior "
+                f"{1 / len(DEFAULT_STRUCTURES):.3f}) top-1={top}/12 STRUCTURE warning={warn}/12")
+    assert p_true[5] > 0.4                                     # flowing use is identifiable
+    assert max(p_true[i] for i in range(5)) < 0.3              # stagnant variants are not: posterior ~ prior
+
+
+def test_identical_structures_raise_no_structure_warning():
+    same = [dict(DEFAULT_STRUCTURES[0], name=f"copy{i}") for i in range(6)]
+    ens = build_structural_ensemble(GEOM, structures=same, n_phys_per=60, n_conc=90, seed=0, n_cells=N_CELLS)
+    rng, fired, mx = np.random.default_rng(3), 0, []
+    for _ in range(40):
+        yo, _ = truth_obs_and_qoi(*draw_truth(rng, Prior()))
+        d = update(ens, noisy(yo, OBS, rng, dl=0.5), SIGMA)
+        fired += any("STRUCTURE" in w for w in d.warnings)
+        mx.append(max(structure_posterior(ens).values()))
+    measure(f"verify-struct-noise 6 identical structures x60 draws: STRUCTURE warning {fired}/40; "
+            f"max structure posterior median={np.median(mx):.3f} max={max(mx):.3f}")
+    assert fired == 0
+
+
+OUT_OF_SET = {
+    "flow+batch": dict(mode="batch", outer_bc="sink", wall_factor=1.0, between="flow"),
+    "wall x0.5 held": dict(mode="held", outer_bc="sink", wall_factor=0.5),
+}
+
+
+def _mixture_coverage(st, n=30):
+    ensD = build_ensemble(GEOM, n_phys=360, n_conc=90, seed=0, n_cells=N_CELLS)
+    ensS = build_structural_ensemble(GEOM, n_phys_per=60, n_conc=90, seed=0, n_cells=N_CELLS)
+    out = {}
+    for lab, ens in (("default", ensD), ("structural", ensS)):
+        rng, cov, wid, flag = np.random.default_rng(7), 0, [], 0
+        for _ in range(n):
+            y = truth_struct(st, *draw_truth(rng, Prior()), OBS + [QOI])
+            d = update(ens, noisy([y[t] for t in OBS], OBS, rng, dl=0.5), SIGMA)
+            lo, hi = interval(ens)
+            cov += lo <= y[QOI] <= hi; wid.append(np.log(hi / lo))
+            flag += any(("MISMATCH" in w) or ("STRUCTURE" in w) or ("edge" in w) for w in d.warnings)
+        out[lab] = (cov / n, float(np.median(wid)), flag)
+    return out
+
+
+def test_structural_mixture_helps_flow_type_mismatch():
+    r = _mixture_coverage(OUT_OF_SET["flow+batch"])
+    measure(f"verify-struct-mix truth flow+batch (not in set): default cov90={r['default'][0]:.2f} "
+            f"width={r['default'][1]:.3f} flags={r['default'][2]}/30 | structural cov90={r['structural'][0]:.2f} "
+            f"width={r['structural'][1]:.3f} flags={r['structural'][2]}/30")
+    assert r["structural"][0] >= r["default"][0] + 0.3
+
+
+@pytest.mark.xfail(strict=True, reason="FINDING: a truth with a THINNER wall than any structure (x0.5, e.g. a nominal "
+                   "SIDR wall) is under-covered by the mixture (~0.57) and mostly unflagged; mixing widens but "
+                   "does not make intervals honest outside the structure set")
+def test_structural_mixture_honest_for_thin_wall():
+    r = _mixture_coverage(OUT_OF_SET["wall x0.5 held"])
+    measure(f"verify-struct-mix truth wall x0.5 (not in set): default cov90={r['default'][0]:.2f} "
+            f"width={r['default'][1]:.3f} flags={r['default'][2]}/30 | structural cov90={r['structural'][0]:.2f} "
+            f"width={r['structural'][1]:.3f} flags={r['structural'][2]}/30")
+    assert r["structural"][0] >= 0.8 or r["structural"][2] >= 24
+
+
+# --- Huang 2018 (real cross-lab data) --------------------------------------
+HUANG = Path(__file__).resolve().parents[1] / "data" / "external" / "huang2018_benzene.csv"
+H_FULL = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30]
+
+
+def _huang_fit(cond, pipe, cal, structural, with_executed=True):
+    df = pd.read_csv(HUANG, comment="#")
+    s = df[(df.condition == cond) & (df["pipe"] == pipe) & (df.day > 0)].set_index("day")
+    by = {H_FULL[i + 1]: t for i, t in enumerate(lab_chain_tests(H_FULL))}
+    g = PipeGeometry(float(s.id_cm.iloc[0]) / 2.0, 0.3)  # wall not reported; 0.3 cm as in scripts/independent_huang2018.py
+    pr = Prior(exposure_mode="batch")
+    ens = (build_structural_ensemble(g, pr, n_phys_per=60, n_conc=90, seed=0) if structural
+           else build_ensemble(g, pr, n_phys=300, n_conc=90, seed=0))
+    executed = [by[x] for x in H_FULL[1:] if x < max(cal) and x not in cal] if with_executed else None
+    d = update(ens, [(by[x], float(s.loc[x, "benzene_ug_L"]), 0.24) for x in cal], 0.15, executed=executed)
+    cov = []
+    for day in (x for x in (9, 15, 30) if x > max(cal)):
+        chain = [by[x] for x in H_FULL[1:] if max(cal) < x < day]
+        q = predictive_summary(ens, by[day], qs=(0.05, 0.95), extra_schedule=chain)["quantiles"]
+        cov.append(bool(q[0.05] <= s.loc[day, "benzene_ug_L"] <= q[0.95]))
+    return d, cov, structure_posterior(ens)
+
+
+def test_huang2018_structural_vs_default():
+    for cond, pipe in (("0.05pct", "HDPE"), ("0.05pct", "PEX-B")):
+        for structural in (False, True):
+            d2, c2, _ = _huang_fit(cond, pipe, [3, 6], structural)
+            d3, c3, sp = _huang_fit(cond, pipe, [3, 6, 9], structural)
+            lab = "structural" if structural else "default"
+            measure(f"verify-huang {cond} {pipe} {lab}: 2 samples mismatch={d2.mismatch} warnings={len(d2.warnings)} "
+                    f"covered={sum(c2)}/{len(c2)} | 3 samples mismatch={d3.mismatch} chi2={d3.best_chi2:.1f}/"
+                    f"{d3.chi2_threshold:.1f} covered={sum(c3)}/{len(c3)}")
+            assert d3.mismatch  # the 3rd sample still exposes the mismatch with the structural ensemble
+
+
+def test_huang2018_two_samples_not_silent():
+    """Huang 2018 with 2 samples: the mismatch is undetectable from the data (0/3 forecasts covered), so the
+    engine must at least say the forecast is provisional. Fixed on main by the <3-detects warning."""
+    d, cov, sp = _huang_fit("0.05pct", "HDPE", [3, 6], True)
+    measure(f"verify-huang 2 samples structural: warnings={d.warnings} covered={sum(cov)}/{len(cov)} "
+            f"top structure={max(sp, key=sp.get)} ({max(sp.values()):.2f})")
+    assert not d.mismatch  # still undetectable from the data itself (documented limitation L15)
+    assert any("cannot be detected" in w and "provisional" in w for w in d.warnings)
+
+
+def test_huang2018_omitted_flushes_absorbed_by_flow_structure():
+    """If unsampled changeouts are NOT entered as executed, the 'flowing use' structure can absorb the missing
+    flushes and clear MODEL MISMATCH; a STRUCTURE warning must then still be raised."""
+    d, cov, sp = _huang_fit("0.05pct", "HDPE", [3, 6, 9, 15], True, with_executed=False)
+    dd, _, _ = _huang_fit("0.05pct", "HDPE", [3, 6, 9, 15], False, with_executed=False)
+    de, _, spe = _huang_fit("0.05pct", "HDPE", [3, 6, 9, 15], True, with_executed=True)
+    top = max(sp, key=sp.get)
+    measure(f"verify-huang-omitted 0.05pct HDPE days 3,6,9,15 without executed changeouts: default mismatch="
+            f"{dd.mismatch} chi2={dd.best_chi2:.1f}; structural mismatch={d.mismatch} chi2={d.best_chi2:.1f}/"
+            f"{d.chi2_threshold:.1f} top='{top}' ({sp[top]:.2f}) STRUCTURE warning="
+            f"{any('STRUCTURE' in w for w in d.warnings)} | with executed changeouts: structural mismatch="
+            f"{de.mismatch} chi2={de.best_chi2:.1f}")
+    assert d.mismatch or any("STRUCTURE" in w for w in d.warnings)
+    assert de.mismatch
