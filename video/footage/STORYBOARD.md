@@ -32,7 +32,7 @@ This replaces the first three rows of the table; the product section then starts
 ## How each part is shot
 
 - **Real footage:** long holds, one slow move per shot, hard cuts. Natural grade, no teal-and-orange, no embers, no particle effects. Every shot carries its true place and date; anything that is not this fire says "illustrative".
-- **3D:** satin black HDPE with extrusion lines, scuffs, ash and printed marking; sawn end; low sun; shallow focus. The wall colour is a labelled overlay of simulated concentration, the same scale for both pipes. See `lookdev_hdpe.png` (a first test, not final; the gravel still looks angular).
+- **3D:** satin black HDPE with extrusion lines, scuffs, ash and printed marking; sawn end; low sun; shallow focus. The pipe is rendered as it would really look (plain black). Simulated concentration is a separate floating ring labelled SIMULATION, never paint on the plastic. See `lookdev_hdpe.png`.
 - **Product:** shot like a launch film: full-bleed, one focus per beat, macro push-ins on the number that matters, the real pointer, the site's own colours and type. Zooms and labels are added in the edit; the interface and values are untouched.
 - **Sound:** recorded-style ambience in the real-footage section, a restrained major-key bed under the product, no drones, booms or risers. Ambience will be synthesised or licensed and entered in the register.
 
