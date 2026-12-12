@@ -125,6 +125,12 @@ class Ensemble:
     soak_unit: np.ndarray  # (P,) water concentration at the end of exposure (per unit C_exp)
     log_w: np.ndarray = None  # (P, C)
     observations: list = field(default_factory=list)
+    struct: np.ndarray = None      # (P,) index into struct_names (structural-uncertainty ensembles only)
+    struct_names: list = None
+    flow: np.ndarray = None        # (P,) bool: line in normal (flowing) use between tests instead of stagnant
+    Mv: np.ndarray = None          # (P, n) mass-matrix diagonal (needed for flowing gaps)
+    lamF: np.ndarray = None        # (P, n-1) wall-only eigenvalues with water held at 0 (flowing clean water)
+    WF: np.ndarray = None          # (P, n-1, n-1) wall-only eigenvectors, WF^T diag(vol) WF = I
 
     @property
     def n_phys(self) -> int:
@@ -147,9 +153,19 @@ class Ensemble:
         order = check_schedule(tests)
         out = {}
         t = 0.0
+        fl = None if self.flow is None else np.asarray(self.flow[sel], bool)
+        if fl is not None and not fl.any():
+            fl = None
         for x in order:
             if x.t_start > t:
-                z = z * np.exp(lam * (x.t_start - t))
+                dt = x.t_start - t
+                zf = None
+                if fl is not None:  # flowing draws: wall diffuses with the water held at 0
+                    idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
+                    zf = self._flow_gap(idx, z[fl], dt)
+                z = z * np.exp(lam * dt)
+                if zf is not None:
+                    z[fl] = zf
             z = z - c0 * np.einsum("pn,pn->p", W0, z)[:, None]  # flush: water -> 0
             z = z * np.exp(lam * x.tau)
             out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
@@ -158,6 +174,16 @@ class Ensemble:
         for s in schedule:
             cols.append(self.soak_unit[sel] if (s is SOAK or s == SOAK) else out[s])
         return np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
+
+    def _flow_gap(self, idx, z, dt):
+        """Flowing clean water for dt days: inner water fixed at 0, wall diffuses out (structure 'flow')."""
+        W, Mv, WF, lamF = self.W[idx], self.Mv[idx], self.WF[idx], self.lamF[idx]
+        x = np.einsum("pij,pj->pi", W, z)               # physical state [Cw, Cp]
+        xw = x[:, 1:]
+        zf = np.einsum("pji,pj->pi", WF, Mv[:, 1:] * xw)  # wall eigen-coordinates
+        xw = np.einsum("pij,pj->pi", WF, zf * np.exp(lamF * dt))
+        x = np.concatenate([np.zeros((x.shape[0], 1)), xw], axis=1)
+        return np.einsum("pji,pj->pi", W, Mv * x)        # back to stagnation eigen-coordinates
 
     def predict(self, schedule) -> np.ndarray:
         """Predictions (P, C, len(schedule))."""
@@ -200,12 +226,19 @@ def _draw_operator(m: WallModel, T_exp: float, mode: str):
         soak = s.Cw
     x0 = np.r_[0.0, s.Cp]  # after the t=0 flush
     WtM = W.T * Mv[None, :]
-    return np.minimum(lam, 0.0), W, W[0].copy(), WtM[:, 0].copy(), WtM @ x0, soak
+    SF = S[1:, 1:]
+    lamF, WF = eigh(SF, np.diag(Mv[1:]))
+    return np.minimum(lam, 0.0), W, W[0].copy(), WtM[:, 0].copy(), WtM @ x0, soak, Mv, np.minimum(lamF, 0.0), WF
 
 
 def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 90,
-                   seed: int = 0, n_cells: int = 30, outer_bc: str = "sink") -> Ensemble:
-    """Latin-hypercube physics draws x log-spaced concentration grid."""
+                   seed: int = 0, n_cells: int = 30, outer_bc: str = "sink", between: str = "stagnant") -> Ensemble:
+    """Latin-hypercube physics draws x log-spaced concentration grid.
+
+    between: "stagnant" (default; the paper's validated condition: line stands between flushes) or "flow"
+    (line in normal use between tests: inner water held at 0; OUTSIDE the paper's validated conditions)."""
+    if between not in ("stagnant", "flow"):
+        raise ValueError("between must be 'stagnant' or 'flow'.")
     prior = prior or Prior()
     prior.validate()
     if n_phys < 2 or n_conc < 2:
@@ -219,10 +252,57 @@ def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: i
     conc = np.exp(np.linspace(np.log(prior.C_exp[0]), np.log(prior.C_exp[1]), n_conc))
     ops = [_draw_operator(WallModel(geometry, cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5,
                                     outer_bc=outer_bc), T[i], prior.exposure_mode) for i in range(n_phys)]
-    lam, W, W0, c0, z0, soak = (np.array(x) for x in zip(*ops))
+    lam, W, W0, c0, z0, soak, Mv, lamF, WF = (np.array(x) for x in zip(*ops))
     ens = Ensemble(np.column_stack([D, K, T]), conc, geometry, prior, lam, W, W0, c0, z0, soak)
+    ens.Mv, ens.lamF, ens.WF = Mv, lamF, WF
+    ens.flow = np.full(n_phys, bool(between == "flow"))
     ens.log_w = np.zeros((n_phys, n_conc))
     return ens
+
+
+DEFAULT_STRUCTURES = [
+    dict(name="held exposure, outer sink, nominal wall", mode="held", outer_bc="sink", wall_factor=1.0),
+    dict(name="held exposure, sealed outer wall", mode="held", outer_bc="noflux", wall_factor=1.0),
+    dict(name="batch exposure, outer sink", mode="batch", outer_bc="sink", wall_factor=1.0),
+    dict(name="held exposure, outer sink, wall x1.6", mode="held", outer_bc="sink", wall_factor=1.6),
+    dict(name="batch exposure, sealed outer wall, wall x1.6", mode="batch", outer_bc="noflux", wall_factor=1.6),
+    dict(name="flowing use between tests (outside validated conditions)", mode="held", outer_bc="sink",
+         wall_factor=1.0, between="flow"),
+]
+
+
+def build_structural_ensemble(geometry: PipeGeometry, prior: Prior | None = None, structures=None,
+                              n_phys_per: int = 150, n_conc: int = 90, seed: int = 0,
+                              n_cells: int = 30) -> Ensemble:
+    """Mixture ensemble over model STRUCTURES (exposure mode, outer boundary, wall thickness), equal prior
+    weight per structure. The first structure is the default model. Posterior structure weights
+    (structure_posterior) act as a structural-misspecification diagnostic and widen forecasts when the
+    data cannot tell the structures apart (Bayesian model averaging)."""
+    structures = structures or DEFAULT_STRUCTURES
+    prior = prior or Prior()
+    parts = []
+    for i, st in enumerate(structures):
+        g = PipeGeometry(geometry.inner_radius_cm, geometry.wall_thickness_cm * st.get("wall_factor", 1.0))
+        pr = Prior(prior.D_cm2_s, prior.K, prior.T_exp_days, prior.C_exp, st.get("mode", prior.exposure_mode))
+        parts.append(build_ensemble(g, pr, n_phys=n_phys_per, n_conc=n_conc, seed=seed + 7919 * i,
+                                    n_cells=n_cells, outer_bc=st.get("outer_bc", "sink"),
+                                    between=st.get("between", "stagnant")))
+    cat = lambda k: np.concatenate([getattr(e, k) for e in parts])
+    ens = Ensemble(cat("phys"), parts[0].conc, geometry, prior, cat("lam"), cat("W"), cat("W0"), cat("c0"),
+                   cat("z0"), cat("soak_unit"))
+    ens.Mv, ens.lamF, ens.WF, ens.flow = cat("Mv"), cat("lamF"), cat("WF"), cat("flow")
+    ens.log_w = np.zeros((ens.n_phys, ens.conc.size))
+    ens.struct = np.repeat(np.arange(len(structures)), n_phys_per)
+    ens.struct_names = [st["name"] for st in structures]
+    return ens
+
+
+def structure_posterior(ens: Ensemble) -> dict:
+    """Posterior probability of each model structure (empty for single-structure ensembles)."""
+    if ens.struct is None:
+        return {}
+    wp = ens.weights().sum(axis=1)
+    return {nm: float(wp[ens.struct == i].sum()) for i, nm in enumerate(ens.struct_names)}
 
 
 def obs_loglik(pred: np.ndarray, value, dl: float, sigma: float) -> np.ndarray:
@@ -343,6 +423,15 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                 else:
                     warns.append(f"Posterior weight piles up at the {side} edge of the partition-coefficient "
                                  "range; the pipe material may differ from the HDPE/PEX-b data in the paper.")
+    if obs and ens.struct is not None:
+        sp = structure_posterior(ens)
+        prior_default = float(np.mean(ens.struct == 0))
+        default = sp[ens.struct_names[0]]
+        if default < 0.5 * prior_default:
+            top = max(sp, key=sp.get)
+            warns.append(f"STRUCTURE: the data favour '{top}' ({sp[top]:.0%}) over the default pipe model "
+                         f"({default:.0%}, prior {prior_default:.0%}). Exposure type, outer-wall condition or wall "
+                         "thickness may differ from the assumptions; forecasts average over structures.")
     if obs and ess < 20:
         warns.append(f"Only ~{ess:.0f} effective physics scenarios remain; results are coarse.")
     if all_nd:
