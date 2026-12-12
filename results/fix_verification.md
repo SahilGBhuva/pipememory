@@ -187,7 +187,7 @@ Calling it a limitation rather than a bug is **fair**: the data really are expla
 - The plan's real posterior variance is still 0.0199. The ratio form `nodata({})·E[obj|y_A]/nodata(A)` gives 0.0163.
 - The additive correction still overshoots; the clip only hides it.
 - **The clip causes a new failure, premature stopping** (`test_greedy_does_not_stop_while_informative_tests_remain`):
-  - With budget 22, greedy buys (10,7) and (21,7), then stops with "no remaining feasible test is expected to reduce uncertainty", leaving 19 units unspent (budget 21 in that probe).
+  - With budget 21 (one unit per candidate), greedy buys (10,7) and (21,7), then stops with "no remaining feasible test is expected to reduce uncertainty", leaving 19 units unspent.
   - The best remaining test, (42,1), still has a **true information-only gain of 0.0183**, i.e. 18.9% of the prior objective, under the same flush chain.
 - **Effect on realised error** (`test_info_vs_raw_scoring_realized`, now a strict xfail): with budget 3, information-only greedy buys only **one** test.
 
