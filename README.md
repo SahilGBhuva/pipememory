@@ -170,7 +170,11 @@ The public app runs on Vercel's free tier as one Python function. Inputs are bou
 
 **Project lead (Sahil):** chose the problem from several candidate ideas; set the research direction and the scientific and safety rules the project follows (no fabricated numbers, labelled evidence, non-detects as censored, no safety certification); reviewed the validation and benchmark results, including the unfavourable ones; made the product and design decisions; directed the website, demo and submission materials; and approved every merge and deployment.
 
-**AI assistance (Claude, by Anthropic, in Claude Code):** wrote the code (engine, web app, tests, analysis scripts); ran the experiments and benchmarks; searched the literature and prior work, including recovering the measured pipe geometry from the paper's supplementary Table S1; drafted the research notes, competitor audit, documentation, submission text and video materials; and ran adversarial reviews of the claims, all under the lead's direction. Every reported number comes from a committed, deterministic script, and many commits record Claude as co-author.
+**AI assistance.** Two AI tools were used, under the lead's direction.
+- **Claude (Anthropic), in Claude Code: primary implementation and production.** It wrote the code (engine, web app, tests, analysis scripts); ran the simulations, experiments and benchmarks; carried out the literature and prior-work searches, including recovering the measured pipe geometry from the paper's supplementary Table S1; drafted the research notes, competitor audit, documentation and submission text; built the video edit; and ran adversarial reviews of the claims.
+- **ChatGPT (OpenAI): strategy, review and editing.** It helped with project strategy, evaluating the research, independent code and scientific review, frontend direction, video storytelling, narration refinement and submission editing.
+
+Every reported number comes from a committed, deterministic script, and many commits record Claude as co-author.
 
 **Credits:** website photograph [*Paradise after the Camp Fire, July 2019*](https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg) by Frank Schulenburg, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), resized and cropped ([`web/img/CREDITS.md`](web/img/CREDITS.md)); README images are screenshots of the app. Built with NumPy, SciPy, FastAPI, Pydantic, three.js and d3; fonts Newsreader, Geist and Geist Mono.
 

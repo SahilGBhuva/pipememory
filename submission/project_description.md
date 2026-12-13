@@ -5,7 +5,7 @@ Every number below traces to a committed result; see `submission/SUBMISSION.md` 
 <!-- BEGIN DESCRIPTION -->
 After a wildfire, plastic service lines can absorb benzene, a carcinogen, and release it back for weeks. Flushing clears the water but not the pipe wall, so a clean post-flush sample can miss what returns. About 11 weeks after the Camp Fire, one service line in Paradise measured 2,200 µg/L, 440 times the federal drinking-water limit (Draper 2022). California's 2025 Safe Drinking Water Plan expects such contamination "to occur routinely".
 
-Utilities must decide which lines to retest, and when. EPA guidance lists 8–72 hour standing-water tests but no rule for choosing; each line's exposure history is unknown, and lab capacity is limited.
+For each line, utilities must choose tests and timing. EPA guidance lists 8–72 hour standing-water tests but no rule for choosing; each line's exposure history is unknown, and lab capacity is limited.
 
 PIPEMEMORY helps engineers choose. Enter a pipe's dimensions and upload your own lab results (typed or CSV), and it:
 - weighs many possible exposure histories by fit to the results; non-detects count as "below the detection limit", never zero

@@ -10,7 +10,7 @@ Copy and paste each block into the form. Character counts are exact, including l
 4. **Upload the final video publicly** (YouTube unlisted or public, or Vimeo, with sharing set to anyone with the link). Paste the link below and into the README. Neither session will upload it.
 5. **Eligibility (site):** a team of 1–4 people, aged 14–20 and pre-university; the repo was started after kickoff. The repo was created 2026-12-12 12:49 PT; kickoff was 06:00 AoE (10:00 PT). The first commit is at 12:33 PT, after kickoff.
 6. **Deadline:** Sun 13 Dec, 06:00 AoE (10:00 AM PT). Target: 9:15 AM PT.
-7. **AI-use wording:** settled. You confirmed the AI recovered the SI Table S1 geometry; the README and this answer now say so, and both credit the AI with the literature and prior-work search.
+7. **AI-use wording:** settled. It names both tools, Claude Code (primary implementation and production) and ChatGPT (strategy, review, direction and editing), plus your own role; the README matches.
 8. **Unpushed commits:** local `main` holds video-session commits not yet on GitHub. Push only once you approve the final video files.
 
 ## Links (checked 2026-12-12 PT)
@@ -47,7 +47,7 @@ Which lab test should a utility run next on a post-wildfire plastic water line? 
 ```text
 After a wildfire, plastic service lines can absorb benzene, a carcinogen, and release it back for weeks. Flushing clears the water but not the pipe wall, so a clean post-flush sample can miss what returns. About 11 weeks after the Camp Fire, one service line in Paradise measured 2,200 µg/L, 440 times the federal drinking-water limit (Draper 2022). California's 2025 Safe Drinking Water Plan expects such contamination "to occur routinely".
 
-Utilities must decide which lines to retest, and when. EPA guidance lists 8–72 hour standing-water tests but no rule for choosing; each line's exposure history is unknown, and lab capacity is limited.
+For each line, utilities must choose tests and timing. EPA guidance lists 8–72 hour standing-water tests but no rule for choosing; each line's exposure history is unknown, and lab capacity is limited.
 
 PIPEMEMORY helps engineers choose. Enter a pipe's dimensions and upload your own lab results (typed or CSV), and it:
 - weighs many possible exposure histories by fit to the results; non-detects count as "below the detection limit", never zero
@@ -87,10 +87,10 @@ No field validation: evidence is EPA lab data (retrospective) and simulation. It
 
 ### AI tools used and how
 
-*757 characters · site: "Tell us which tools you used and how"*
+*1,042 characters · site: "Tell us which tools you used and how"*
 
 ```text
-Built with Claude (Anthropic) in Claude Code. The AI wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the experiments, searched the literature and prior work (including recovering the measured pipe geometry from the paper's supplement), drafted the documentation, submission text and video materials, and ran adversarial reviews of the claims. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), reviewed the results including the unfavourable ones, and made the product and design decisions. Every reported number comes from a committed, deterministic script, and many commits list Claude as co-author.
+Two AI tools were used. Claude (Anthropic), in Claude Code, did the primary implementation and production work: it wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the simulations and benchmarks, carried out the literature and prior-work searches (including recovering the measured pipe geometry from the paper's supplement), drafted the documentation and submission text, and built the video edit. ChatGPT (OpenAI) helped with project strategy, evaluating the research, independent code and scientific review, frontend direction, video storytelling, narration refinement and submission editing. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), reviewed the results including the unfavourable ones, made the product and design decisions, and approved every merge and deployment. Every reported number comes from a committed, deterministic script; many commits list Claude as co-author.
 ```
 
 ### Prior or pre-existing code
