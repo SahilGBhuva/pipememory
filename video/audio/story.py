@@ -3,6 +3,7 @@
   .venv/bin/python video/audio/story.py video/build/story.wav
 Everything except the helicopter (public-domain footage A6) is generated here, so there are no music licences.
 """
+import json
 import subprocess
 import sys
 import wave
@@ -11,10 +12,10 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-SR, DURATION = 48000, 118.6
+SR, DURATION = 48000, 116.0
 # cue times below are written for the 117 s cut; this maps them onto the picture as it is now
 OLD = [0, 8.6, 14.8, 16.8, 30, 38, 98, 106, 111, 117]
-NEW = [0, 8.6, 17.0, 19.0, 32, 39.8, 99.8, 107.6, 112.6, 118.6]
+NEW = [0, 8.6, 17.0, 19.0, 31.4, 38.6, 98.6, 105.8, 110.6, 116.0]
 A6 = Path(__file__).parent.parent / "build/footage/A6/DOD_106225831.webm"
 rng = np.random.default_rng(7)
 mix = np.zeros((int(DURATION * SR), 2))
@@ -93,8 +94,6 @@ pad([43, 55, 62, 66], 23.0, 8.0, 0.10)
 pad([45, 57, 64, 69], 29.8, 9.4, 0.10)
 for i, at in enumerate(np.arange(37.8, 98.0, 8.0)):
     pad([[50, 57, 66], [47, 54, 62], [43, 55, 62], [45, 57, 64]][i % 4], at, 9.6, 0.065)
-for i, at in enumerate(np.arange(38.4, 97.6, 0.8)):
-    chime([74, 78, 81, 78][i % 4] - (5 if (i // 16) % 2 else 0), at, 0.016, 0.9)
 pad([43, 55, 62, 71], 97.6, 9.0, 0.10)
 pad([50, 62], 105.8, 5.8, 0.05)
 pad([50, 57, 62, 66, 69, 74], 110.8, 6.2, 0.14)
@@ -109,6 +108,12 @@ chime(81, 27.7)
 for i in range(3):          # the three rows of results
     chime(76 - 3 * i, 98.4 + 1.5 * i, 0.06)
 chime(74, 112.4, 0.08, 3.5)
+
+# a soft tick on every real click in the recorded session (slot starts at 38 s in cue time)
+REC = Path(__file__).parent.parent / "build/walk/rec.json"
+if REC.exists():
+    for c in json.loads(REC.read_text())["clicks"]:
+        chime(93, 38.0 + c["t"], 0.035, 0.25)
 
 mix = filt(mix, "highpass", 35)
 mix *= np.clip((DURATION - t_(DURATION)) / 1.2, 0, 1)[:, None]

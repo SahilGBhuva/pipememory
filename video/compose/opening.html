@@ -6,7 +6,7 @@
 <style>html,body{margin:0;background:#000}canvas{display:block}</style>
 <canvas id="c" width="1920" height="1080"></canvas>
 <script>
-// The whole film except the software walkthrough, which has a marked slot (recorded after website approval).
+// The whole film: documentary opening, science scenes, one real session on the live app, results, limits, close.
 const W = 1920, H = 1080, FPS = 24;
 const cv = document.getElementById('c'), g = cv.getContext('2d');
 const SERIF = "'Instrument Serif'", SANS = "'Geist Variable'", MONO = "'Geist Mono Variable'";
@@ -19,7 +19,7 @@ const load = src => {
   if (!cache.has(src)) cache.set(src, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('cannot load ' + src)); i.src = src; }));
   return cache.get(src);
 };
-let TWINS, RELEASE, RING;
+let TWINS, RELEASE, RING, WALK;
 
 // ---------- type ----------
 function text(str, x, y, { size = 30, font = SANS, color = INK, align = 'left', alpha = 1, track = 0, weight = 400 } = {}) {
@@ -160,6 +160,7 @@ async function statistic(t) {
   kicker('WHY IT MATTERS', 160, 190, t, 0.1);
   line('440×', 148, 520, t, 0.2, { size: 400, font: SERIF });
   line('the federal drinking-water limit for benzene', 160, 610, t, 0.5, { size: 46 });
+  line('California’s limit is stricter still: 1 µg/L', 1760, 774, t, 1.5, { size: 26, color: DIM, align: 'right' });
   // the two concentrations to scale
   const p = ease((t - 0.8) / 0.9), full = 1600;
   g.fillStyle = CORAL; g.fillRect(160, 690, full * p, 30);
@@ -274,15 +275,104 @@ async function stillOpen(t) {
   dim(1 - ease(t / 0.35), NIGHT);
 }
 
-// ---------- software slot, results, limits, close ----------
-function slot(t) {
-  dim(1, NIGHT);
-  g.strokeStyle = '#31405c'; g.setLineDash([14, 12]); g.lineWidth = 2; g.strokeRect(160, 140, 1600, 800); g.setLineDash([]);
-  text('SOFTWARE WALKTHROUGH · 60 SECONDS', W / 2, 500, { size: 30, font: MONO, color: AMBER, align: 'center', track: 4 });
-  text('Recorded from the redesigned application after you approve it.', W / 2, 570, { size: 34, color: DIM, align: 'center' });
-  text(`${Math.floor(t)} s`, W / 2, 660, { size: 24, font: MONO, color: DIM, align: 'center' });
+// ---------- the software: one real session on the live app (capture/workflow_record.mjs) ----------
+const VIEW = { w: 1920, h: 950 };
+// camera keys are regions of the recorded page; each move takes a second and settles
+function camera(t) {
+  const fit = k => { const w = k.w, h = w * VIEW.h / VIEW.w; return { x: clamp(k.x / (1920 - w || 1)) * (1920 - w), y: clamp(k.y / (1080 - h || 1)) * (1080 - h), w, h }; };
+  let view = fit(WALK.camera[0]);
+  for (const key of WALK.camera.slice(1)) {
+    if (key.t > t) break;
+    const to = fit(key), m = ease((t - key.t) / 1.1);
+    view = { x: lerp(view.x, to.x, m), y: lerp(view.y, to.y, m), w: lerp(view.w, to.w, m), h: lerp(view.h, to.h, m) };
+  }
+  return view;
+}
+function pointer(x, y) {
+  g.save();
+  g.translate(x, y);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 40); g.lineTo(10, 31); g.lineTo(17, 47); g.lineTo(24, 44); g.lineTo(17, 29); g.lineTo(29, 28); g.closePath();
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 10; g.fillStyle = '#111'; g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  g.restore();
+}
+function wrap(str, width, size) {
+  g.font = `400 ${size}px ${SANS}`;
+  const out = [''];
+  for (const word of str.split(' ')) {
+    const next = out.at(-1) ? `${out.at(-1)} ${word}` : word;
+    if (g.measureText(next).width > width && out.at(-1)) out.push(word); else out[out.length - 1] = next;
+  }
+  return out;
+}
+// lines copied from the plan file the app exported during the take
+function planSheet(t) {
+  if (t <= 0) return;
+  const md = WALK.plan.split('\n').map(l => l.replace(/\*\*|^[>#-]\s*|_/g, '').trim());
+  const find = re => md.find(l => re.test(l)) || '';
+  const after = re => md.slice(md.findIndex(l => re.test(l)) + 1).find(l => l) || '';
+  const rows = [
+    ['title', find(/Supplemental Investigation Plan/)],
+    ['warn', find(/does not certify water safety/)],
+    ['head', 'Recommended next measurement'],
+    ['body', after(/Recommended supplemental measurements/)],
+    ['head', 'Limits written into the plan'],
+    ['body', find(/Scope: benzene only/)],
+    ['body', find(/A non-detect is not proof/)],
+  ];
+  const up = ease(t / 0.8), x = 360, w = 1200;
+  dim(0.6 * up, NIGHT);
+  g.save(); g.globalAlpha = up; g.translate(0, (1 - up) * 60);
+  g.fillStyle = '#fbfaf5'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40; g.beginPath(); g.roundRect(x, 60, w, 840, 14); g.fill(); g.shadowBlur = 0;
+  let y = 140;
+  for (const [kind, str] of rows) {
+    const size = { title: 46, warn: 28, head: 22, body: 26 }[kind];
+    g.fillStyle = { title: '#14231d', warn: '#a4321f', head: '#2f6b52', body: '#333a37' }[kind];
+    if (kind === 'head') y += 18;
+    for (const l of wrap(str, w - 120, size)) {
+      g.font = `400 ${size}px ${kind === 'title' ? SERIF : kind === 'head' ? MONO : SANS}`;
+      if (y < 880) g.fillText(l, x + 60, y);
+      y += size * 1.45;
+    }
+    y += 12;
+  }
+  g.restore();
+}
+async function walkthrough(t) {
+  const shot = u => load(`/build/walk/rec/${WALK.frames[Math.max(WALK.frames.findLastIndex(f => f.t <= u), 0)].name}`);
+  // the second or so of loading after the first click is faded across rather than shown
+  const gap = [WALK.clicks[0].t + 0.1, WALK.ready], loading = t > gap[0] && t < gap[1];
+  const img = await shot(loading ? gap[0] : t), next = loading ? await shot(gap[1]) : null;
+  const v = camera(t), k = img.width / 1920, z = VIEW.w / v.w;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h);
+  if (next) { g.save(); g.globalAlpha = ease((t - gap[0]) / (gap[1] - gap[0])); g.drawImage(next, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h); g.restore(); }
+
+  let p = WALK.mouse[0];
+  for (const m of WALK.mouse) { if (m.t > t) break; p = m; }
+  const sheet = t - (WALK.clicks.at(-1).t + 1.4);
+  if (sheet <= 0) {
+    for (const c of WALK.clicks) {
+      const age = (t - c.t) / 0.6;
+      if (age < 0 || age >= 1) continue;
+      g.save(); g.globalAlpha = 1 - age; g.strokeStyle = '#e8890c'; g.lineWidth = 5;
+      g.beginPath(); g.arc((c.x - v.x) * z, (c.y - v.y) * z, 14 + 46 * ease(age), 0, 2 * Math.PI); g.stroke(); g.restore();
+    }
+    if (p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h) pointer((p.x - v.x) * z, (p.y - v.y) * z);
+  }
+  planSheet(sheet);
+
+  g.fillStyle = NIGHT; g.fillRect(0, VIEW.h, W, H - VIEW.h);
+  const say = WALK.captions.findLast(c => c.t <= t) || WALK.captions[0], a = ease((t - say.t) / 0.5);
+  if (say.step) {
+    text(`STEP ${say.step} OF 5`, 60, 1027, { size: 24, font: MONO, color: AMBER, track: 3 });
+    text(say.text, 310, 1032, { size: 42, alpha: a });
+  } else text(say.text, 60, 1032, { size: 42, alpha: a });
+  text('LIVE APP · EPA LAB DATA · FORECASTS ARE SIMULATED', W - 40, 978, { size: 15, font: MONO, color: DIM, track: 2, align: 'right' });
+  dim(1 - ease(t / 0.4), NIGHT);
 }
 
+// ---------- results, limits, close ----------
 // planned optimizer and adaptive version: results/benchmark_v2_analysis.md, 12 simulated configurations
 const BENCH = [
   ['Against back-to-back 3-day tests', 'our stand-in for field practice', 12, 0, 0],
@@ -327,11 +417,11 @@ async function close_(t) {
     .forEach((c, i) => text(c, W / 2, 940 + i * 30, { size: 17, color: '#c3ccd9', align: 'center', alpha: ease((t - 2) / 0.6) }));
 }
 
-const SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [32.0, stillOpen], [39.8, slot], [99.8, results], [107.6, limits], [112.6, close_]];
-const DURATION = 118.6;
+const SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [31.4, stillOpen], [38.6, walkthrough], [98.6, results], [105.8, limits], [110.6, close_]];
+const DURATION = 116;
 
 window.initFilm = async () => {
-  [TWINS, RELEASE, RING] = await Promise.all(['/data/twins.json', '/data/release.json', '/build/pipeshot/ring.json'].map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null)));
+  [TWINS, RELEASE, RING, WALK] = await Promise.all(['/data/twins.json', '/data/release.json', '/build/pipeshot/ring.json', '/build/walk/rec.json'].map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null)));
   await Promise.all([document.fonts.load(`400 80px ${SERIF}`), document.fonts.load(`400 30px ${SANS}`), document.fonts.load(`400 20px ${MONO}`)]);
   return DURATION;
 };
