@@ -34,13 +34,42 @@ def duration(path):
 
 
 def trimmed(path):
-    """The take with the silence at both ends removed, so each line starts exactly on its cue."""
+    """The take cut to the speech itself: the record/stop clicks at either end are left out.
+
+    Activity is found on 10 ms windows above -38 dB; bursts of 50 ms or less before the first word or
+    after the last one are clicks (the phone's start and stop taps), so they are dropped. The cut keeps
+    60 ms before the first word and 120 ms after the last, with short fades so no new click is made.
+    """
+    import numpy as np
     out = ROOT / "build" / "voice_trim" / (path.stem + ".wav")
     out.parent.mkdir(parents=True, exist_ok=True)
-    cut = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-af", f"{cut},areverse,{cut},areverse", "-ar", "48000", str(out)], check=True)
-    if duration(out) < 0.3:
-        sys.exit(f"{path.name}: almost nothing above the noise floor; check the microphone and record it again")
+    sr, hop = 48000, 480
+    x = np.frombuffer(subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                                     check=True, capture_output=True).stdout, np.float32)
+    n = len(x) // hop
+    level = 20 * np.log10(np.sqrt((x[:n * hop].reshape(n, hop) ** 2).mean(1)) + 1e-9)
+    active, runs, j = level > -38, [], 0
+    while j < n:                       # runs of activity, bridging gaps under 80 ms
+        if not active[j]:
+            j += 1
+            continue
+        k, gap = j, 0
+        while k < n and gap < 8:
+            gap = 0 if active[k] else gap + 1
+            k += 1
+        runs.append((j, k - gap))
+        j = k
+    speech = [r for r in runs if r[1] - r[0] > 5]
+    if not speech:
+        sys.exit(f"{path.name}: no speech found above the noise floor; check the microphone and record it again")
+    a = max(speech[0][0] / 100 - 0.06, 0)
+    b = min(speech[-1][1] / 100 + 0.12, n / 100)
+    clicks = [r for r in runs if r[1] - r[0] <= 5 and (r[1] <= speech[0][0] or r[0] >= speech[-1][1])]
+    if clicks:
+        print(f"{path.stem}: cut {len(clicks)} click(s) at " + ", ".join(f"{r[0] / 100:.2f} s" for r in clicks))
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-af",
+                    f"atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.015,afade=t=out:st={b - a - 0.08:.3f}:d=0.08",
+                    "-ar", "48000", str(out)], check=True)
     return out
 
 
