@@ -165,6 +165,9 @@ function buildTimeline() {
     if (k === 0) sp.style.transform = "none";
     ticks.appendChild(sp);
   });
+  // drop any label that would collide with the one before it (narrow screens)
+  let lastRight = -Infinity;
+  [...ticks.children].forEach((sp) => { const r = sp.getBoundingClientRect(); if (!r.width) return; if (r.left < lastRight + 6) sp.remove(); else lastRight = r.right; });
 }
 function trackPos(e) { const r = $("#track").getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); }
 $("#track").addEventListener("pointerdown", (e) => {
@@ -331,13 +334,13 @@ function renderCh2() {
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
-      <table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>sampled</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
+      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>sampled</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
       ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-label="flush day"></td>
         <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
         <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-label="sent to lab"></td>
         <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
         <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove">×</button></td></tr>`).join("")}
-      </tbody></table>
+      </tbody></table></div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
@@ -453,6 +456,11 @@ function renderCustomCh2(body) {
   const presets = Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("");
   const q = C.forecastDay;
   body.innerHTML = `
+    <div class="cu-start"><b>How to start</b><ol>
+      <li><b>Pipe:</b> pick the material and enter the inner radius and wall, or prefill them from a measured EPA lab pipe.</li>
+      <li><b>Results:</b> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
+      <li><b>Run:</b> choose the forecast day and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
+      <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p></div>
     <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
     <div class="callout warn cu-apply"><b>Use only within the model's scope.</b><ul>
       <li>Benzene in polyethylene pipe (HDPE or PEX) only. Not copper, PVC or other contaminants.</li>
@@ -462,6 +470,7 @@ function renderCustomCh2(body) {
 
     <h3 class="cu-h"><span>1</span>Pipe</h3>
     <div class="ctl"><label for="cu-mat">Material</label><select id="cu-mat">${Object.entries(M.materials).map(([k, l]) => `<option value="${k}" ${C.material === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    <p class="small cu-matnote"><b>HDPE and PEX share the same modelled parameter ranges.</b> The wall diffusivity and partition coefficient are drawn from one range pooled over EPA's HDPE and PEX lab pipes, so choosing the material does not change the prediction; it records that the pipe is polyethylene, which is in scope. Only the dimensions change the physics.</p>
     <div class="ctl"><label for="cu-preset">Prefill from</label><select id="cu-preset"><option value="">A measured EPA lab pipe (optional)…</option>${presets}</select></div>
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
@@ -511,6 +520,7 @@ function renderCustomCh2(body) {
   };
   [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); renderCh2(); }; });
   $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
+  $("#cu-example").onclick = loadCustomExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
   $("#cu-file").onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -552,6 +562,17 @@ async function runCustom() {
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
+}
+async function loadCustomExample() {
+  const C = S.custom;
+  if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the example?`)) return;
+  const g = S.meta.geometry_presets["HDPE A 3/4in"];
+  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
+  const text = await (await fetch("/api/custom/template.csv")).text();
+  if (await importCsvText(text)) {
+    C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Tick the confirmation below, then run.", ...C.notes.slice(1)];
+    renderCh2(); $("#cu-flushlog")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
 }
 async function importCsvText(text) {
   const C = S.custom;
@@ -852,7 +873,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+window.PM = { loadCustomExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.
@@ -882,7 +903,7 @@ function showIntro() {
 addEventListener("pm:ready", () => {
   const q = new URLSearchParams(location.search);
   let seen = false; try { seen = localStorage.getItem("pm-intro-seen") === "1"; } catch {}
-  if (!q.has("cinema") && !q.has("tour") && (!seen || q.has("intro"))) showIntro();
+  if (!q.has("cinema") && !q.has("tour") && !q.has("custom") && (!seen || q.has("intro"))) showIntro();
 });
 const CINEMA = new URLSearchParams(location.search).has("cinema");
 if (CINEMA) document.body.classList.add("cinema");
@@ -895,5 +916,6 @@ if (CINEMA) document.body.classList.add("cinema");
     window.dispatchEvent(new Event("pm:ready"));
     if (CINEMA) await import("./cinema.js");
     if (new URLSearchParams(location.search).has("tour")) tourGo(0);
+    else if (new URLSearchParams(location.search).has("custom")) { await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); }
   } catch (e) { $("#pipe-loading").textContent = "Backend unavailable: " + e.message; toast(e.message, true); }
 })();
