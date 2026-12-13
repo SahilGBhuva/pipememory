@@ -187,7 +187,7 @@ async function evidence() {
       <div class="ct">${r.WIN} · ${r.tie} · ${r.LOSS}</div></div>`; }).join("")}
     <div class="tkey"><span><i style="background:#7FB592"></i>optimizer better</span><span><i style="background:#4A514C"></i>no significant difference</span><span><i style="background:#C9774F"></i>optimizer worse</span></div>`;
   const hind = T.find((r) => r.baseline === "best_fixed_hindsight");
-  if (hind) $("#faq-lose").textContent = `In our benchmark, a fixed schedule chosen with hindsight beats the optimizer in ${hind.LOSS} of ${hind.WIN + hind.tie + hind.LOSS} settings and ties in ${hind.tie}. When the real pipe differs from the model, the forecast intervals cover the truth less often than they should. Both are reported in full in the repository.`;
+  if (hind) $("#faq-lose").textContent = `The optimizer picks a competitive schedule without knowing in advance which fixed schedule is best, but it does not beat the best fixed schedule. In our benchmark, the fixed schedule chosen with hindsight beats it in ${hind.LOSS} of ${hind.WIN + hind.tie + hind.LOSS} settings and ties in ${hind.tie}. When the real pipe differs from the model, 90% intervals cover the truth far less often than they should, for every strategy. Both are reported in full in the repository.`;
 }
 
 for (const [fn, el] of [[epaFigure, "#fig-phase"], [twins, "#twins"], [evidence, "#ev"]]) {
