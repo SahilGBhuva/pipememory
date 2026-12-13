@@ -2,7 +2,7 @@
 
   python video/voice.py --video out/silent.mp4 --music build/music.wav --out out/pipememory_final.mp4
 
-Takes go in video/voice/ as s01.m4a ... s14.m4a (wav, mp3 or aiff also work), or as a single
+Takes go in video/voice/ as s01.m4a ... s20.m4a (wav, mp3 or aiff also work), or as a single
 take called full.m4a that you read while watching the preview.
 """
 import argparse
@@ -17,11 +17,13 @@ ap.add_argument("--video", required=True)
 ap.add_argument("--music", required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--offset", type=float, default=0.0, help="shift a single full take by this many seconds")
+ap.add_argument("--voice-dir", default=str(ROOT / "voice"), help="folder of takes (default video/voice)")
+ap.add_argument("--duck-db", type=float, default=16.0, help="how far the music drops under each line")
 args = ap.parse_args()
 
 
 def take(name):
-    found = sorted(p for p in (ROOT / "voice").glob(name + ".*") if p.suffix.lower() in (".m4a", ".wav", ".mp3", ".aiff", ".aif"))
+    found = sorted(p for p in Path(args.voice_dir).glob(name + ".*") if p.suffix.lower() in (".m4a", ".wav", ".mp3", ".aiff", ".aif"))
     return found[0] if found else None
 
 
@@ -45,7 +47,25 @@ else:
         if d > room + 0.3:
             print(f"warning: {s['id']} is {d:.1f} s but its slot is {room:.1f} s; re-record a little faster")
 
-# high-pass, gentle compression, then each take delayed to its slot
+# the music drops by --duck-db under every line (from the takes' real lengths) and comes back between lines
+import numpy as np
+import wave
+SR = 48000
+raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", args.music, "-af", "loudnorm=I=-24:TP=-3:LRA=14", "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"],
+                     check=True, capture_output=True).stdout
+music = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
+spans = [(start, start + duration(path)) for path, start in placed]
+tt = np.arange(len(music)) / SR
+depth = np.zeros(len(music))
+for a0, a1 in spans:   # 0.35 s down before each line, 0.6 s back up after it
+    depth = np.maximum(depth, np.clip(np.minimum((tt - (a0 - 0.35)) / 0.35, ((a1 + 0.6) - tt) / 0.6), 0, 1))
+music *= (10 ** (-args.duck_db * depth / 20))[:, None]
+bed = Path(args.out).with_suffix(".bed.wav")
+with wave.open(str(bed), "wb") as w:
+    w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+    w.writeframes((np.clip(music, -1, 1) * 32767).astype("<i2").tobytes())
+
+# voice: high-pass, gentle compression, each take delayed to its slot, then brought to a steady -16 LUFS
 inputs, chains, labels = [], [], []
 for i, (path, start) in enumerate(placed, start=2):
     inputs += ["-i", str(path)]
@@ -54,10 +74,10 @@ for i, (path, start) in enumerate(placed, start=2):
                   f"acompressor=threshold=-20dB:ratio=2.5:attack=8:release=160:makeup=2,"
                   f"adelay={max(int(start * 1000), 0)}:all=1[v{i}]")
     labels.append(f"[v{i}]")
-chains.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,apad,asplit[voice][key]")
-chains.append("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.55[bed]")
-chains.append("[bed][key]sidechaincompress=threshold=0.02:ratio=5:attack=40:release=500[duck]")
-chains.append("[duck][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5:LRA=11[mix]")
+chains.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,loudnorm=I=-16:TP=-2:LRA=9,apad[voice]")
+chains.append("[1:a]aformat=sample_rates=48000:channel_layouts=stereo[bed]")
+chains.append("[bed][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5:LRA=11[mix]")
+args.music = str(bed)
 
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", args.video, "-i", args.music, *inputs,
                 "-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[mix]", "-c:v", "copy",
