@@ -30,3 +30,13 @@ Status: [V] = opened and read by us; [S] = seen in search results only; [P] = pa
 - [S] Foster et al. (2021), Deep Adaptive Design.
 - [S] Proctor et al. (2020), AWWA Water Science. Isaacson et al. (2021), ES:WR&T.
 - [S] MacArthur et al. (2026), AWWA Water Science (Louisville/Marshall; abstract only).
+
+## Added in the final neglectedness audit (2026-12-12)
+- Hart D, Rodriguez JS, Burkhardt J, et al. Quantifying hydraulic and water quality uncertainty to inform sampling of drinking water distribution systems. J Water Resour Plann Manage 2019;145(1). doi:10.1061/(ASCE)WR.1943-5452.0001005. PMC6733274.
+- Rodriguez JS, Bynum M, Laird C, Hart DB, Klise KA, Burkhardt J, Haxton T. Optimal sampling locations to reduce uncertainty in contamination extent in water distribution systems. J Infrastruct Syst 2021;27(3):04021026. doi:10.1061/(ASCE)IS.1943-555X.0000628. PMC9628260.
+- Haupert LM, McDonnell J, Martel K, Miles MD, Magnuson ML. Informing remediation of benzene contamination in drinking water distribution systems through multi-criteria decision analysis (Water-APT). J Hazard Mater Adv 2021;3:100013. doi:10.1016/j.hazadv.2021.100013. PMC10581403.
+- Schmidt et al. Predicting conditional maximum contaminant level exceedance probabilities for drinking water after wildfires with Bayesian regularized network ensembles. Machine Learning with Applications, Mar 2022. Wildfire Vulnerability Explorer: https://wildfirevulnerability.eemsonline.org/
+- Draper WM, Li N, Solomon GM, Heaney YC, Crenshaw RB, Hinrichs RL, Chandrasena REP. Organic chemical contaminants in water system infrastructure following wildfire. ACS ES&T Water 2022. doi:10.1021/acsestwater.1c00401. PMC9135032. (2,200 µg/L benzene, HDPE service line, sampled Jan 31 2019.)
+- Solomon GM et al. Fire and water: assessing drinking water contamination after a major wildfire. ACS ES&T Water 2021. doi:10.1021/acsestwater.1c00129. PMC8370107.
+- State Water Resources Control Board. 2025 California Safe Drinking Water Plan (adopted Dec 2, 2025). https://www.waterboards.ca.gov/drinking_water/safedrinkingwaterplan/docs/final-2025-sdwp.pdf
+- 40 CFR 141.61(a) (federal benzene MCL 0.005 mg/L); 40 CFR 141.50(a) (MCLG zero); 22 CCR §64444 (California benzene MCL 0.001 mg/L).
