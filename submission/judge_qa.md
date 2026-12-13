@@ -106,7 +106,7 @@ Final version, 2026-12-12. This replaces the earlier 21-question draft.
   - Residuals are autocorrelated (effective n about 31–42 of 62).
 - **In simulation:**
   - When the model is right, 90% intervals cover 0.84–0.92 across strategies [BENCH].
-  - Under model mismatch, coverage falls to 0.00–0.23 for every strategy (0.19 for the optimizer) [BENCH].
+  - Under model mismatch, coverage falls to 0.00–0.23 per strategy averaged over settings (0.00–0.44 in individual settings; optimizer 0.19 averaged, 0.03–0.34 by setting) [BENCH].
   - The optional structural ensemble raises coverage only near its member structures. For a wall thinner than any member, coverage is 0.77 against a 0.90 target, with only 11 of 30 cases flagged [FIX].
 - **Concede:** the intervals are honest only when the physics is right.
 

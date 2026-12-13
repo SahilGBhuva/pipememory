@@ -83,7 +83,7 @@ Full source-linked matrix: `submission/neglectedness_audit.md`.
 - **Simulation benchmark v2 (unfavourable in part).** 600 hidden truths, 12 settings.
   - Against back-to-back 72 h cycles the optimizer wins 12/12.
   - Against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant wins 0, ties 4, loses 8.
-  - Under model mismatch, 90% coverage is 0.00–0.23 for every strategy.
+  - Under model mismatch, 90% coverage is 0.00–0.23 per strategy averaged over settings, and at most 0.44 in any single setting.
   - I recomputed these from the raw rows. See `results/benchmark_v2_analysis.md`.
 - **Engine tests.** The main session's tests plus independent adversarial tests (`tests/test_adversarial_engine.py`). Findings and their fix status are in `results/adversarial_engine_findings.md`.
 
@@ -100,4 +100,4 @@ See `limitations_register.md`. The non-negotiable rules are:
 
 1. The WRF 5106 CONOPS plan and report may already contain quantitative sampling-time guidance. They are paywalled and unverified.
 2. There is no field validation, and no public pipe-level field time series exists.
-3. *Resolved, unfavourable:* benchmark v2 includes mismatch cases. Under mismatch the optimizer is no better than the best fixed schedule (one large loss at budget 5), and all strategies under-cover. These results are reported.
+3. *Resolved, unfavourable:* benchmark v2 includes mismatch cases. Under mismatch the optimizer is no better than the best fixed schedule (one large loss at budget 5), and all strategies under-cover (90% coverage at most 0.44 in any setting). These results are reported.

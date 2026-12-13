@@ -173,7 +173,7 @@ Drop "still": the line was dry, then refilled, flushed and stagnated, so the con
 - **What is not yet shown:**
   - No field validation (no public field time series exists).
   - EPA physics did **not** reproduce an independent lab dataset (Huang 2018). The tool flags this as model mismatch from the third sample.
-  - In simulation (600 hidden truths, 12 settings), the optimizer beats back-to-back 72 h sampling in 12/12 settings, but against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant does worse (0/4/8). Under model mismatch, 90% intervals cover only 0.00–0.23 for every strategy (`results/benchmark_v2_analysis.md`, independently recomputed).
+  - In simulation (600 hidden truths, 12 settings), the optimizer beats back-to-back 72 h sampling in 12/12 settings, but against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant does worse (0/4/8). Under model mismatch, 90% intervals cover only 0.00–0.23 per strategy averaged over settings (at most 0.44 in any single setting) (`results/benchmark_v2_analysis.md`, independently recomputed).
 - **Adoption path:** a supplemental planning aid used by engineers alongside required sampling, with lab-validated parameters for more pipe materials.
 
 ---
