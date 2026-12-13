@@ -291,7 +291,7 @@ function drawEvidence() {
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
   $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? "Stagnation tests · your measurements" : "Stagnation tests · simulated site";
-  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : "dots = lab results · shaded band = forecast range for a 72-h test started on that day";
+  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : "dots = lab results (measured) · amber band = simulated forecast for a 3-day standing test started on that day";
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
     : S.mode === "custom"
@@ -638,16 +638,16 @@ function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-
 async function renderHistList() {
   const r = R(), box = $("#hist-list"); box.innerHTML = "";
   const d = r.diagnostics;
-  $("#ch3-diag").innerHTML = `<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "some simulated pasts explain the measurements within lab error, but several quite different ones do. Their disagreement is the uncertainty in the forecast."}</p>
+  $("#ch3-diag").innerHTML = `<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
     <div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">possible pasts simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
-    <div><div class="v">${d.mismatch ? "detected" : "none detected"}</div><div class="l">model mismatch: can any past explain the data?</div></div></div>
+    <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
     <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : ""}; non-detects are censored at DL ${d.dl} ${U()}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.</p></details>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
     row.innerHTML = `<canvas></canvas><div><div class="t"><span style="color:${HIST_COLORS[i]}">●</span> History ${i + 1}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days</div>
-      <div class="m">match ${fmt(h.rel_weight, 2)} (1 = best match) · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}</div></div>`;
+      <div class="m">fits ${Math.round(100 * h.rel_weight)}% as well as the best match · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}</div></div>`;
     row.onclick = () => selectHist(i); box.appendChild(row);
   }
   await Promise.all(r.histories.map(async (h, i) => {
@@ -693,7 +693,7 @@ function drawCandidates() {
     const y = d3.scaleLinear([0, d3.max(c, (d) => d.reduction) * 1.15 || 1], [H - m.b, m.t]);
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(3, "~g").tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("taller = more useful to analyse (expected, relative score)");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("taller = more useful if analysed alone (expected, relative score)");
     svg.append("text").attr("class", "axlabel").attr("x", W - m.r).attr("y", H - 2).attr("text-anchor", "end").text("extraction day");
     const rank = Object.fromEntries(r.plan.map((p) => [p.day, p.rank]));
     svg.selectAll("rect.b").data(c).join("rect").attr("x", (d) => x(d.day)).attr("width", x.bandwidth()).attr("y", (d) => y(Math.max(0, d.reduction))).attr("height", (d) => y(0) - y(Math.max(0, d.reduction)))
@@ -710,7 +710,7 @@ function drawCandidates() {
     const every = Math.max(1, Math.ceil(22 / x.bandwidth())); // thin the day labels when cells are narrow (phones)
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(starts.filter((_, i) => i % every === 0)).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat(TAU_LABEL).tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("darker = more useful test (expected, relative) · flush day × hours standing");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("darker = more useful (expected) · across: flush day · down: standing");
     svg.selectAll("rect.c").data(r.candidates).join("rect").attr("x", (d) => x(d.t_start)).attr("y", (d) => y(d.tau)).attr("width", x.bandwidth()).attr("height", y.bandwidth())
       .attr("fill", (d) => col(Math.max(0, d.reduction))).attr("stroke", (d) => (chosen[`${d.t_start}|${d.tau}`] ? "var(--teal)" : "none")).attr("stroke-width", 1.5)
       .on("mousemove", (e, d) => showTip(e, `<b>Flush day ${d.t_start}, ${TAU_LABEL(d.tau)} stagnation</b><br>information value ${fmt(d.reduction)} (relative)<br>information ${fmt(d.eig_bits)} bits`)).on("mouseleave", hideTip);
@@ -718,12 +718,12 @@ function drawCandidates() {
       .attr("x", (d) => x(d.t_start) + x.bandwidth() / 2).attr("y", (d) => y(d.tau) + y.bandwidth() / 2 + 3.5).attr("text-anchor", "middle").text((d) => chosen[`${d.t_start}|${d.tau}`]);
   }
 }
-function plainWhy() {
+function plainWhy(rank) {
   const o = S.mode === "epa" ? "qoi_var" : LS().objective;
-  return "In plain words: " + ({ qoi_var: "its result is expected to narrow the forecast more than the other candidate tests, given the tests ranked before it.",
-    exceed: "its result is expected to do most to settle whether the forecast exceeds the threshold.",
-    history_var: "its result is expected to best pin down how much benzene got in and for how long.",
-    eig: "its result is expected to best tell the competing histories apart." })[o] + "";
+  const goal = ({ qoi_var: "narrow the forecast", exceed: "settle whether the forecast exceeds the threshold",
+    history_var: "pin down how much benzene got in and for how long", eig: "tell the competing histories apart" })[o];
+  return "In plain words: " + (rank === 1 ? `of all the candidate tests, its result is expected to do most to ${goal}.`
+    : `if the test${rank > 2 ? "s" : ""} ranked above ${rank > 2 ? "are" : "is"} also done, this one is expected to add the most of what is left to ${goal}.`) + " (Model estimate.)";
 }
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
@@ -741,8 +741,8 @@ function renderCh4() {
   $("#budget").value = epa ? S.epa.budget : LS().budget; $("#budget-v").textContent = $("#budget").value;
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
-    ? `<b>In short:</b> lab analyses cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (90%, simulated).</span>`
-    : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (90%, simulated; modelled P(> ${LS().threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).</span>`;
+    ? `<b>In short:</b> lab analyses cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (the model's 90% range: a forecast, not a measurement).</span>`
+    : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (the model's 90% range: a forecast, not a measurement). If the model is right, the chance of exceeding ${LS().threshold} µg/L is ${(() => { const v = r.qoi.p_exceed; return v == null || !isFinite(v) ? "unknown" : v < 0.01 ? "below 1%" : v > 0.99 ? "above 99%" : "about " + Math.round(100 * v) + "%"; })()}.</span>`;
   drawCandidates();
   const B = epa ? S.epa.budget : LS().budget, n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
   const reason = r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty";
@@ -751,9 +751,11 @@ function renderCh4() {
       <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
       <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
       <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information."}</div></div>`;
-  $("#plan").innerHTML = sum + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
+  const byDate = epa ? [] : [...r.plan].sort((x, y) => x.t_start - y.t_start);
+  const orderNote = !epa && byDate.some((p, i) => p !== r.plan[i]) ? `<p class="small"><b>Numbers show usefulness, not the order to do them.</b> Every test flushes the pipe, so carry them out by date: ${byDate.map((p) => "day " + p.t_start).join(", ")}.</p>` : "";
+  $("#plan").innerHTML = sum + orderNote + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
-      <div class="plain">${plainWhy()}</div>
+      <div class="plain">${plainWhy(p.rank)}</div>
       <details class="more"><summary>The model's reasoning and scores</summary><div class="why">${p.why}</div></details>
       ${p.rank === 1 ? (S.mode === "custom" ? `<div class="acts"><button class="btn primary" data-addplan="${p.t_start}|${p.tau}" ${S.custom.stale ? "disabled" : ""}>Add this test to my table</button> <span class="note">Enter the lab result when it arrives, then run again.</span></div>`
         : `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>`) : ""}
@@ -779,8 +781,8 @@ async function reveal(key) {
   const lab = (p) => (p ? (S.mode === "epa" ? "day " + p.day : "day " + p.t_start + " · " + TAU_LABEL(p.tau)) : "none left");
   const out = { key, value: got.value, q0, q1, w0, w1, before: lab(firstBefore), after: lab(nxt) };
   $("#reveal-out").innerHTML = `<div class="callout ok"><b>${S.mode === "epa" ? `MEASURED (EPA): day ${key} = ${fmt(got.value)} mg/L.` : `SIMULATED result: ${got.value == null ? "non-detect (< " + got.dl + ")" : fmt(got.value) + " µg/L"}.`}</b> The histories were re-weighted.<br>
-    <span class="change">90% forecast: <span class="from">${fmtR(q0.q05, q0.q95)}</span> → <span class="to">${fmtR(q1.q05, q1.q95)}</span> ${U()} (top of range ÷ bottom: ×${fmt(w0, 3)} → ×${fmt(w1, 3)})</span><br>
-    ${w1 < w0 ? "The forecast range got narrower: this result taught the model something." : "The forecast range did not narrow: this result did not help separate the possible pasts. That can happen."}<br><span class="change">Top-ranked next test: <span class="from">${out.before}</span> → <span class="to">${out.after}</span></span></div>`;
+    <span class="change">90% forecast: <span class="from">${fmtR(q0.q05, q0.q95)}</span> → <span class="to">${fmtR(q1.q05, q1.q95)}</span> ${U()} (before, the top of the range was ${fmt(w0, 2)}× the bottom; now ${fmt(w1, 2)}×)</span><br>
+    ${w1 < w0 ? "The forecast range got narrower after this result." : "The forecast range did not narrow. A surprising result can widen it, which can mean the earlier forecast was too confident."}<br><span class="change">Top-ranked next test: <span class="from">${out.before}</span> → <span class="to">${out.after}</span></span></div>`;
   toast("New observation added · histories re-weighted · plan recomputed");
   window.dispatchEvent(new CustomEvent("pm:reveal", { detail: out }));
   return out;
@@ -795,11 +797,11 @@ function renderCh5() {
   $("#ch5-intro").innerHTML = epa
     ? `<b>What you are looking at:</b> several ways of choosing the same ${r.budget} extra analyses. Each bar is the model's <b>prediction</b> of how much uncertainty in the day-27 forecast would be left afterwards: <b>a shorter bar is better</b>. These are expectations, not results. The check against real measurements is the table below.
       <details class="more"><summary>How the predicted scores are computed</summary><p class="small">Preposterior Monte Carlo: the model simulates possible lab results for each strategy and averages the remaining forecast uncertainty. Treat it as a <em>relative</em> ranking, not a calibrated error: in simulated tests drawn from the model's own prior, the realised error was 1.3–1.5× the expected value, and it is larger when the model is wrong. All strategies start from the same data and choose from the same candidates.</p></details>`
-    : `<b>What you are looking at:</b> several ways of choosing the same ${r.budget} tests. Each bar is the model's <b>prediction</b> of how much uncertainty would be left afterwards: <b>a shorter bar is better</b>. It is an expectation from the model, not a measured result.${(() => { const o = st.find((s) => s.key === "optimizer"), b = st.filter((s) => s.key !== "optimizer" && s[key] < o?.[key]); return o && b.length ? ` <b>Here ${b.map((s) => s.name).join(" and ")} score${b.length > 1 ? "" : "s"} better than the optimizer:</b> it picks tests one at a time (greedy), which is not guaranteed to find the best set.` : ""; })()}
+    : `<b>What you are looking at:</b> several ways of choosing the same ${r.budget} tests. Each bar compares the model's <b>predicted</b> uncertainty left after that strategy's tests (a relative score that can be negative): <b>a shorter bar is better</b>. Bar length shows the gap from the lowest score, not an amount of uncertainty. It is an expectation from the model, not a measured result.${(() => { const o = st.find((s) => s.key === "optimizer"), b = st.filter((s) => s.key !== "optimizer" && s[key] < o?.[key]); return o && b.length ? ` <b>Here ${b.map((s) => s.name).join(" and ")} score${b.length > 1 ? "" : "s"} better than the optimizer:</b> it picks tests one at a time (greedy), which is not guaranteed to find the best set. By the model's own score, the recommended plan is not the best here: consider the higher-scoring plan too, and have any choice checked by a qualified engineer.` : ""; })()}
       <details class="more"><summary>How the predicted scores are computed</summary><p class="small">Each score is the model's expected objective after the strategy's tests, counting only what the measurements teach (not the flushing), so negative values are possible. Treat it as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.</p></details>`;
-  $("#strat").innerHTML = `<div class="subhead">Predicted: uncertainty left after testing (model expectation; shorter is better) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
-      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${s[key].toFixed(3)}</span>
-      <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
+  $("#strat").innerHTML = `<div class="subhead">${epa ? "Predicted: uncertainty left after testing (model expectation; shorter is better)" : "Predicted score (model expectation, relative; shorter is better)"} · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
+      <span class="nm">${s.name.replace(" strawman", " rule (weak comparison)")}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${s[key].toFixed(3)}</span>
+      <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (one random draw)" : ""}</span></div>`).join("");
   if (epa) renderBench(); else if (S.mode === "custom") $("#bench").innerHTML = `<p class="small">These scores are the model's own expectations for <b>your</b> line, not measured performance. Measured performance against real held-out data is shown in <b>EPA lab evidence</b> mode; under model mismatch the expectations can be badly wrong.</p>`; else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
 }
 async function loadBench(b) {
