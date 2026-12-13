@@ -22,7 +22,7 @@
 
 <nav class="nav" id="nav" aria-label="Primary">
   <a class="mark" href="/" aria-label="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
-  <div class="links"><a href="#problem">Problem</a><a href="#wall">The wall</a><a href="#method">Method</a><a href="#evidence">Evidence</a><a href="#limits">Limits</a></div>
+  <div class="links"><a href="#problem">Problem</a><a href="#why">Why it matters</a><a href="#wall">The wall</a><a href="#method">Method</a><a href="#evidence">Evidence</a><a href="#sources">Sources</a></div>
   <div class="acts"><a class="pill" href="/app?tour">Guided demo</a><a class="pill go" href="/app">Open the investigation <span class="arr">→</span></a></div>
 </nav>
 
@@ -36,12 +36,15 @@
       <p class="fine">Decision support for engineers. It does not certify water as safe or replace required regulatory sampling.</p>
     </div>
     <figure class="photo rv" style="margin:0">
-      <img id="hero-img" alt="A chimney standing among the ruins of a burned home in Paradise, California, eight months after the 2018 Camp Fire."
-        src="https://commons.wikimedia.org/wiki/Special:FilePath/Paradise_after_the_Camp_Fire%2C_July_2019-7436.jpg?width=1600">
-      <figcaption class="credit">Paradise, California, July 2019<br>Photo <a href="https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg" target="_blank" rel="noopener">Frank Schulenburg</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></figcaption>
+      <picture>
+        <source type="image/webp" srcset="/img/paradise-2019-chimney-1100.webp 1100w, /img/paradise-2019-chimney-2000.webp 2000w" sizes="(max-width: 1100px) 100vw, 620px">
+        <img id="hero-img" src="/img/paradise-2019-chimney-1400.jpg" width="1400" height="875" fetchpriority="high"
+          alt="A chimney standing among the ruins of a burned home in Paradise, California, eight months after the 2018 Camp Fire.">
+      </picture>
+      <figcaption class="credit">Paradise, California, July 2019<br>Photo <a href="https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg" target="_blank" rel="noopener">Frank Schulenburg</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, resized and cropped</figcaption>
       <div class="specimen" aria-live="polite">
         <span class="prov sim">Simulated · solver output</span>
-        <h4>Benzene held in the wall</h4>
+        <h3>Benzene held in the wall</h3>
         <div class="row"><canvas id="hero-ring" aria-label="Computed cross-section of a pipe wall"></canvas>
           <dl><div><dt>Pipe</dt><dd id="hr-pipe">¾″ HDPE</dd></div><div><dt>In the wall, per cm</dt><dd id="hr-wall">…</dd></div><div><dt>Penetration (10% of surface)</dt><dd id="hr-depth">…</dd></div></dl></div>
         <div class="cap" id="hr-cap">Computing…</div>
@@ -63,6 +66,27 @@
       <div><div class="v">2,217<small>µg/L</small></div><div class="l">benzene reported in Paradise's water after the 2018 Camp Fire.</div><div class="src">Field reports compiled in research/field_context_and_protocols.md</div></div>
       <div><div class="v">5<small>µg/L</small></div><div class="l">US federal limit for benzene in drinking water. California's is 1 µg/L.</div><div class="src">EPA MCL; California MCL</div></div>
       <div><div class="v">8+</div><div class="l">US wildfires known to have contaminated drinking-water distribution systems.</div><div class="src">EPA 817-F-21-011 and field reports</div></div>
+    </div>
+  </section>
+
+
+  <section class="s" id="why">
+    <div class="k2 rv">Why it matters</div>
+    <h2 class="rv">The fire leaves the news. <em>The benzene stays in the plastic.</em></h2>
+    <div class="split rv">
+      <h3>Eleven weeks after the Camp Fire, one HDPE service line in Paradise still held 2,200 µg/L of benzene.</h3>
+      <div><p>That line had already been through two rounds of flushing, standing and testing (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9135032/" target="_blank" rel="noopener">Draper et al. 2022</a>). By then the cameras had gone. What remained was slow, expensive work: utilities deciding, sample by sample, which lines were still releasing benzene and when to test them again.</p></div>
+    </div>
+    <div class="judge rv">
+      <div><div class="q">Importance</div><h3>Why it matters if this works</h3>
+        <p>At least eight US wildfires have contaminated drinking-water systems with benzene, a known human carcinogen with a federal limit of 5 µg/L. Plastic walls can release it for weeks, so a test at the wrong time can miss a rebound, and every extra analysis uses scarce lab capacity during recovery.</p>
+        <p class="pot">If adopted, it could help utilities find persistent contamination with fewer wasted analyses. That is a potential benefit; we have not measured it in the field.</p></div>
+      <div><div class="q">Neglectedness</div><h3>What is missing today</h3>
+        <p>EPA researchers supply the wall physics and have used it deterministically. EPA's 2021 guidance lists 8, 24, 48 and 72-hour stagnations but gives no rule for choosing among them. Network tools such as WNTR, EPANET-MSX and TEVA-SPOT have no wall reservoir.</p>
+        <p class="pot">We found no open tool that combines wall physics, uncertain histories, censored non-detects and budgeted, adaptive choice of the next test. That does not mean no one works nearby; our search and its gaps are documented.</p></div>
+      <div><div class="q">Tractability</div><h3>Why it can be done now</h3>
+        <p>It runs today on EPA's public laboratory data, in a browser, in under a second per analysis. The physics reproduces all ten published EPA model curves, and the method is open code that an engineer can inspect.</p>
+        <p class="pot">The next step is field data: utility sampling records would test whether the recommendations hold outside the lab.</p></div>
     </div>
   </section>
 
@@ -136,6 +160,31 @@
     </div>
   </section>
 
+
+  <section class="s" id="sources">
+    <div class="k2 rv">Sources and evidence</div>
+    <h2 class="rv">Read the research <em>behind every number.</em></h2>
+    <div class="srcs rv">
+      <div><h3>Primary research</h3><ul>
+        <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10569255/" target="_blank" rel="noopener">Haupert et al. 2023, <i>Benzene Diffusion and Partitioning in Contaminated Drinking Water Pipes under Stagnant Conditions</i></a>, ACS ES&amp;T Water. Full text; <a href="https://doi.org/10.1021/acsestwater.3c00040" target="_blank" rel="noopener">doi:10.1021/acsestwater.3c00040</a></li>
+        <li><a href="https://catalog.data.gov/dataset/sorption-modeling-data-for-benzene-in-polyethylene-pipe" target="_blank" rel="noopener">EPA dataset: sorption modeling data for benzene in polyethylene pipe</a> (public domain), <a href="https://doi.org/10.23719/1528322" target="_blank" rel="noopener">doi:10.23719/1528322</a></li>
+        <li><a href="https://www.epa.gov/system/files/documents/2021-09/addressing-contamination-of-drinking-water-distribution-systems-from-volatile-organic-compounds-after-wildfires_508.pdf" target="_blank" rel="noopener">EPA 2021, Addressing contamination of drinking water distribution systems from VOCs after wildfires</a> (EPA 817-F-21-011)</li>
+        <li><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9135032/" target="_blank" rel="noopener">Draper et al. 2022, <i>Organic Chemical Contaminants in Water System Infrastructure Following Wildfire</i></a>, ACS ES&amp;T Water 2(2):357–366. Source of the 11-week Camp Fire measurement</li>
+        <li><a href="https://www.asce.org/publications-and-news/civil-engineering-source/civil-engineering-magazine/issues/magazine-issue/article/2021/01/response-team-investigates-wildfire-damage-to-buried-drinking-water-infrastructure/" target="_blank" rel="noopener">ASCE 2021, response team investigates wildfire damage to buried drinking-water infrastructure</a></li>
+      </ul></div>
+      <div><h3>Our evidence, in full</h3><ul>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/epa_validation.md" target="_blank" rel="noopener">EPA validation</a>: code verification and retrospective lab holdout</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/table_s1_geometry_check.md" target="_blank" rel="noopener">Measured pipe geometry check</a> (SI Table S1)</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/benchmark_v2_analysis.md" target="_blank" rel="noopener">Benchmark against six schedules</a>, including losses</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/history_ambiguity.md" target="_blank" rel="noopener">Same result, different futures</a>: history ambiguity</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/structural_uncertainty.md" target="_blank" rel="noopener">Structural uncertainty and model mismatch</a></li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/results/independent_huang2018.md" target="_blank" rel="noopener">Independent dataset where the model fails</a> (Huang 2018)</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/research/competitor_matrix.md" target="_blank" rel="noopener">Competitor matrix</a>: who works on what, and the gaps in our search</li>
+        <li><a href="https://github.com/SahilGBhuva/pipememory/blob/main/submission/limitations_register.md" target="_blank" rel="noopener">Limitations register</a></li>
+      </ul></div>
+    </div>
+  </section>
+
   <section class="close">
     <h2 class="rv">Open the investigation.</h2>
     <div class="cta rv"><a class="pill go lg" href="/app">Start with real EPA data <span class="arr">→</span></a><a class="pill lg" href="/app?tour">Take the guided demo</a></div>
@@ -147,7 +196,7 @@
     <div class="foot">
       <div><h5>Pipememory</h5><p>An open research prototype built for the Non-Trivial Blind Spot Hackathon 2026. Decision support only: it does not certify drinking water as safe.</p><p><a href="https://github.com/SahilGBhuva/pipememory" target="_blank" rel="noopener">Source code on GitHub</a></p></div>
       <div><h5>Science</h5><p>Haupert et al. 2023, ACS ES&amp;T Water, <a href="https://doi.org/10.1021/acsestwater.3c00040" target="_blank" rel="noopener">doi:10.1021/acsestwater.3c00040</a>. Cited, not redistributed.</p><p>EPA dataset (public domain), <a href="https://doi.org/10.23719/1528322" target="_blank" rel="noopener">doi:10.23719/1528322</a>.</p></div>
-      <div><h5>Credits</h5><p>Hero photograph: Frank Schulenburg, Wikimedia Commons, CC BY-SA 4.0.</p><p>Built with AI assistance; see the repository's AI-usage disclosure.</p></div>
+      <div><h5>Credits</h5><p>Hero photograph: <a href="https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg" target="_blank" rel="noopener">“Paradise after the Camp Fire, July 2019”</a> by Frank Schulenburg, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>; resized and cropped. See web/img/CREDITS.md.</p><p>Built with AI assistance; see the repository's AI-usage disclosure.</p></div>
     </div>
     <div class="wordmark" aria-hidden="true">pipe<em>memory</em></div>
   </div>

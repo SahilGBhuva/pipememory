@@ -153,7 +153,7 @@ async function twins() {
   const box = $("#twins"); box.innerHTML = "";
   hs.forEach(([k, title], i) => {
     const h = pair[k], el = document.createElement("div"); el.className = "twin";
-    el.innerHTML = `<canvas></canvas><div><span class="prov sim">Simulated</span><h4>${title}</h4><dl>
+    el.innerHTML = `<canvas></canvas><div><span class="prov sim">Simulated</span><h3>${title}</h3><dl>
       <dt>Exposure</dt><dd>${fmt(h.C_exp)} µg/L · ${fmt(h.T_exp_days)} d</dd>
       <dt>Depth reached in the wall</dt><dd>${depth10(frs[i], atFlush[i].Cp).toFixed(1)} mm</dd>
       <div class="sep"></div>

@@ -359,7 +359,7 @@ function ringCanvas(cv, Cp, fr, scaleMax, size = 58) {
     const [r, gg, b] = contaminationColor(t);
     g.beginPath(); g.arc(s / 2, s / 2, fr.r_faces[j + 1] * k, 0, Math.PI * 2); g.fillStyle = `rgb(${r * 255},${gg * 255},${b * 255})`; g.fill();
   }
-  g.beginPath(); g.arc(s / 2, s / 2, fr.inner_radius_cm * k, 0, Math.PI * 2); g.fillStyle = "#FBFAF6"; g.fill();
+  g.beginPath(); g.arc(s / 2, s / 2, fr.inner_radius_cm * k, 0, Math.PI * 2); g.fillStyle = document.body.classList.contains("cinema") ? "#171B19" : "#FBFAF6"; g.fill();
   g.strokeStyle = "rgba(27,31,28,.3)"; g.lineWidth = 0.6; g.stroke();
 }
 function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start") || fr.frames.at(-1); }

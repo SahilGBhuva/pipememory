@@ -39,7 +39,7 @@ h1 em { font-style: italic; color: var(--forest); font-weight: 360; }
 .specimen { position: absolute; left: 24px; bottom: 24px; width: 330px; background: rgba(23,27,25,.92); color: #ECE9E1; border-radius: 12px; padding: 18px 20px 16px;
   backdrop-filter: blur(10px); box-shadow: 0 30px 70px -25px rgba(0,0,0,.6); }
 .specimen .prov.sim { color: #A9B0D8; }
-.specimen h4 { font: 400 22px/1.15 var(--serif); margin: 10px 0 12px; letter-spacing: -.01em; }
+.specimen h3 { font: 400 22px/1.15 var(--serif); margin: 10px 0 12px; letter-spacing: -.01em; }
 .specimen .row { display: grid; grid-template-columns: 128px 1fr; gap: 16px; align-items: center; }
 .specimen canvas { width: 128px; height: 128px; display: block; }
 .specimen dl { margin: 0; display: grid; gap: 8px; font-size: 13px; }
@@ -63,6 +63,23 @@ h2 em { font-style: italic; color: var(--forest); }
 .facts .v small { font: 400 18px var(--sans); color: var(--ink-3); margin-left: 6px; letter-spacing: 0; }
 .facts .l { margin-top: 12px; font-size: 16px; color: var(--ink-2); max-width: 28ch; }
 .facts .src { margin-top: 8px; font-size: 13px; color: var(--ink-3); }
+
+/* ---------- judging questions ---------- */
+.judge { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 72px; border-top: 1px solid var(--ink); }
+.judge > div { padding: 28px 32px 8px 0; }
+.judge > div + div { padding-left: 32px; border-left: 1px solid var(--rule); }
+.judge .q { font: 500 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--forest); }
+.judge h3 { font: 380 30px/1.15 var(--serif); letter-spacing: -.015em; margin: 14px 0 16px; }
+.judge p { font-size: 17px; line-height: 1.6; color: var(--ink-2); margin: 0 0 14px; }
+.judge p.pot { font-size: 15px; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 12px; }
+
+/* ---------- sources ---------- */
+.srcs { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; border-top: 1px solid var(--ink); padding-top: 28px; }
+.srcs h3 { font: 380 26px/1.2 var(--serif); margin: 0 0 16px; letter-spacing: -.01em; }
+.srcs ul { list-style: none; margin: 0; padding: 0; }
+.srcs li { padding: 14px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.srcs a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule-2); transition: border-color .2s, color .2s; }
+.srcs a:hover { color: var(--forest); border-color: var(--forest); }
 
 /* ---------- live figure: the wall gives it back ---------- */
 .fig { margin-top: 64px; background: var(--card); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule); padding: 36px 40px 30px; }
@@ -91,7 +108,7 @@ h2 em { font-style: italic; color: var(--forest); }
 .twins { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 64px; }
 .twin { background: var(--card); border-radius: 6px; box-shadow: 0 0 0 1px var(--rule); padding: 30px 32px 28px; display: grid; grid-template-columns: 180px 1fr; gap: 30px; align-items: center; }
 .twin canvas { width: 180px; height: 180px; }
-.twin h4 { font: 380 26px/1.15 var(--serif); margin: 0 0 14px; letter-spacing: -.01em; }
+.twin h3 { font: 380 26px/1.15 var(--serif); margin: 0 0 14px; letter-spacing: -.01em; }
 .twin dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 10px 18px; font-size: 15px; color: var(--ink-2); }
 .twin dd { margin: 0; font: 17px var(--mono); color: var(--ink); text-align: right; }
 .twin dd.hi { color: var(--ember); }
@@ -160,9 +177,9 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
 @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } .photo img { transition: none; } html { scroll-behavior: auto; } }
 
 @media (max-width: 1100px) {
-  .hero, .split, .fig-grid, .twins, .twin { grid-template-columns: 1fr; }
-  .facts, .steps, .ev { grid-template-columns: 1fr; }
-  .facts > div + div, .steps > div + div, .ev > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .hero, .split, .fig-grid, .twins, .twin, .srcs { grid-template-columns: 1fr; }
+  .facts, .steps, .ev, .judge { grid-template-columns: 1fr; }
+  .facts > div + div, .steps > div + div, .ev > div + div, .judge > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
   .nav .links { display: none; }
   .trow { grid-template-columns: 1fr; gap: 6px; }
   .foot { grid-template-columns: 1fr; }

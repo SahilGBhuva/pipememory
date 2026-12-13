@@ -21,7 +21,7 @@ body.cinema .play { width: 40px; height: 40px; }
 
 /* evidence chart becomes a floating overlay when a scene asks for it */
 body.cinema .evidence { position: fixed; right: 56px; top: 150px; width: 860px; height: 470px; padding: 18px 22px 10px 12px;
-  background: rgba(7, 13, 24, .86); border: 1px solid var(--rule-2); border-radius: 10px; backdrop-filter: blur(10px);
+  background: rgba(23,27,25, .86); border: 1px solid var(--rule-2); border-radius: 10px; backdrop-filter: blur(10px);
   opacity: 0; transform: translateX(30px); transition: opacity .7s var(--ease), transform .7s var(--ease); pointer-events: none; z-index: 5; }
 body.cinema.show-ev .evidence { opacity: 1; transform: none; }
 body.cinema .evidence .head { font-size: 17px; }
@@ -39,7 +39,7 @@ body.cinema .axlabel, body.cinema .plan-num, body.cinema .thr-l { font-size: 14p
 .cine-fade.out { opacity: 0; transform: translateY(12px); }
 
 /* right-side panels */
-.cine-panel { position: fixed; right: 56px; top: 150px; width: 860px; z-index: 6; background: rgba(7, 13, 24, .88);
+.cine-panel { position: fixed; right: 56px; top: 150px; width: 860px; z-index: 6; background: rgba(23,27,25, .88);
   border: 1px solid var(--rule-2); border-radius: 10px; padding: 26px 30px; backdrop-filter: blur(10px);
   opacity: 0; transform: translateX(30px); transition: opacity .7s var(--ease), transform .7s var(--ease); pointer-events: none; }
 .cine-panel.on { opacity: 1; transform: none; }
@@ -73,7 +73,7 @@ body.cinema .axlabel, body.cinema .plan-num, body.cinema .thr-l { font-size: 14p
 .cine-bars .nm { color: var(--ink-2); }
 .cine-sub { font-family: var(--mono); font-size: 13.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin: 22px 0 6px; }
 .cine-caveat { font-size: 14.5px; color: var(--ink-3); margin-top: 12px; line-height: 1.45; }
-.cine-end { position: fixed; inset: 0; display: grid; place-items: center; z-index: 8; background: rgba(5, 10, 19, .82); opacity: 0; pointer-events: none; transition: opacity .9s var(--ease); }
+.cine-end { position: fixed; inset: 0; display: grid; place-items: center; z-index: 8; background: rgba(17,20,18,.86); opacity: 0; pointer-events: none; transition: opacity .9s var(--ease); }
 .cine-end.on { opacity: 1; }
 .cine-end .in { width: 1480px; }
 .cine-end .brand2 { font-family: var(--mono); letter-spacing: .3em; font-size: 20px; color: var(--ink-2); }
@@ -95,7 +95,7 @@ body.cinema .profile { transition: opacity .5s var(--ease); }
 body.cinema.panel-on .profile, body.cinema.panel-on .stage-sub { opacity: 0; }
 /* legibility: scrim behind the caption so the pipe never fights the text */
 body.cinema .stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
-  background: linear-gradient(90deg, rgba(7,13,24,.92) 0%, rgba(7,13,24,.9) 40%, rgba(7,13,24,0) 54%); opacity: 0; transition: opacity .8s var(--ease); }
+  background: linear-gradient(90deg, rgba(23,27,25,.92) 0%, rgba(23,27,25,.9) 40%, rgba(23,27,25,0) 54%); opacity: 0; transition: opacity .8s var(--ease); }
 body.cinema.panel-on .stage::after { opacity: 1; }
 body.cinema .stage-hud, body.cinema .profile, body.cinema .legend, body.cinema .readouts { z-index: 2; }
 body.cinema .evidence .head { flex-wrap: wrap; row-gap: 6px; }
@@ -107,7 +107,7 @@ body.cinema #toast { display: none; }
 body.cinema .cine-panel { width: 940px; }
 .cine-warn { font-size: 16px; color: var(--amber); border-left: 2px solid var(--amber); padding: 4px 0 4px 12px; margin-top: 12px; line-height: 1.4; }
 /* review pass: scrim only behind the caption block; legend off while panels are up */
-body.cinema .stage::after { background: linear-gradient(0deg, rgba(7,13,24,.94) 0%, rgba(7,13,24,.9) 30%, rgba(7,13,24,0) 47%);
+body.cinema .stage::after { background: linear-gradient(0deg, rgba(23,27,25,.94) 0%, rgba(23,27,25,.9) 30%, rgba(23,27,25,0) 47%);
   -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 44%, transparent 56%); mask-image: linear-gradient(90deg, #000 0%, #000 44%, transparent 56%); }
 body.cinema .legend { width: 430px; transition: opacity .5s var(--ease); }
 body.cinema.panel-on .legend { opacity: 0; }
