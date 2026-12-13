@@ -28,6 +28,13 @@ At best, fewer wasted lab analyses and a quantified rebound risk for each line b
 
 ## Neglectedness and novelty
 
+*Final audit with a source-linked matrix: `submission/neglectedness_audit.md`.* Three findings must shape every answer:
+- Rodriguez et al. 2021 already does budgeted, Bayesian-updated sampling design for unknown-history contamination, but in flowing networks, choosing locations, with binary detections.
+- Schmidt et al. 2022 (the Wildfire Vulnerability Explorer) already gives probabilistic post-wildfire benzene exceedance, but as a spatial map.
+- EPA ORD slides already make deterministic single-sample rebound and flushing predictions.
+
+Never say "first".
+
 **Q5. EPA already has this model. What is new?**
 The physics is EPA's (Haupert et al. 2023), and we cite it. An EPA ORD deck already used one stagnation sample to predict flushing time and 72 h exceedance, deterministically and with a known contact history (COMP).
 
