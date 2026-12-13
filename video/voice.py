@@ -32,6 +32,17 @@ def duration(path):
     return float(out)
 
 
+def trimmed(path):
+    """The take with the silence at both ends removed, so each line starts exactly on its cue."""
+    out = ROOT / "build" / "voice_trim" / (path.stem + ".wav")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cut = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(path), "-af", f"{cut},areverse,{cut},areverse", "-ar", "48000", str(out)], check=True)
+    if duration(out) < 0.3:
+        sys.exit(f"{path.name}: almost nothing above the noise floor; check the microphone and record it again")
+    return out
+
+
 segments = json.loads((ROOT / "narration/script.json").read_text())["segments"]
 full = take("full")
 if full:
@@ -40,9 +51,9 @@ else:
     missing = [s["id"] for s in segments if not take(s["id"])]
     if missing:
         sys.exit(f"missing takes in video/voice/: {', '.join(missing)} (or record one full.m4a)")
-    placed = [(take(s["id"]), s["start"]) for s in segments]
-    for s in segments:
-        d = duration(take(s["id"]))
+    placed = [(trimmed(take(s["id"])), s["start"]) for s in segments]
+    for s, (path, _) in zip(segments, placed):
+        d = duration(path)
         room = s["end"] - s["start"]
         if d > room + 0.3:
             print(f"warning: {s['id']} is {d:.1f} s but its slot is {room:.1f} s; re-record a little faster")
