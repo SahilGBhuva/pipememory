@@ -1,4 +1,4 @@
-# PIPEMEMORY narration: final for approval (film 1:58, 242 words)
+# PIPEMEMORY narration: final for approval (film 1:57, 242 words)
 
 Read calmly, in your own voice. Each line has its own window, and finishing early is fine.
 
@@ -20,10 +20,10 @@ Read calmly, in your own voice. Each line has its own window, and finishing earl
 | s14 | 0:59.6–1:05.9 | 6.3 s | Step 3: next sample | With three tests to spend, it picks the stored sample that tells it most about day twenty-seven: day twenty. |
 | s15 | 1:06.0–1:15.0 | 9.0 s | Step 4: reveal and update | We reveal EPA's real result. The range halves, and still holds the hidden day-twenty-seven value. |
 | s16 | 1:15.4–1:20.8 | 5.4 s | Step 5: download the plan | It writes a plan an engineer can use, with its limits on it. |
-| s17 | 1:21.2–1:36.0 | 14.8 s | Step 6: your own data | Or load your own results from a spreadsheet, and it plans the next tests for your pipe. |
-| s18 | 1:36.3–1:46.5 | 10.2 s | Results squares | In simulation, it beat back-to-back testing in all twelve setups. Against the best hindsight schedule: one win, eight ties, three losses. Re-planning did worse. |
-| s19 | 1:46.6–1:51.5 | 4.9 s | Limits | A prototype. Wrong assumptions make it overconfident. Never proof of safety. |
-| s20 | 1:51.7–1:57.4 | 5.7 s | Close | It helps pick the next test. The wildfire is gone, but the pipes remember. |
+| s17 | 1:21.2–1:35.4 | 14.2 s | Step 6: your own data | Or load your own results from a spreadsheet, and it plans the next tests for your pipe. |
+| s18 | 1:35.7–1:45.9 | 10.2 s | Results squares | In simulation, it beat back-to-back testing in all twelve setups. Against the best hindsight schedule: one win, eight ties, three losses. Re-planning did worse. |
+| s19 | 1:46.0–1:50.9 | 4.9 s | Limits | A prototype. Wrong assumptions make it overconfident. Never proof of safety. |
+| s20 | 1:51.1–1:56.8 | 5.7 s | Close | It helps pick the next test. The wildfire is gone, but the pipes remember. |
 
 Recording: one file per take in `video/voice/` (`s01.m4a` … `s20.m4a`), in a quiet room, 15–20 cm from the microphone.
 The mix drops the music 16 dB under every line and brings the voice to −15 LUFS, true peak −1.5 dBTP.
