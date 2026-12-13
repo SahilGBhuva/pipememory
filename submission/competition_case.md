@@ -51,6 +51,8 @@ After a wildfire, intact plastic (HDPE/PEX) service lines can absorb benzene and
 - **One sample to a prediction.** An EPA ORD slide deck (Magnuson & Haupert, about 2021–22) already uses one post-flush stagnation sample and the forward model to estimate flushing time and 72 h exceedance for a wildfire HDPE service line. It is deterministic and assumes the contact history is known.
 - **Remediation selection.** EPA Water-APT (2021) is an Excel tool that ranks benzene remediation technologies.
 - **Procedural guidance.** WRF Project 5106 and its CONOPS plan (Whelton/Purdue, 2024–25) give procedural sampling and decision guidance, used by LADWP after the Palisades fire. The CONOPS plan is **subscriber-only** on waterrf.org (checked 2026-12-12), so we could not read its sampling chapter. **This is our largest residual risk.**
+- **Spatial risk probabilities.** The Wildfire Vulnerability Explorer (Schmidt et al. 2022, *Machine Learning with Applications*) maps the probability of exceeding the CA benzene MCL after a fire on a 30 m grid. So we never claim to be the first probabilistic post-wildfire benzene tool.
+- **Network sampling design.** Rodriguez et al. 2021 (*J. Infrastruct. Syst.*, PMC9628260) does budgeted, Bayesian-updated sampling-location design under unknown injection amount and duration, in flowing networks with binary detections. Hart et al. 2019 (PMC6733274) is its uncertainty-quantification precursor. Wang & Harrison 2013 is related.
 - **Generic methods.** Bayesian experimental design (Shen & Huan 2021/23, non-greedy and sequential; Pyro OED), value-of-information design for groundwater, and censored-data likelihoods are all mature. Our greedy design is less sophisticated than the state of the art.
 
 **What we did not find anywhere (searched 2026-12-12; see the competitor files):** a method or tool that does all of the following, in one open, runnable package:
@@ -60,6 +62,8 @@ After a wildfire, intact plastic (HDPE/PEX) service lines can absorb benzene and
 4. Ranks which stagnation tests to send to the lab next under a fixed budget, and updates as results arrive.
 
 The EPA reference model is "available upon request", and the WRF plan is paywalled.
+
+Full source-linked matrix: `submission/neglectedness_audit.md`.
 
 **Tiebreak: would this exist without us?** EPA ORD named uncertain-history modelling as future work in 2023, and we found no follow-up through 2026. That suggests the combination would not appear soon. It is not proof.
 
@@ -76,6 +80,11 @@ The EPA reference model is "available upon request", and the WRF plan is paywall
   - **Physics vs naive fits:** the physics clearly beats naive decay curves (best empirical baseline with the same days 0–3 calibration: 0.420; on the rebound points 0.414 vs 0.128).
   - **Real-data evidence for the ensemble:** when C0 is unknown, soak duration is **not identifiable** (the 95% interval covers the full 3–60 day grid on all four curves), and assuming a wrong soak gives 2–4× larger errors. That is real-data support for keeping an ensemble of histories and choosing discriminating measurements, rather than trusting one best fit.
 - **Independent cross-lab test (unfavourable).** Huang 2018 (Purdue; crude-oil-contaminated water; HDPE and PEX-B) is **not** reproduced by EPA physics with EPA's parameters: 1 of 12 points falls inside the band. The engine flags MODEL MISMATCH from the third sample. With two samples it fails silently. See `results/independent_huang2018.md`.
+- **Simulation benchmark v2 (unfavourable in part).** 600 hidden truths, 12 settings.
+  - Against back-to-back 72 h cycles the optimizer wins 12/12.
+  - Against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant wins 0, ties 4, loses 8.
+  - Under model mismatch, 90% coverage is 0.00–0.23 for every strategy.
+  - I recomputed these from the raw rows. See `results/benchmark_v2_analysis.md`.
 - **Engine tests.** The main session's tests plus independent adversarial tests (`tests/test_adversarial_engine.py`). Findings and their fix status are in `results/adversarial_engine_findings.md`.
 
 ## 5. Honesty rules for all public material
@@ -91,4 +100,4 @@ See `limitations_register.md`. The non-negotiable rules are:
 
 1. The WRF 5106 CONOPS plan and report may already contain quantitative sampling-time guidance. They are paywalled and unverified.
 2. There is no field validation, and no public pipe-level field time series exists.
-3. Benchmark advantage under model mismatch is unknown until the main session's benchmark includes mismatch cases. Report them even if unfavourable.
+3. *Resolved, unfavourable:* benchmark v2 includes mismatch cases. Under mismatch the optimizer is no better than the best fixed schedule (one large loss at budget 5), and all strategies under-cover. These results are reported.
