@@ -1,0 +1,177 @@
+<div align="center">
+
+# PIPEMEMORY
+
+### The wildfire is gone, but the pipes remember.
+
+**Open decision-support code for one question after a wildfire:<br>which water samples should the lab analyse next?**
+
+[**Live app →** pipememory.vercel.app](https://pipememory.vercel.app) &nbsp;·&nbsp; Demo video: *link added with the submission* &nbsp;·&nbsp; [Submission package](submission/SUBMISSION.md)
+
+<sub>Non-Trivial Blind Spot Hackathon 2026 · theme: <i>After the headlines</i> · research prototype · does <b>not</b> certify water as safe</sub>
+
+</div>
+
+<br>
+
+<a href="https://pipememory.vercel.app/app"><img src="docs/media/app-optimizer.jpg" alt="The PIPEMEMORY app on EPA's ¾-inch HDPE experiment: a 3D pipe wall coloured by solver-computed benzene, the measured extraction series with a simulated forecast band, and the optimizer recommending which archived extractions to analyse next." width="100%"></a>
+
+<sub>The live app on EPA's real ¾″ HDPE experiment. Green dots are EPA measurements; the band and the pipe colours are simulated. The right panel ranks which analyses would most narrow the day-27 forecast (currently 1.64–5.58 mg/L).</sub>
+
+---
+
+## In 30 seconds
+
+| | |
+|---|---|
+| **Importance** | After wildfires, benzene (a known human carcinogen) can soak into plastic service lines and **leak back after flushing**. About 11 weeks after the 2018 Camp Fire, water from one HDPE service line measured **2,200 µg/L** ([Draper et al. 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9135032/)). The federal limit is 5 µg/L; California's is 1 µg/L. California's 2025 Safe Drinking Water Plan expects this contamination "to occur routinely". |
+| **Neglectedness** | Guidance lists 8, 24, 48 and 72-hour stagnation tests but gives **no rule for choosing them**, and a line's exposure history is unknown. We found no implementation that combines unknown-history inference, censored lab data, pipe-wall diffusion, probabilistic rebound forecasts and budgeted test design ([audit](submission/neglectedness_audit.md)). |
+| **Tractability** | It runs today in a browser on EPA's public lab data. Our solver matches all 10 of EPA's published model curves (code verification). Fitted on days 0–3, it predicts EPA's held-out lab measurements at RMS log error 0.163, versus 0.420 for a decay fit (real lab data, retrospective). |
+| **What it is not** | Not new physics (the physics is EPA's), not field-validated, and not better than the best fixed schedule in our own benchmark. Every number below says whether it comes from real lab data, simulation or code verification. |
+
+---
+
+## The problem
+
+<table><tr><td width="56%" valign="top">
+
+**Flushing replaces the water, not the wall.** Polyethylene (HDPE, PEX) pipe walls absorb benzene and slowly release it back into water that stands still ([Haupert et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10569255/)). In EPA's own lab data, a weekend of stagnation raised the measured concentration up to **2.7×**. A clean sample right after flushing can miss contamination that returns.
+
+**The history is unknown.** Nobody measured how much contaminated water entered a line, or for how long. Histories that match the same first result predict **1.7–2.6× different** rebound weeks later across EPA's published parameter sets (simulated).
+
+**Lab capacity is the constraint.** Recovery takes "weeks to several months" with repeated testing (CA 2025 plan). At least eight US wildfires have contaminated public drinking-water systems ([APM Reports 2025](https://www.apmreports.org/story/2025/08/26/wildfires-drinking-water-utilities-lean-on-andrew-whelton); a lower bound on fires).
+
+</td><td width="44%" valign="top">
+
+| Benzene limit | Value |
+|---|---|
+| Federal MCL ([40 CFR 141.61](https://www.law.cornell.edu/cfr/text/40/141.61)) | **5 µg/L** |
+| Federal MCLG ([40 CFR 141.50](https://www.law.cornell.edu/cfr/text/40/141.50)) | 0 |
+| California MCL ([22 CCR 64444](https://www.law.cornell.edu/regulations/california/22-CCR-64444)) | **1 µg/L** |
+
+</td></tr></table>
+
+## Contribution and closest existing work
+
+The physics is EPA's. PIPEMEMORY adds the **statistical and decision layer** on top of it, as open, runnable code:
+
+1. An **ensemble of possible exposure histories** (concentration, duration, diffusivity D, partition coefficient K), weighted by how well each explains the lab results.
+2. A likelihood that treats **non-detects as censored**, never as zero.
+3. **Rebound forecasts with intervals** and the probability of exceeding a limit, plus a warning when no modelled history fits.
+4. **Budgeted test selection**: which stagnation test (when, and for how long) is worth a lab analysis, recomputed as results arrive.
+
+| Closest existing work | What it does | What it does not do |
+|---|---|---|
+| EPA diffusion model and ORD decision slides (Haupert et al. 2023) | Wall physics; deterministic flushing and 72-h predictions from one sample | Assumes a known history; no censoring, uncertainty or test choice |
+| [EPA Water-APT](https://pmc.ncbi.nlm.nih.gov/articles/PMC10581403/) (Haupert et al. 2021) | Ranks remediation technologies | No concentrations, physics or sampling design |
+| [Wildfire Vulnerability Explorer](https://wildfirevulnerability.eemsonline.org/) (Schmidt et al. 2022) | Maps the probability of exceeding the benzene limit in Paradise and Santa Rosa | Static map; no pipe physics, time forecast or lab-result updates |
+| [Rodriguez et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC9628260/) | Budgeted Bayesian sampling-*location* design in flowing networks | Binary detections; no pipe wall, rebound or stagnation timing |
+| EPA 2021 guidance, Oregon OHA, WRF 5106 / Purdue playbook | 8–72-h stagnation options; fixed 72-h practice | No quantitative rule for choosing tests (in public descriptions) |
+
+These tools are complementary: the map suggests **which** lines to investigate, PIPEMEMORY suggests **when** to sample them and what the results imply, and Water-APT helps choose the fix. The source-linked matrix, counterarguments and limits of our search (the WRF 5106 full report is unread) are in [`submission/neglectedness_audit.md`](submission/neglectedness_audit.md).
+
+## How the engine works
+
+```mermaid
+flowchart LR
+  A["Lab results<br/>(with detection limits)"] --> C
+  B["Pipe material<br/>and geometry"] --> P
+  P["Wall physics<br/>EPA diffusion + partitioning"] --> E
+  E["Ensemble of histories<br/>C, duration, D, K"] --> C
+  C["Censored likelihood<br/>re-weights histories"] --> F
+  F["Rebound forecast<br/>intervals, P(exceed)"] --> O
+  O["Optimizer<br/>expected information per test,<br/>under the lab budget"] --> N["Next test<br/>and why"]
+  N -. "new result" .-> C
+```
+
+| Step | Method | Code |
+|---|---|---|
+| Physics | Radial diffusion ∂Cp/∂t = D (1/r) ∂/∂r (r ∂Cp/∂r) in the wall, equilibrium Cp = K·Cw at the inner wall, well-mixed water, outer-wall sink. Conservative finite volume, advanced **exactly** in time (matrix exponential via a symmetric eigendecomposition); the mass ledger closes to round-off. | [`src/physics/pipe_wall.py`](src/physics/pipe_wall.py) |
+| Histories | Latin-hypercube draws of diffusivity, partition coefficient and exposure duration, each scaled across a grid of exposure concentrations (27,000 scenarios in the default view). The forward model is schedule-aware, because every flush changes later results. | [`src/inference/ensemble.py`](src/inference/ensemble.py) |
+| Likelihood | Log-normal error, σ floored at 0.142 (EPA's measured-vs-model scatter); non-detects enter as censored terms. Flags model mismatch (χ², 99.9%), prior-edge hits and low effective sample size. | same |
+| Optimizer | Simulates each candidate test's possible results under every plausible history, scores the expected reduction in forecast variance (or exceedance uncertainty, or expected information gain), picks greedily per unit cost, never buys a test worth < 0.001 bits, and reports unspent budget. | [`src/optimization/design.py`](src/optimization/design.py) |
+
+Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geometry (the paper's SI Table S1) come from Haupert et al. 2023; see [`research/paper_parameters.md`](research/paper_parameters.md).
+
+## Results, favourable and unfavourable
+
+| Claim | Result | Evidence type |
+|---|---|---|
+| Physics implemented correctly | Matches all 10 published EPA model curves, RMS log 0.0004–0.026 | Code verification |
+| Predicts held-out lab data | Fitted on days 0–3: RMS log **0.163** vs 0.420 for a decay fit (62 points) | Real lab data, retrospective |
+| Live update (default example) | Revealing EPA's measured day 20 (5.05 mg/L) narrows the day-27 forecast from 1.64–5.58 to 2.97–5.01 mg/L | Real measurement, simulated forecast |
+| vs back-to-back 72-h sampling | **12 wins, 0 ties, 0 losses** (12 settings, 300 simulated pipes, each scored under 2 decision windows) | Simulated |
+| **vs the best fixed schedule, chosen in hindsight** | **1 win, 8 ties, 3 losses**; the adaptive variant does worse (0 / 4 / 8) | Simulated |
+| **Independent lab data** (Huang 2018, crude-oil experiment) | **Not reproduced**: 11 of 12 points missed. The tool flags the mismatch from the 3rd sample. | Real lab data, independent |
+| **Coverage when the model is wrong** | 90% intervals cover **0.00–0.23** per strategy averaged over settings (at most 0.44 in any one setting), versus 0.84–0.92 when the model is right | Simulated |
+
+**In short:** the physics is implemented correctly and predicts EPA's own lab data well. It does not transfer to an independent lab's crude-oil experiment. The optimizer picks a competitive schedule without knowing in advance which fixed schedule is best, but it **does not beat the best fixed schedule**. When the physics is wrong, intervals under-cover, and the mismatch warning is an imperfect safeguard. Details: [`results/benchmark_v2_analysis.md`](results/benchmark_v2_analysis.md), [`results/epa_validation_audit.md`](results/epa_validation_audit.md), [`results/independent_huang2018.md`](results/independent_huang2018.md), [`submission/limitations_register.md`](submission/limitations_register.md).
+
+<a href="https://pipememory.vercel.app/app"><img src="docs/media/reveal-update.jpg" alt="Revealing EPA's measured day-20 value (5.05 mg/L) narrows the day-27 forecast from 1.64–5.58 to 2.97–5.01 mg/L and moves the next best analysis from day 20 to day 24." width="100%"></a>
+
+<sub>A real measurement changes the plan: after EPA's measured day-20 value is revealed, the histories are re-weighted and the next best analysis moves from day 20 to day 24, computed live by the backend.</sub>
+
+## Run it yourself
+
+```bash
+git clone https://github.com/SahilGBhuva/pipememory.git && cd pipememory
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m uvicorn app:app --port 8010      # open http://localhost:8010
+.venv/bin/python -m pytest -q                        # 211 passed, 2 xfailed
+```
+
+- **Try:** the landing page at `/`, the instrument at `/app`, the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.
+- **Reproduce the evidence** (deterministic, fixed seeds): `scripts/table_s1_geometry_check.py`, `scripts/audit_epa_validation.py`, `scripts/history_ambiguity.py`, `scripts/independent_huang2018.py`, and `scripts/run_benchmark.py` followed by `scripts/analyze_benchmark_v2.py`.
+- **Tests** cover physics (mass balance, convergence, equilibrium, zero contamination), inference, optimizer feasibility and budget, EPA validation and API input validation. The 2 strict xfails document known limitations.
+
+```
+src/physics/        wall diffusion and partitioning solver (exact in time)
+src/inference/      history ensemble, censored likelihood, diagnostics
+src/optimization/   budgeted test design and the baselines
+src/validation/     EPA reproduction and the simulation benchmark
+webapp/service.py   API logic over the engine;  app.py: FastAPI routes and input limits
+web/                static front end (landing page, instrument, walkthrough; three.js, d3)
+scripts/ results/ research/ submission/ tests/ data/raw/ (EPA dataset, public domain)
+```
+
+The public app runs on Vercel's free tier as one Python function. Inputs are bounded and validated; there is no login, database or tracking.
+
+## Limitations and safety
+
+> **PIPEMEMORY does not certify water as safe, does not recommend lifting advisories, and does not replace required regulatory sampling. A non-detect is not proof of absence.** It is a research prototype and decision-support aid; real decisions require qualified engineers, laboratories and regulators.
+
+- **Scope:** benzene only (not all wildfire contaminants), polyethylene pipe only, **stagnant** water between flushes (the condition the physics was validated for); no flowing networks or damaged pipe.
+- **Evidence:** lab-scale and simulated only; **no field validation**. The physics did not transfer to an independent lab dataset.
+- **Identifiability:** exposure history is generally not identifiable, so the app shows competing histories rather than one answer.
+- **Benchmark:** the same model generates the simulated truths and does the inference, mitigated but not removed by the model-mismatch regimes.
+- Full register (L1–L20): [`submission/limitations_register.md`](submission/limitations_register.md).
+
+## Sources
+
+- **Haupert et al. 2023**, *Benzene Diffusion and Partitioning in Contaminated Drinking Water Pipes under Stagnant Conditions*, ACS ES&T Water. [doi:10.1021/acsestwater.3c00040](https://doi.org/10.1021/acsestwater.3c00040) · [full text (PMC10569255)](https://pmc.ncbi.nlm.nih.gov/articles/PMC10569255/). Cited, not redistributed.
+- **US EPA dataset**, *Sorption modeling data for benzene in polyethylene pipe* (public domain). [doi:10.23719/1528322](https://doi.org/10.23719/1528322) · [catalog](https://catalog.data.gov/dataset/sorption-modeling-data-for-benzene-in-polyethylene-pipe)
+- **Draper et al. 2022**, *Organic chemical contaminants in water system infrastructure following wildfire*, ACS ES&T Water. [doi:10.1021/acsestwater.1c00401](https://doi.org/10.1021/acsestwater.1c00401) · [PMC9135032](https://pmc.ncbi.nlm.nih.gov/articles/PMC9135032/)
+- **US EPA 2021**, *Addressing contamination of drinking water distribution systems from volatile organic compounds after wildfires* (EPA 817-F-21-011). [PDF](https://www.epa.gov/system/files/documents/2021-09/addressing-contamination-of-drinking-water-distribution-systems-from-volatile-organic-compounds-after-wildfires_508.pdf)
+- **California State Water Resources Control Board 2025**, *Safe Drinking Water Plan*. [PDF](https://www.waterboards.ca.gov/drinking_water/safedrinkingwaterplan/docs/final-2025-sdwp.pdf)
+- **ASCE 2021**, *Response team investigates wildfire damage to buried drinking water infrastructure*. [article](https://www.asce.org/publications-and-news/civil-engineering-source/civil-engineering-magazine/issues/magazine-issue/article/2021/01/response-team-investigates-wildfire-damage-to-buried-drinking-water-infrastructure/)
+- Prior art: [Water-APT (PMC10581403)](https://pmc.ncbi.nlm.nih.gov/articles/PMC10581403/) · [Schmidt et al. 2022](https://consbio.org/publications/predicting-conditional-maximum-contaminant-level-exceedance-probabilities-for-drinking-water-after-wildfires-with-bayesian-regularized-network-ensembles/) · [Rodriguez et al. 2021 (PMC9628260)](https://pmc.ncbi.nlm.nih.gov/articles/PMC9628260/)
+- Complete reference list: [`submission/references.md`](submission/references.md)
+
+## Authorship, AI assistance and credits
+
+**Project lead (Sahil):** chose the problem from several candidate ideas; set the research direction and the scientific and safety rules the project follows (no fabricated numbers, labelled evidence, non-detects as censored, no safety certification); recovered the measured pipe geometry from the paper's supplementary Table S1; reviewed the validation and benchmark results, including the unfavourable ones; made the product and design decisions; directed the website, demo and submission materials; and approved every merge and deployment.
+
+**AI assistance:** the code (engine, web app, tests, analysis scripts), the experiment runs and first drafts of the research notes and documentation were produced with an AI coding assistant (Claude, by Anthropic) working under that direction. Claims were checked against executed scripts and primary sources, and every reported number comes from a committed, deterministic script. Many commits record the assistant as co-author.
+
+**Credits:** website photograph [*Paradise after the Camp Fire, July 2019*](https://commons.wikimedia.org/wiki/File:Paradise_after_the_Camp_Fire,_July_2019-7436.jpg) by Frank Schulenburg, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), resized and cropped ([`web/img/CREDITS.md`](web/img/CREDITS.md)); README images are screenshots of the app. Built with NumPy, SciPy, FastAPI, Pydantic, three.js and d3; fonts Newsreader, Geist and Geist Mono.
+
+## Submission package
+
+| | |
+|---|---|
+| [`submission/SUBMISSION.md`](submission/SUBMISSION.md) | Index, with the source of every number |
+| [`submission/project_description.md`](submission/project_description.md) | Project description (≤ 2,000 characters) and theme connection |
+| [`submission/neglectedness_audit.md`](submission/neglectedness_audit.md) | Source-linked comparison with existing work |
+| [`submission/judge_qa.md`](submission/judge_qa.md) | The 15 toughest judge questions, answered |
+| [`submission/limitations_register.md`](submission/limitations_register.md) | Limitations and unfavourable results |
+| [`submission/competition_case.md`](submission/competition_case.md) | The fuller evidence case |
