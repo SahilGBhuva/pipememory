@@ -108,9 +108,9 @@
     {
       "id": "s14",
       "start": 59.6,
-      "end": 65.6,
+      "end": 65.9,
       "visual": "Step 3: next sample",
-      "text": "With three tests to spend, it picks the stored sample that tells it most: day twenty.",
+      "text": "With three tests to spend, it picks the stored sample that tells it most about day twenty-seven: day twenty.",
       "claim_source": "App: budget 3; first pick day-20 extraction (largest expected forecast-variance reduction)"
     },
     {
@@ -140,23 +140,23 @@
     {
       "id": "s18",
       "start": 96.3,
-      "end": 104.8,
+      "end": 106.5,
       "visual": "Results squares",
-      "text": "In simulation, it beat back-to-back testing in all twelve setups, and mostly tied the best hindsight schedule. Re-planning midway did worse.",
+      "text": "In simulation, it beat back-to-back testing in all twelve setups. Against the best hindsight schedule: one win, eight ties, three losses. Re-planning did worse.",
       "claim_source": "benchmark_v2_analysis.md: vs back-to-back 12/0/0; vs best hindsight schedule 1 better/8 tied/3 worse; adaptive re-planning 0/4/8 (worse); metric |log error| of the day-57 rebound forecast; truths from a separate solver; per-setup comparison (mean error over 100 pipes); pipe by pipe, back-to-back still wins some pipes, so the line says \"in all twelve setups\", not \"always\""
     },
     {
       "id": "s19",
-      "start": 104.9,
-      "end": 109.9,
+      "start": 106.6,
+      "end": 111.5,
       "visual": "Limits",
       "text": "A prototype. Wrong assumptions make it overconfident. Never proof of safety.",
       "claim_source": "90% coverage 0.00-0.44 under model mismatch (benchmark_rows.csv); CLAUDE.md section 13"
     },
     {
       "id": "s20",
-      "start": 110.1,
-      "end": 115.8,
+      "start": 111.7,
+      "end": 117.4,
       "visual": "Close",
       "text": "It helps pick the next test. The wildfire is gone, but the pipes remember.",
       "claim_source": "Project line"

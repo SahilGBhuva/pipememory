@@ -455,8 +455,8 @@ window.initFilm = async () => {
   WALK.end = Math.floor(WALK.frames.at(-1).t * 10) / 10;
   await Promise.all([document.fonts.load(`400 80px ${SERIF}`), document.fonts.load(`400 30px ${SANS}`), document.fonts.load(`400 20px ${MONO}`)]);
   const L = WALK.end;
-  SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [33.0, stillOpen], [WALK_AT, walkthrough], [WALK_AT + L, results], [WALK_AT + L + 8.8, limits], [WALK_AT + L + 13.6, close_]];
-  DURATION = +(WALK_AT + L + 19.8).toFixed(2);
+  SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [33.0, stillOpen], [WALK_AT, walkthrough], [WALK_AT + L, results], [WALK_AT + L + 10.4, limits], [WALK_AT + L + 15.2, close_]];
+  DURATION = +(WALK_AT + L + 21.4).toFixed(2);
   return DURATION;
 };
 
