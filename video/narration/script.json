@@ -94,7 +94,7 @@
       "start": 46.4,
       "end": 50.8,
       "visual": "Step 1: four real results",
-      "text": "Four results from a strong lab soak go in. The rest stay hidden.",
+      "text": "We give it four real lab results. The rest stay hidden.",
       "claim_source": "App: days 0-3 in use (49.6-11.6 mg/L, a lab soak far above field levels; stated on screen); later days hidden"
     },
     {
@@ -102,7 +102,7 @@
       "start": 51.2,
       "end": 59.2,
       "visual": "Step 2: histories and range",
-      "text": "Pasts from eight to forty-eight days all fit, so it forecasts a range.",
+      "text": "Very different pasts fit those four results, so it predicts a range, not a single number.",
       "claim_source": "App: 4 plausible histories 7.8-48 d (true lab soak 14 d, on screen); day-27 90% forecast 1.64-5.58 mg/L (SIMULATED)"
     },
     {
@@ -110,7 +110,7 @@
       "start": 59.6,
       "end": 65.9,
       "visual": "Step 3: next sample",
-      "text": "With three tests to spend, it picks the stored sample that tells it most about day twenty-seven: day twenty.",
+      "text": "With three tests to spend, it picks the one that best sharpens that forecast: day twenty.",
       "claim_source": "App: budget 3; first pick day-20 extraction (largest expected forecast-variance reduction)"
     },
     {
@@ -118,7 +118,7 @@
       "start": 66.0,
       "end": 75.0,
       "visual": "Step 4: reveal and update",
-      "text": "We reveal EPA's real result. The range halves, and still holds the hidden day-twenty-seven value.",
+      "text": "Then we reveal EPA's real day-twenty result. The range shrinks by half, and still contains a result we kept hidden.",
       "claim_source": "App: day 20 = 5.05 mg/L; day-27 range 1.64-5.58 -> 2.97-5.01 (width -48%); EPA held-out day 27 = 1.188% x 272 = 3.23 mg/L (data/processed/epa_fig2_long.csv), inside"
     },
     {
@@ -126,7 +126,7 @@
       "start": 75.4,
       "end": 80.8,
       "visual": "Step 5: download the plan",
-      "text": "It writes a plan an engineer can use, with its limits on it.",
+      "text": "It writes a plan an engineer can use, with its limits spelled out.",
       "claim_source": "Plan file exported during the take: supplemental, does not certify water safety"
     },
     {
@@ -139,24 +139,24 @@
     },
     {
       "id": "s18",
-      "start": 95.7,
-      "end": 105.9,
+      "start": 95.5,
+      "end": 106.7,
       "visual": "Results squares",
-      "text": "In simulation, it beat back-to-back testing in all twelve setups. Against the best hindsight schedule: one win, eight ties, three losses. Re-planning did worse.",
-      "claim_source": "benchmark_v2_analysis.md: vs back-to-back 12/0/0; vs best hindsight schedule 1 better/8 tied/3 worse; adaptive re-planning 0/4/8 (worse); metric |log error| of the day-57 rebound forecast; truths from a separate solver; per-setup comparison (mean error over 100 pipes); pipe by pipe, back-to-back still wins some pipes, so the line says \"in all twelve setups\", not \"always\""
+      "text": "In computer tests, it beat back-to-back testing in every setup. Against the best hindsight schedule, most were too close to call, some worse. Re-planning didn't help.",
+      "claim_source": "benchmark_v2_analysis.md: vs back-to-back 12 of 12 setups better (95% paired-bootstrap CI excludes 0); vs best hindsight schedule 1 better, 8 inconclusive (CI includes 0, \"too close to call\", not a demonstrated tie), 3 worse; re-planning midway 0/4/8; metric |log error| of the day-57 rebound forecast; truths from a separate solver"
     },
     {
       "id": "s19",
-      "start": 106.0,
-      "end": 110.9,
+      "start": 106.8,
+      "end": 111.8,
       "visual": "Limits",
       "text": "A prototype. Wrong assumptions make it overconfident. Never proof of safety.",
       "claim_source": "90% coverage 0.00-0.44 under model mismatch (benchmark_rows.csv); CLAUDE.md section 13"
     },
     {
       "id": "s20",
-      "start": 111.1,
-      "end": 116.8,
+      "start": 111.9,
+      "end": 117.6,
       "visual": "Close",
       "text": "It helps pick the next test. The wildfire is gone, but the pipes remember.",
       "claim_source": "Project line"
