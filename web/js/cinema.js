@@ -277,7 +277,7 @@ const SCENES = [
         <h1>It does not certify water as safe.<br>It answers what to measure next.</h1>
         <div class="cols"><div><b>Scope</b>Benzene in polyethylene pipe only. Stagnant-pipe physics from EPA (Haupert et al. 2023). Lab-scale evidence; no field validation.</div>
         <div><b>Known limit</b>On an independent lab dataset (Huang 2018, crude-oil water) the EPA physics did not reproduce the data. The tool flags the mismatch from the 3rd sample.</div>
-        <div><b>What is new</b>Uncertain-history ensemble, censored non-detects, and budgeted, adaptive choice of the next test, in open code.</div>
+        <div><b>What we added</b>On EPA's physics: an uncertain-history ensemble, censored non-detects, and a budgeted choice of the next test that is recomputed as results arrive, in open code. Each piece exists elsewhere; we found no tool combining them.</div>
         <div><b>Not a substitute</b>Research prototype for decision support. Regulatory sampling and qualified engineers, labs and regulators decide.</div></div></div>`;
       $("#cine-end").classList.add("on");
     } },
