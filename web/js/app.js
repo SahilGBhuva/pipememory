@@ -91,7 +91,7 @@ function fieldTests() {
 function renderLegend() {
   const m = S.frames.scaleMax, u = U();
   $("#legend-title").innerHTML = `Colour = benzene in the wall, not temperature · ${u}-equivalent, log scale`;
-  $("#legend-ticks").innerHTML = [3, 2, 1, 0].map((k) => `<span>${fmt(m / 10 ** k, 2)}</span>`).join("");
+  $("#legend-ticks").innerHTML = [3, 2, 1, 0].map((k, i) => `<span>${i === 0 ? "less " : ""}${fmt(m / 10 ** k, 2)}${i === 3 ? " more" : ""}</span>`).join("");
 }
 
 function setFrame(i) {
@@ -717,12 +717,19 @@ function drawCandidates() {
       .attr("x", (d) => x(d.t_start) + x.bandwidth() / 2).attr("y", (d) => y(d.tau) + y.bandwidth() / 2 + 3.5).attr("text-anchor", "middle").text((d) => chosen[`${d.t_start}|${d.tau}`]);
   }
 }
+function plainWhy() {
+  const o = S.mode === "epa" ? "qoi_var" : LS().objective;
+  return "In plain words: " + ({ qoi_var: "its result is expected to narrow the forecast more than the other candidate tests, given the tests ranked before it.",
+    exceed: "its result is expected to do most to settle whether the forecast exceeds the threshold.",
+    history_var: "its result is expected to best pin down how much benzene got in and for how long.",
+    eig: "its result is expected to best tell the competing histories apart." })[o] + " The numbers below are the model's own scores.";
+}
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
   const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
   if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
   const q = r.qoi.quantiles, p = r.plan[0];
-  const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
+  const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : "no test adds information";
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? "your measurements" : "a simulated site";
   g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
@@ -745,6 +752,7 @@ function renderCh4() {
       <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information."}</div></div>`;
   $("#plan").innerHTML = sum + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
+      <div class="plain">${plainWhy()}</div>
       <div class="why">${p.why}</div>
       ${p.rank === 1 ? (S.mode === "custom" ? `<div class="acts"><button class="btn primary" data-addplan="${p.t_start}|${p.tau}" ${S.custom.stale ? "disabled" : ""}>Add this test to my table</button> <span class="note">Enter the lab result when it arrives, then run again.</span></div>`
         : `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>`) : ""}
@@ -848,6 +856,7 @@ async function refresh() {
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
 }
 async function setMode(m) {
+  document.querySelector(".intro")?.remove();
   if (S.mode === m && R()) return;
   S.mode = m; S.hist = 0; pause(); S.frames = null;
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
@@ -876,7 +885,7 @@ const TOUR = [
     go: async () => { scrollCh(4); } },
   { k: "05 · reveal & update", h: "A real measurement changes the plan.", p: "We reveal the measured EPA value for the top pick. The histories are re-weighted, the forecast narrows, and the next recommendation is recomputed.",
     go: async () => { scrollCh(4); const b = document.querySelector("[data-reveal]"); if (b) await reveal(b.dataset.reveal); } },
-  { k: "06 · against convention", h: "Scored against measured data.", p: "Same budget for every strategy, with each forecast checked against the measured day-27 value it never saw. Where the conventional schedule does as well or better, we say so.",
+  { k: "06 · against convention", h: "Same budget, compared two ways.", p: "The bars rank each strategy by the model's expected remaining uncertainty. Below them, each strategy's forecast is checked against the measured day-27 value it never saw. Where the conventional schedule does as well or better, we say so.",
     go: async () => { scrollCh(5); } },
   { k: "07 · scope", h: "Decision support, honestly scoped.", p: "It covers benzene in polyethylene only, uses stagnant-pipe physics, and rests on lab-scale evidence. It does not certify water as safe. It answers one neglected question: what to measure next.",
     go: async () => { scrollCh(7); } },

@@ -1086,7 +1086,7 @@ def export_markdown(state: dict) -> str:
                  f"{'yes' if state.get('flush_log_confirmed') else 'NO'}.")
         iu, f = state.get("input_units", "ug/L"), float(state.get("unit_factor", 1.0))
         L.append(f"\n## Measurements used (USER-PROVIDED, entered in {iu}; analysed in ug/L)\n")
-        L.append(f"| test start (day) | stagnation (h) | sampled | value ({iu}) | DL ({iu}) | value (ug/L) |\n|---|---|---|---|---|---|")
+        L.append(f"| test start (day) | stagnation (h) | sampled | value ({iu}) | DL ({iu}) | analysed (ug/L) |\n|---|---|---|---|---|---|")
         for o in state["observations"]:
             if o.get("sampled", True) is False:
                 L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | flush only | - | - | - |")
