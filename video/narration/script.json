@@ -3,10 +3,10 @@
   "segments": [
     {
       "id": "s01",
-      "start": 0.5,
-      "end": 2.6,
+      "start": 0.3,
+      "end": 2.9,
       "visual": "Aerial, 16 Nov 2018",
-      "text": "November 2018. The Camp Fire.",
+      "text": "The Camp Fire, 2018.",
       "claim_source": "Footage slate; fire began 8 Nov 2018 (Draper 2022)"
     },
     {
@@ -22,7 +22,7 @@
       "start": 5.7,
       "end": 10.0,
       "visual": "440x statistic",
-      "text": "One plastic water line: four hundred and forty times the federal benzene limit.",
+      "text": "One water line: four hundred and forty times the federal benzene limit.",
       "claim_source": "Draper 2022: 2,200 ug/L, service line, 11 weeks after the fire; MCL 5 ug/L"
     },
     {
@@ -35,8 +35,8 @@
     },
     {
       "id": "s05",
-      "start": 17.2,
-      "end": 19.2,
+      "start": 17.1,
+      "end": 19.4,
       "visual": "Name",
       "text": "PIPEMEMORY picks the next sample.",
       "claim_source": "src/optimization/design.py"
@@ -46,7 +46,7 @@
       "start": 19.6,
       "end": 24.6,
       "visual": "Two pipes, exposure",
-      "text": "Two identical pipes: strong contamination for one day, or weaker for two months.",
+      "text": "Two identical pipes: one bad day, or two milder months.",
       "claim_source": "video/data/twins.json (SIMULATED)"
     },
     {
@@ -54,13 +54,13 @@
       "start": 24.8,
       "end": 28.1,
       "visual": "First sample",
-      "text": "Flush, wait three days, sample. Same result.",
+      "text": "Three days later, both read the same.",
       "claim_source": "video/data/twins.json (SIMULATED)"
     },
     {
       "id": "s08",
       "start": 28.2,
-      "end": 31.3,
+      "end": 31.6,
       "visual": "Divergence",
       "text": "With weekly flushing: four and a half times apart.",
       "claim_source": "video/data/twins.json (SIMULATED)"
@@ -70,15 +70,15 @@
       "start": 31.8,
       "end": 34.4,
       "visual": "Sampling photo (illustrative)",
-      "text": "Every sample costs money. Which one next?",
+      "text": "Samples cost money. Which next?",
       "claim_source": "Project premise; no cost figure claimed"
     },
     {
       "id": "s10",
-      "start": 34.7,
-      "end": 38.5,
+      "start": 34.6,
+      "end": 38.8,
       "visual": "EPA guidance; why it can be done",
-      "text": "EPA mentions four standing times, but no formula for choosing.",
+      "text": "EPA lists four standing times, but not how to choose.",
       "claim_source": "EPA 817-F-21-011; research/competitor_matrix.md"
     },
     {
@@ -134,21 +134,21 @@
       "start": 98.9,
       "end": 105.8,
       "visual": "Results squares",
-      "text": "In simulation it beat back-to-back testing in all twelve setups, mostly tied the best simple schedule, and sometimes lost.",
+      "text": "In simulation, it always beat back-to-back testing, mostly tied the best simple schedule, and sometimes lost.",
       "claim_source": "results/benchmark_v2_analysis.md: 12/0/0, 1/8/3, 0/4/8"
     },
     {
       "id": "s18",
-      "start": 106.0,
-      "end": 110.9,
+      "start": 105.9,
+      "end": 111.1,
       "visual": "Limits",
-      "text": "It's a prototype. Wrong assumptions make it overconfident. It never certifies water safe.",
+      "text": "A prototype: wrong assumptions make it overconfident. Never proof of safety.",
       "claim_source": "CLAUDE.md section 13; results/benchmark_rows.csv covered90 under mismatch"
     },
     {
       "id": "s19",
-      "start": 111.0,
-      "end": 115.1,
+      "start": 111.3,
+      "end": 115.4,
       "visual": "Close",
       "text": "The wildfire is gone, but the pipes remember.",
       "claim_source": "Project line"
