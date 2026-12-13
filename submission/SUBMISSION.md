@@ -83,7 +83,7 @@ Each component exists somewhere, and several pairs exist. **We do not claim to b
 | **Independent lab data** | **Not reproduced**: 11 of 12 points missed, release over-predicted 3–35×. Mismatch is flagged from the 3rd sample. | REAL-LAB, independent (Huang 2018) | `results/independent_huang2018.md` |
 | Optimizer vs back-to-back 72 h | 12 wins / 0 ties / 0 losses (12 settings, 600 truths) | SIMULATED | `results/benchmark_v2_analysis.md` |
 | **Optimizer vs best fixed schedule (hindsight)** | **1 win / 8 ties / 3 losses**; adaptive variant 0 / 4 / 8 | SIMULATED | same; independently recomputed |
-| **Coverage under model mismatch** | **0.00–0.23** for every strategy (0.84–0.92 when the model is right) | SIMULATED | `results/benchmark_rows.csv` |
+| **Coverage under model mismatch** | **0.00–0.23** per strategy averaged over settings, at most 0.44 in any single setting (0.84–0.92 when the model is right) | SIMULATED | `results/benchmark_rows.csv` |
 | Optimizer self-assessment | Predicted vs realized error 1.02–1.09 | SIMULATED | `results/fix_verification.md` |
 | Speed | ~1 ms per forward curve; 3.1 s mean (20 s max) per optimized plan | measured | `results/benchmark_rows.csv` |
 
