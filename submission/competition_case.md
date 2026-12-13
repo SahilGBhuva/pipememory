@@ -80,7 +80,7 @@ Full source-linked matrix: `submission/neglectedness_audit.md`.
   - **Physics vs naive fits:** the physics clearly beats naive decay curves (best empirical baseline with the same days 0–3 calibration: 0.420; on the rebound points 0.414 vs 0.128).
   - **Real-data evidence for the ensemble:** when C0 is unknown, soak duration is **not identifiable** (the 95% interval covers the full 3–60 day grid on all four curves), and assuming a wrong soak gives 2–4× larger errors. That is real-data support for keeping an ensemble of histories and choosing discriminating measurements, rather than trusting one best fit.
 - **Independent cross-lab test (unfavourable).** Huang 2018 (Purdue; crude-oil-contaminated water; HDPE and PEX-B) is **not** reproduced by EPA physics with EPA's parameters: 1 of 12 points falls inside the band. The engine flags MODEL MISMATCH from the third sample. With two samples it fails silently. See `results/independent_huang2018.md`.
-- **Simulation benchmark v2 (unfavourable in part).** 600 hidden truths, 12 settings.
+- **Simulation benchmark v2 (unfavourable in part).** 300 simulated pipes, each scored under 2 decision windows, 12 settings.
   - Against back-to-back 72 h cycles the optimizer wins 12/12.
   - Against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant wins 0, ties 4, loses 8.
   - Under model mismatch, 90% coverage is 0.00–0.23 per strategy averaged over settings, and at most 0.44 in any single setting.
