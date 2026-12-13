@@ -937,11 +937,12 @@ function showIntro() {
   el.querySelector('[data-intro="tour"]').focus();
 }
 addEventListener("pm:ready", () => {
-  const q = new URLSearchParams(location.search);
+  const q = BOOT_Q;
   let seen = false; try { seen = localStorage.getItem("pm-intro-seen") === "1"; } catch {}
   if (!q.has("cinema") && !q.has("tour") && !q.has("custom") && (!seen || q.has("intro"))) showIntro();
 });
-const CINEMA = new URLSearchParams(location.search).has("cinema");
+const BOOT_Q = new URLSearchParams(location.search); // read once: setMode later rewrites ?custom
+const CINEMA = BOOT_Q.has("cinema");
 if (CINEMA) document.body.classList.add("cinema");
 (async function boot() {
   try {
@@ -951,7 +952,7 @@ if (CINEMA) document.body.classList.add("cinema");
     await refresh();
     window.dispatchEvent(new Event("pm:ready"));
     if (CINEMA) await import("./cinema.js");
-    if (new URLSearchParams(location.search).has("tour")) tourGo(0);
-    else if (new URLSearchParams(location.search).has("custom")) { await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); }
+    if (BOOT_Q.has("tour")) tourGo(0);
+    else if (BOOT_Q.has("custom") && S.mode !== "custom") { await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); }
   } catch (e) { $("#pipe-loading").textContent = "Backend unavailable: " + e.message; toast(e.message, true); }
 })();
