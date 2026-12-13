@@ -51,7 +51,7 @@ case "${1:-}" in
     done
     "$PY" "$V/data/release.py"
     "$PY" "$V/audio/story.py" "$V/build/story.wav"
-    TO=117; OUT=story_preview; [ "${1}" = opening ] && { TO=16.8; OUT=opening_proof; }
+    TO=118.6; OUT=story_preview; [ "${1}" = opening ] && { TO=19; OUT=opening_proof; }
     ffmpeg -loglevel error -y -i "$V/build/story.wav" -t $TO -af "loudnorm=I=-19:TP=-2:LRA=14,aresample=48000" "$V/build/story_norm.wav"
     node "$V/render.mjs" --page opening.html --film --from 0 --to $TO --audio build/story_norm.wav --out out/$OUT.mp4
     if [ "${1}" = final ]; then  # your takes in video/voice/ laid over the music; -15 LUFS, -1.5 dBTP

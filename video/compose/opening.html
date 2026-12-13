@@ -23,7 +23,7 @@ let TWINS, RELEASE, RING;
 
 // ---------- type ----------
 function text(str, x, y, { size = 30, font = SANS, color = INK, align = 'left', alpha = 1, track = 0, weight = 400 } = {}) {
-  if (alpha <= 0) return;
+  if (alpha < 0.02) return; // Chrome draws shadowed text at near-zero opacity as solid white blobs
   g.save();
   g.globalAlpha = alpha; g.fillStyle = color; g.textAlign = align;
   g.font = `${weight} ${size}px ${font}`; g.letterSpacing = `${track}px`;
@@ -182,16 +182,18 @@ async function pipeShot(t) {
     // the graphic that left the sawn end turns to face us while the render behind it falls back
     const k = ease((t - 2.9) / 0.75), D = DIAGRAM;
     cover(await load('/build/pipeshot/plate.png'));
-    dim(0.88 * k, NIGHT);
+    dim(k, NIGHT);
+    const fade = 1 - ease((t - 2.9) / 0.3);
+    if (fade > 0) { g.save(); g.globalAlpha = fade; cover(await frame(69)); g.restore(); }
     const days = RELEASE.frames.map(f => f.day), peak = Math.max(...RELEASE.frames[0].cp);
-    const day = clamp((t - 3.75) / 2.35) * 17;
+    const day = clamp((t - 4.0) / 4.0) * 14;
     const f = RELEASE.frames[days.findLastIndex(d => d <= day + 1e-6)];
     const morph = (from, r) => circle(D.x, D.y, r).map((p, j) => [lerp(from[j][0], p[0], k), lerp(from[j][1], p[1], k)]);
     // bore centre and radius travel from the projected ellipse to the flat diagram
     const mean = a => RING.inner.reduce((s, p) => s + p[a], 0) / RING.inner.length;
     const r0 = (RING.inner[30] ? Math.abs(RING.inner[90][1] - RING.inner[30][1]) : 2 * D.ri) / 2;
     g.save(); g.globalAlpha = ease((t - 3.3) / 0.35); water(lerp(mean(0), D.x, k), lerp(mean(1), D.y, k), lerp(r0, D.ri, k), f.cw, 55); g.restore();
-    wall(morph(RING.inner, D.ri), morph(RING.outer, D.ro), f.cp, peak);
+    g.save(); g.globalAlpha = 1 - fade; wall(morph(RING.inner, D.ri), morph(RING.outer, D.ro), f.cp, peak); g.restore();
     const a = ease((t - 3.4) / 0.4);
     legend(1530, 420, 340, peak, a);
     text('STANDING WATER INSIDE', 200, 520, { size: 19, font: MONO, color: DIM, track: 2, alpha: a });
@@ -199,7 +201,7 @@ async function pipeShot(t) {
     text('µg/L · limit 5', 200, 704, { size: 30, font: MONO, alpha: a });
     const flushed = RELEASE.flushes.slice(1).some(d => day >= d && day < d + 1.1);
     text(flushed ? 'FLUSHED' : `day ${Math.floor(day)} after the first flush`, 200, 800, { size: 24, font: MONO, color: flushed ? TEAL : DIM, alpha: a });
-    text('Colours and values: our simulation of one 60-day exposure. Dots are schematic. Some benzene also escapes outward.', W / 2, 1042, { size: 19, color: DIM, align: 'center', alpha: a });
+    text('Colours and values: our simulation of one 60-day exposure. Dots are schematic. Some benzene also escapes outward.', W / 2, 1042, { size: 23, color: '#c3ccd9', align: 'center', alpha: a });
   }
   const flat = t >= 2.9;
   kicker('SIMULATED', 96, 96, t, 2.3, TEAL);
@@ -208,7 +210,7 @@ async function pipeShot(t) {
 }
 
 async function nameCard(t) {
-  await pipeShot(6.2);
+  await pipeShot(8.4);
   dim(ease(t / 0.45), NIGHT);
   line('PIPEMEMORY', W / 2, 500, t, 0.2, { size: 190, font: SERIF, align: 'center' });
   line('Which water sample should be taken next,', W / 2, 610, t, 0.45, { size: 44, align: 'center' });
@@ -325,8 +327,8 @@ async function close_(t) {
     .forEach((c, i) => text(c, W / 2, 940 + i * 30, { size: 17, color: '#c3ccd9', align: 'center', alpha: ease((t - 2) / 0.6) }));
 }
 
-const SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [14.8, nameCard], [16.8, twins], [30.0, stillOpen], [38.0, slot], [98.0, results], [106.0, limits], [111.0, close_]];
-const DURATION = 117;
+const SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [32.0, stillOpen], [39.8, slot], [99.8, results], [107.6, limits], [112.6, close_]];
+const DURATION = 118.6;
 
 window.initFilm = async () => {
   [TWINS, RELEASE, RING] = await Promise.all(['/data/twins.json', '/data/release.json', '/build/pipeshot/ring.json'].map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null)));

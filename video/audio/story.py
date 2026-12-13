@@ -1,4 +1,4 @@
-"""Sound for the 117 s film: the helicopter's own audio, then synthesised wind and a quiet score.
+"""Sound for the two-minute film: the helicopter's own audio, then synthesised wind and a quiet score.
 
   .venv/bin/python video/audio/story.py video/build/story.wav
 Everything except the helicopter (public-domain footage A6) is generated here, so there are no music licences.
@@ -11,7 +11,10 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-SR, DURATION = 48000, 117.0
+SR, DURATION = 48000, 118.6
+# cue times below are written for the 117 s cut; this maps them onto the picture as it is now
+OLD = [0, 8.6, 14.8, 16.8, 30, 38, 98, 106, 111, 117]
+NEW = [0, 8.6, 17.0, 19.0, 32, 39.8, 99.8, 107.6, 112.6, 118.6]
 A6 = Path(__file__).parent.parent / "build/footage/A6/DOD_106225831.webm"
 rng = np.random.default_rng(7)
 mix = np.zeros((int(DURATION * SR), 2))
@@ -35,7 +38,7 @@ def env(d, attack, release):
 def add(sig, at, gain=1.0):
     if sig.ndim == 1:
         sig = np.stack([sig, sig], 1)
-    i = int(at * SR)
+    i = int(np.interp(at, OLD, NEW) * SR)
     sig = sig[: len(mix) - i]
     mix[i:i + len(sig)] += gain * sig
 

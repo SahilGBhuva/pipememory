@@ -29,21 +29,21 @@ This replaces the first three rows of the table; the product section then starts
 | 8.2–11.0 | A3 flowers in debris | Something stayed in the pipes. · 2,200 µg/L, limit 5 | one warm chord |
 | 11.0–14.8 | 3D pipe, then the simulation ring | 3D render, not footage · SIMULATION | soft note |
 
-## Current edit (117 s, `out/story_preview.mp4`; replaces the timings above)
+## Current edit (118.6 s, `out/story_preview.mp4`; replaces the timings above)
 
 | Time | Scene |
 |---|---|
 | 0–2.6 | Camp Fire aerial |
 | 2.6–5.4 | Eight months later; Paradise |
 | 5.4–8.6 | 440× statistic |
-| 8.6–14.8 | 3D pipe, then simulated release |
-| 14.8–16.8 | PIPEMEMORY and its purpose |
-| 16.8–30 | Two pipes, same first result (simulated) |
-| 30–38 | Why still open, why it can be done |
-| 38–98 | Software walkthrough (empty until the redesigned app is approved) |
-| 98–106 | Benchmark |
-| 106–111 | Limits |
-| 111–117 | Close |
+| 8.6–17 | 3D pipe, then simulated release |
+| 17–19 | PIPEMEMORY and its purpose |
+| 19–32 | Two pipes, same first result (simulated) |
+| 32–39.8 | Why still open, why it can be done |
+| 39.8–99.8 | Software walkthrough (empty until the redesigned app is approved) |
+| 99.8–107.6 | Benchmark |
+| 107.6–112.6 | Limits |
+| 112.6–118.6 | Close |
 
 Narration: `narration/SCRIPT.md`.
 
