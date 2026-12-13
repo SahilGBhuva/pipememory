@@ -199,8 +199,8 @@ $("#details-btn").onclick = (e) => { const on = $("#stage").classList.toggle("de
 function renderStageText() {
   const h = S.frames.h, r = R();
   const epa = S.mode === "epa";
-  $("#stage-title").textContent = epa ? r.case.label : S.mode === "custom" ? `Your ${r.geometry.material} line · r ${r.geometry.inner_radius_cm} cm, wall ${r.geometry.wall_cm} cm` : `¾″ HDPE service line · simulated site`;
-  $("#stage-sub").innerHTML = `Plausible history ${S.hist + 1} of ${r.histories.length}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}`;
+  $("#stage-title").textContent = epa ? r.case.label : S.mode === "custom" ? `Your ${r.geometry.material} line` : `Simulated ¾″ HDPE line`;
+  $("#stage-sub").innerHTML = `${S.mode === "custom" ? `r ${r.geometry.inner_radius_cm} cm, wall ${r.geometry.wall_cm} cm · ` : ""}Representative history ${S.hist + 1} of ${r.histories.length}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}`;
   renderChips();
 }
 function renderChips() {
@@ -279,7 +279,7 @@ function drawEvidence() {
     glyph(x(QDAY() + 3), r.qoi.quantiles, `forecast · 72 h from day ${QDAY()} (simulated)`);
     let prevX = -1e9, lift = 0;
     [...r.plan].sort((a, b) => a.t_start + a.tau - (b.t_start + b.tau)).forEach((p) => { const cx = x(p.t_start + p.tau);
-      lift = cx - prevX < 38 ? (lift ? 0 : 12) : 0; prevX = cx;
+      lift = cx - prevX < 40 ? (lift + 12) % 36 : 0; prevX = cx;
       svg.append("line").attr("class", "plan-mark").attr("x1", cx).attr("x2", cx).attr("y1", m.t + 10).attr("y2", H - m.b).attr("stroke-dasharray", "2 3");
       svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6 + lift).attr("text-anchor", "middle").attr("class", "plan-num halo").text(`#${p.rank} ${TAU_LABEL(p.tau)}`); });
   }
@@ -429,7 +429,7 @@ function customAlert() {
 }
 function customStatusHtml() {
   const C = S.custom, r = C.res; let h = "";
-  if (C.err) h += `<div class="callout warn" role="alert"><b>Not analysed.</b> ${esc(C.err)}</div>`;
+  if (C.err) h += `<div class="callout warn" role="alert"><b>${C.err.startsWith("CSV not imported") ? "Import failed." : "Not analysed."}</b> ${esc(C.err)}</div>`;
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
@@ -549,14 +549,19 @@ function renderCustomCh2(body) {
   $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
   $("#cu-day").onchange = () => { markStale(); renderCh2(); };
   $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
-  $("#cu-budget").onchange = (e) => { const b = Math.round(+e.target.value); C.budget = isFinite(b) ? Math.max(0, Math.min(10, b)) : 3; markStale(); renderCh2(); };
+  $("#cu-budget").onchange = (e) => { const b = e.target.value.trim() === "" ? NaN : Math.round(+e.target.value); C.budget = isFinite(b) ? Math.max(0, Math.min(10, b)) : 3; markStale(); renderCh2(); };
   $("#cu-obj").onchange = (e) => set("objective", e.target.value);
   $("#cu-thr").onchange = (e) => set("threshold", +e.target.value);
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
   $("#cu-run").onclick = runCustom;
   updateRunState();
 }
+let customBusy = false;
 async function runCustom() {
+  if (customBusy) return; customBusy = true;
+  try { await runCustomOnce(); } finally { customBusy = false; }
+}
+async function runCustomOnce() {
   const C = S.custom, P = customProblems();
   if (P.length) { renderCh2(); toast(P[0], true); return; }
   let res;
@@ -737,11 +742,11 @@ function renderCh4() {
   const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
       <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
       <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
-      <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : "The full budget is used; each test is expected to add information."}</div></div>`;
+      <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information."}</div></div>`;
   $("#plan").innerHTML = sum + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
       <div class="why">${p.why}</div>
-      ${p.rank === 1 ? (S.mode === "custom" ? `<div class="acts"><button class="btn primary" data-addplan="${p.t_start}|${p.tau}">Add this test to my table</button> <span class="note">Enter the lab result when it arrives, then run again.</span></div>`
+      ${p.rank === 1 ? (S.mode === "custom" ? `<div class="acts"><button class="btn primary" data-addplan="${p.t_start}|${p.tau}" ${S.custom.stale ? "disabled" : ""}>Add this test to my table</button> <span class="note">Enter the lab result when it arrives, then run again.</span></div>`
         : `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>`) : ""}
     </div></div>`).join("");
   $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
@@ -782,7 +787,7 @@ function renderCh5() {
     ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in simulated tests drawn from the model's own prior, the realised error was 1.3–1.5× the expected value, and it is larger when the model is wrong. All strategies start from the same data and choose from the same candidates.`
     : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.${(() => { const o = st.find((s) => s.key === "optimizer"), b = st.filter((s) => s.key !== "optimizer" && s[key] < o?.[key]); return o && b.length ? ` <b>Here ${b.map((s) => s.name).join(" and ")} score${b.length > 1 ? "" : "s"} better than the optimizer:</b> it picks tests one at a time (greedy), which is not guaranteed to find the best set.` : ""; })()}`;
   $("#strat").innerHTML = `<div class="subhead">Expected remaining uncertainty (relative; lower is better) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
-      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
+      <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${s[key].toFixed(3)}</span>
       <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
   if (epa) renderBench(); else if (S.mode === "custom") $("#bench").innerHTML = `<p class="small">These scores are the model's own expectations for <b>your</b> line, not measured performance. Measured performance against real held-out data is shown in <b>EPA lab evidence</b> mode; under model mismatch the expectations can be badly wrong.</p>`; else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
 }
@@ -824,7 +829,7 @@ async function exportPlan() {
   try {
     const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
     if (!res.ok) throw new Error((await res.json()).detail);
-    download(await res.blob(), S.mode === "custom" ? "pipememory_custom_investigation_plan.md" : "pipememory_investigation_plan.md");
+    download(await res.blob(), `pipememory_${S.mode === "custom" ? "custom_investigation" : S.mode === "field" ? "field_scenario" : "epa_example"}_plan.md`);
     toast("Investigation plan downloaded");
   } catch (e) { toast("Export failed: " + e.message, true); } finally { busy(false); }
 }
@@ -848,6 +853,7 @@ async function setMode(m) {
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = m;
+  try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) { renderCh2(); renderEmptyCustom(); return; }
   if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
 }

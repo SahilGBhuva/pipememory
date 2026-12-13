@@ -455,3 +455,5 @@ details.more[open] > summary { margin-bottom: 10px; }
   .chapter table.data th { white-space: nowrap; overflow-wrap: normal; }
   .chapter input[type=checkbox] { width: 20px; height: 20px; }
 }
+/* the history readout stays legible where it crosses the pipe render */
+.stage-sub { display: inline-block; background: rgba(21,25,23,.62); padding: 2px 7px; border-radius: 5px; margin-left: -7px; }
