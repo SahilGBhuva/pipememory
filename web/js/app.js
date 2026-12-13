@@ -575,8 +575,9 @@ async function loadCustomExample() {
   C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
-    C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Tick the confirmation below, then run.", ...C.notes.slice(1)];
-    renderCh2(); $("#cu-flushlog")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
+    renderCh2(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
+    const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge");
   }
 }
 async function importCsvText(text) {
@@ -779,7 +780,7 @@ function renderCh5() {
   const lo = Math.min(0, d3.min(st, (s) => s[key])), mx = (d3.max(st, (s) => s[key]) - lo) || 1;
   $("#ch5-intro").innerHTML = epa
     ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in simulated tests drawn from the model's own prior, the realised error was 1.3–1.5× the expected value, and it is larger when the model is wrong. All strategies start from the same data and choose from the same candidates.`
-    : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.`;
+    : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.${(() => { const o = st.find((s) => s.key === "optimizer"), b = st.filter((s) => s.key !== "optimizer" && s[key] < o?.[key]); return o && b.length ? ` <b>Here ${b.map((s) => s.name).join(" and ")} score${b.length > 1 ? "" : "s"} better than the optimizer:</b> it picks tests one at a time (greedy), which is not guaranteed to find the best set.` : ""; })()}`;
   $("#strat").innerHTML = `<div class="subhead">Expected remaining uncertainty (relative; lower is better) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
       <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
       <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
@@ -907,7 +908,7 @@ function showIntro() {
     <ol class="intro-steps">
       <li><b>The pipe</b><span>Benzene stored in the wall, computed by our solver for one plausible history. Simulated.</span></li>
       <li><b>The chart</b><span>Green dots are real EPA lab measurements. The amber band is the simulated forecast and its uncertainty.</span></li>
-      <li><b>The right panel</b><span>Competing histories, the recommended next analysis and why, and how it compares with the usual 72-hour schedule.</span></li>
+      <li><b>The reading panel</b><span>Competing histories, the recommended next analysis and why, and how it compares with the usual 72-hour schedule.</span></li>
     </ol>
     <p class="intro-foot">Decision support only. It does not certify water as safe or replace required sampling.</p></div>`;
   document.body.appendChild(el);

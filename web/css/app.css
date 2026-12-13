@@ -438,3 +438,20 @@ body.cinema .glance { display: none; }
 @media (prefers-reduced-motion: reduce) { #btn-tour.cue::after { animation: none; } }
 .intro-acts { margin: 0 0 20px; flex-wrap: wrap; }
 .intro-acts { gap: 10px; } .intro-acts .btn { padding: 9px 14px; }
+details.more { margin-top: 22px; border-top: 1px solid var(--rule); padding-top: 12px; }
+details.more > summary { cursor: pointer; font-size: 13.5px; color: var(--ink-2); list-style: none; display: flex; align-items: center; gap: 8px; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "+"; font-family: var(--mono); width: 18px; height: 18px; border: 1px solid var(--rule-2); border-radius: 50%; display: grid; place-items: center; font-size: 12px; }
+details.more[open] > summary::before { content: "−"; }
+details.more[open] > summary { margin-bottom: 10px; }
+/* phones: let the evidence chart take its natural height instead of a clipped 300 px row */
+@media (max-width: 760px) {
+  .instrument { height: auto; grid-template-rows: 380px auto auto; }
+  .evidence { padding-bottom: 10px; }
+}
+.cu-confirm.nudge { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(45,102,80,.15); }
+@media (max-width: 760px) {
+  .chapter table.data { display: block; overflow-x: auto; }
+  .chapter table.data th { white-space: nowrap; overflow-wrap: normal; }
+  .chapter input[type=checkbox] { width: 20px; height: 20px; }
+}
