@@ -87,10 +87,10 @@ No field validation: evidence is EPA lab data (retrospective) and simulation. It
 
 ### AI tools used and how
 
-*1,042 characters · site: "Tell us which tools you used and how"*
+*723 characters · site: "Tell us which tools you used and how"*
 
 ```text
-Two AI tools were used. Claude (Anthropic), in Claude Code, did the primary implementation and production work: it wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the simulations and benchmarks, carried out the literature and prior-work searches (including recovering the measured pipe geometry from the paper's supplement), drafted the documentation and submission text, and built the video edit. ChatGPT (OpenAI) helped with project strategy, evaluating the research, independent code and scientific review, frontend direction, video storytelling, narration refinement and submission editing. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), reviewed the results including the unfavourable ones, made the product and design decisions, and approved every merge and deployment. Every reported number comes from a committed, deterministic script; many commits list Claude as co-author.
+Two AI tools were used. Claude Code (Anthropic) did the implementation: code, simulations, literature searches and production. ChatGPT (OpenAI) helped with project strategy, evaluating the research, independent code and scientific review, frontend direction, video storytelling, narration refinement and submission editing. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), reviewed the results including the unfavourable ones, made the product and design decisions, and approved every merge and deployment. Every reported number comes from a committed, deterministic script; many commits list Claude as co-author.
 ```
 
 ### Prior or pre-existing code
