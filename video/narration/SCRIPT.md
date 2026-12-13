@@ -6,7 +6,7 @@ Read in your own voice, calmly. Each line has its own time window; finishing ear
 |---|---|---|---|---|
 | s01 | 0:00.3–0:02.9 | The Camp Fire, 2018. | 2.6 s | Footage slate; fire began 8 Nov 2018 (Draper 2022) |
 | s02 | 0:03.0–0:05.6 | Eight months later, the fire was long out. | 2.6 s | Photo dates, Frank Schulenburg, July 2019 |
-| s03 | 0:05.7–0:10.0 | One water line: four hundred and forty times the federal benzene limit. | 4.3 s | Draper 2022: 2,200 ug/L, service line, 11 weeks after the fire; MCL 5 ug/L |
+| s03 | 0:05.7–0:10.2 | One water line: four hundred and forty times the federal benzene limit. | 4.5 s | Draper 2022: 2,200 ug/L, service line, 11 weeks after the fire; MCL 5 ug/L |
 | s04 | 0:10.4–0:16.9 | Plastic soaks up benzene. Flush the pipe, and the wall gives it back. | 6.5 s | Haupert 2023; video/data/release.py (SIMULATED) |
 | s05 | 0:17.1–0:19.4 | PIPEMEMORY picks the next sample. | 2.3 s | src/optimization/design.py |
 | s06 | 0:19.6–0:24.6 | Two identical pipes: one bad day, or two milder months. | 5.0 s | video/data/twins.json (SIMULATED) |
