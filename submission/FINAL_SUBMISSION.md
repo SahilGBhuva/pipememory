@@ -5,7 +5,7 @@ Copy and paste each block into the form. Character counts are exact, including l
 ## Before you submit (only you can do these)
 
 1. **Check the official form and the kickoff email or Discord.** The public site, [blindspothack.io](https://www.blindspothack.io/), lists only "your public repo link and a 2-3 minute demo video". It does not publish the form's fields or limits, so the 2,000-character description and 2-sentence theme limits come from our earlier notes. If the form's field names differ, map these answers onto them.
-2. **Video length conflict.** The site says **2–3 minutes**; our notes said 2 minutes or less. The current cut runs **1:56**, with no voice yet, so it is just under the site's range. The video session proposes a "who else works on this" beat that brings it to about 2:08–2:15. **Decide which limit applies.**
+2. **Video length conflict.** The site says **2–3 minutes**; our notes said 2 minutes or less. The current cut runs **1:58**, with no voice yet, so it is just under the site's range. The video session proposes a "who else works on this" beat that brings it to about 2:08. **Decide which limit applies.**
 3. **The video must "say who else is working on the problem"** (site). Today the narration names only EPA. The new beat covers this; it needs your approval.
 4. **Upload the final video publicly** (YouTube unlisted or public, or Vimeo, with sharing set to anyone with the link). Paste the link below and into the README. Neither session will upload it.
 5. **Eligibility (site):** a team of 1–4 people, aged 14–20 and pre-university; the repo was started after kickoff. The repo was created 2026-12-12 12:49 PT; kickoff was 06:00 AoE (10:00 PT). The first commit is at 12:33 PT, after kickoff.
@@ -18,7 +18,7 @@ Copy and paste each block into the form. Character counts are exact, including l
 |---|---|---|
 | Public repo | https://github.com/SahilGBhuva/pipememory | 200, public, created after kickoff, 130+ commits of authentic history |
 | Live app | https://pipememory.vercel.app (landing) · https://pipememory.vercel.app/app | 200; API computes server-side (judge agent called `/api/health`, `/api/meta` and `/api/epa/benchmark`; a negative budget is rejected with 422) |
-| Demo video | **PENDING: paste the public link** | provisional cut 1:56, no voice yet |
+| Demo video | **PENDING: paste the public link** | provisional cut 1:58, no voice yet |
 | Tests | `.venv/bin/python -m pytest -q` | 276 passed, 2 strict xfails that document known limits (independent judge run) |
 
 ## Field answers
@@ -122,7 +122,8 @@ Full list with read status: submission/references.md
 
 ## Video narration: provisional, for consistency (video session; awaiting your approval)
 
-- **Benchmark (s18):** "In simulation, it beat back-to-back testing in all twelve setups, and mostly tied the best hindsight schedule. Re-planning midway did worse."
+- **Optimizer pick (s14):** "With three tests to spend, it picks the stored sample that tells it most about day twenty-seven: day twenty."
+- **Benchmark (s18):** "In simulation, it beat back-to-back testing in all twelve setups. Against the best hindsight schedule: one win, eight ties, three losses. Re-planning did worse."
 - **Limits (s19):** "A prototype. Wrong assumptions make it overconfident. Never proof of safety."
 - **Proposed "who else" beat:** "Who else works on this? EPA built the pipe physics, and predicts from one sample when the history is known. Field guides use fixed seventy-two-hour tests. We found no tool that plans the next test when the history is unknown."
 
