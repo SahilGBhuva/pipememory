@@ -10,7 +10,7 @@ Copy and paste each block into the form. Character counts are exact, including l
 4. **Upload the final video publicly** (YouTube unlisted or public, or Vimeo, with sharing set to anyone with the link). Paste the link below and into the README. Neither session will upload it.
 5. **Eligibility (site):** a team of 1–4 people, aged 14–20 and pre-university; the repo was started after kickoff. The repo was created 2026-12-12 12:49 PT; kickoff was 06:00 AoE (10:00 PT). The first commit is at 12:33 PT, after kickoff.
 6. **Deadline:** Sun 13 Dec, 06:00 AoE (10:00 AM PT). Target: 9:15 AM PT.
-7. **AI-use wording (your call):** the AI-use answer now says the measured pipe geometry was "recovered by the AI" under your direction, because the git record shows an AI session recovered SI Table S1 (commit c1284ef). If you recovered it yourself, change it back. The README's credits line still says you recovered it; the frontend owns the README.
+7. **AI-use wording:** settled. You confirmed the AI recovered the SI Table S1 geometry; the README and this answer now say so, and both credit the AI with the literature and prior-work search.
 8. **Unpushed commits:** local `main` holds video-session commits not yet on GitHub. Push only once you approve the final video files.
 
 ## Links (checked 2026-12-12 PT)
@@ -91,10 +91,10 @@ No field validation: evidence is EPA lab data (retrospective) and simulation. It
 
 ### AI tools used and how
 
-*692 characters · site: "Tell us which tools you used and how"*
+*757 characters · site: "Tell us which tools you used and how"*
 
 ```text
-Built with Claude (Anthropic) in Claude Code. The AI wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the experiments, and drafted research notes, documentation and video materials. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), directed the switch to the measured pipe geometry from the paper's supplement (recovered by the AI), reviewed results including the unfavourable ones, and made the product and design decisions. Every reported number comes from a committed, deterministic script, and many commits list Claude as co-author.
+Built with Claude (Anthropic) in Claude Code. The AI wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the experiments, searched the literature and prior work (including recovering the measured pipe geometry from the paper's supplement), drafted the documentation, submission text and video materials, and ran adversarial reviews of the claims. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), reviewed the results including the unfavourable ones, and made the product and design decisions. Every reported number comes from a committed, deterministic script, and many commits list Claude as co-author.
 ```
 
 ### Prior or pre-existing code
