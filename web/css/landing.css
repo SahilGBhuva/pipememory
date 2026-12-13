@@ -39,7 +39,7 @@ h1 em { font-style: italic; color: var(--forest); font-weight: 360; }
 .specimen { position: absolute; left: 24px; bottom: 24px; width: 330px; background: rgba(23,27,25,.92); color: #ECE9E1; border-radius: 12px; padding: 18px 20px 16px;
   backdrop-filter: blur(10px); box-shadow: 0 30px 70px -25px rgba(0,0,0,.6); }
 .specimen .prov.sim { color: #A9B0D8; }
-.specimen h3 { font: 400 22px/1.15 var(--serif); margin: 10px 0 12px; letter-spacing: -.01em; }
+.specimen .spec-title { font: 400 22px/1.15 var(--serif); margin: 10px 0 12px; letter-spacing: -.01em; }
 .specimen .row { display: grid; grid-template-columns: 128px 1fr; gap: 16px; align-items: center; }
 .specimen canvas { width: 128px; height: 128px; display: block; }
 .specimen dl { margin: 0; display: grid; gap: 8px; font-size: 13px; }
