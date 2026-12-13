@@ -11,6 +11,9 @@ const S = {
   mode: "epa", meta: null,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
+  // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
+  custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, budget: 3, objective: "qoi_var", threshold: 5,
+    flushLogOk: false, res: null, stale: false, err: null, notes: [] },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -37,7 +40,10 @@ async function api(path, body) {
 const tip = $("#tip");
 function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 14, innerWidth - 300) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
 function hideTip() { tip.style.opacity = 0; }
-const R = () => (S.mode === "epa" ? S.epa.res : S.field.res);
+const R = () => (S.mode === "epa" ? S.epa.res : S.mode === "field" ? S.field.res : S.custom.res);
+const LS = () => (S.mode === "custom" ? S.custom : S.field); // line-mode (field or custom) settings
+const QDAY = () => (S.mode === "custom" && S.custom.res ? S.custom.res.forecast_day : 57);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const U = () => (S.mode === "epa" ? "mg/L" : "µg/L");
 
 // ------------------------------------------------------------------ 3D stage
@@ -45,7 +51,7 @@ const pipe = new PipeScene($("#pipe"), { background: "transparent" });
 $("#legend-bar").style.background = `linear-gradient(90deg, ${COLORMAP_STOPS.map(([t, c]) => `${c} ${t * 100}%`).join(",")})`;
 
 function scaleMaxFor(h) { return h.K * h.C_exp; }
-function framesKey(h) { return S.mode + JSON.stringify([h.D_cm2_s, h.K, h.C_exp, h.T_exp_days, S.mode === "epa" ? S.epa.sheet : fieldTests()]); }
+function framesKey(h) { const g = R()?.geometry; return S.mode + JSON.stringify([h.D_cm2_s, h.K, h.C_exp, h.T_exp_days, S.mode === "epa" ? S.epa.sheet : fieldTests(), S.mode === "custom" ? [g.material, g.inner_radius_cm, g.wall_cm] : 0]); }
 async function fetchFrames(h) {
   const key = framesKey(h);
   let fr = S.frameCache.get(key);
@@ -53,6 +59,8 @@ async function fetchFrames(h) {
     const r = R();
     fr = S.mode === "epa"
       ? await api("/api/epa/frames", { sheet: S.epa.sheet, D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days })
+      : S.mode === "custom"
+      ? await api("/api/custom/frames", { D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days, tests: fieldTests(), material: r.geometry.material, inner_radius_cm: r.geometry.inner_radius_cm, wall_cm: r.geometry.wall_cm })
       : await api("/api/field/frames", { D_cm2_s: h.D_cm2_s, K: h.K, C_exp: h.C_exp, T_exp_days: h.T_exp_days, tests: fieldTests(), geometry: r.geometry.name });
     S.frameCache.set(key, fr);
   }
@@ -66,7 +74,7 @@ async function loadFrames(keepFrame = false) {
   const frac = S.frames ? S.f / (S.frames.frames.length - 1) : 0;
   S.frames = fr; S.frames.h = h; S.frames.scaleMax = scaleMaxFor(h);
   pipe.setGeometry({ inner_radius_cm: fr.inner_radius_cm, outer_radius_cm: fr.outer_radius_cm, r_faces: fr.r_faces });
-  $("#pipe-loading").style.display = "none";
+  $("#pipe-loading").style.display = "none"; $("#pipe").style.opacity = "";
   buildTimeline();
   const i0 = fr.frames.findIndex((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start");
   setFrame((S.playing || keepFrame) && frac > 0 ? frac * (fr.frames.length - 1) : Math.max(0, i0));
@@ -74,7 +82,7 @@ async function loadFrames(keepFrame = false) {
   renderStageText();
 }
 function fieldTests() {
-  const r = S.field.res; if (!r) return [];
+  const r = R(); if (!r || S.mode === "epa") return [];
   const t = r.observations.map((o) => ({ t_start: o.t_start, tau: o.tau }));
   r.plan.forEach((p) => t.push({ t_start: p.t_start, tau: p.tau }));
   return t;
@@ -148,7 +156,7 @@ function buildTimeline() {
   });
   fr.samples.forEach((s) => { const el = document.createElement("div"); el.className = "sample"; el.style.left = (idxAtT(fr, s.t) / n) * 100 + "%"; segs.appendChild(el); });
   const ticks = $("#ticks"); ticks.innerHTML = "";
-  const want = S.mode === "epa" ? [0, 3, 6, 13, 20, 27] : [0, 7, 14, 28, 42, 56, 90];
+  const want = S.mode === "epa" ? [0, 3, 6, 13, 20, 27] : S.mode === "custom" ? d3.ticks(0, QDAY() + 3, 6) : [0, 7, 14, 28, 42, 56, 90];
   const tStart = fr.frames[0].t + fr.t_offset;
   [tStart, ...want].forEach((d, k) => {
     if (k && (d - fr.t_offset) > fr.frames[n].t + 1e-6) return;
@@ -188,7 +196,7 @@ $("#details-btn").onclick = (e) => { const on = $("#stage").classList.toggle("de
 function renderStageText() {
   const h = S.frames.h, r = R();
   const epa = S.mode === "epa";
-  $("#stage-title").textContent = epa ? r.case.label : `¾″ HDPE service line · simulated site`;
+  $("#stage-title").textContent = epa ? r.case.label : S.mode === "custom" ? `Your ${r.geometry.material} line · r ${r.geometry.inner_radius_cm} cm, wall ${r.geometry.wall_cm} cm` : `¾″ HDPE service line · simulated site`;
   $("#stage-sub").innerHTML = `Plausible history ${S.hist + 1} of ${r.histories.length}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}`;
   renderChips();
 }
@@ -222,12 +230,18 @@ function drawEvidence() {
     });
   } else {
     series = r.display.map((s, j) => ({ x: s.t_start + s.tau, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][j]])), p05: r.prior_bands.q05[j], p95: r.prior_bands.q95[j] }));
-    r.observations.forEach((o) => pts.push({ x: o.t_start + o.tau, y: o.value ?? o.dl, nd: o.value == null, cls: "pt-obs", lab: `SIMULATED ${TAU_LABEL(o.tau)}-stagnation result${o.value == null ? " (non-detect, plotted at DL)" : ""}` }));
+    const cu = S.mode === "custom", f = cu ? r.unit_factor : 1, iu = cu ? UNIT_LABEL(r.input_units) : "";
+    r.observations.forEach((o, i) => {
+      if (cu && o.sampled === false) return; // a flush that was not analysed has no result to plot
+      const who = cu ? "YOUR MEASUREMENT (entered; not verified)" : S.field.obs?.[i]?.source === "user" ? "ENTERED BY YOU" : "SIMULATED";
+      const entered = cu && f !== 1 ? `<br>entered as ${o.value == null ? "< " + fmt(o.dl / f) : fmt(o.value / f)} ${iu}` : "";
+      pts.push({ x: o.t_start + o.tau, y: o.value ?? o.dl, nd: o.value == null, cls: "pt-obs", lab: `${who} · ${TAU_LABEL(o.tau)}-stagnation result${o.value == null ? " (non-detect, plotted at DL)" : ""}${entered}` });
+    });
   }
   const allY = series.flatMap((s) => [s.q05, s.q95, s.p05, s.p95]).concat(pts.map((p) => p.y)).filter((v) => v > 0);
   if (!epa) allY.push(r.thresholds.california_mcl, r.qoi.quantiles.q05 || 0.01, r.qoi.quantiles.q95);
   const ymin = Math.max(d3.min(allY) * 0.6, epa ? 0.05 : 0.01), ymax = d3.max(allY) * 1.6;
-  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : 62], [m.l, W - m.r]);
+  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : QDAY() + 5], [m.l, W - m.r]);
   const y = d3.scaleLog([ymin, ymax], [H - m.b, m.t]).clamp(true);
   EV = { x, y, m, H, W };
   svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(""));
@@ -257,7 +271,7 @@ function drawEvidence() {
       svg.append("line").attr("class", "thr").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v));
       svg.append("text").attr("class", "thr-l").attr("x", W - m.r - 2).attr("y", y(v) - 3).attr("text-anchor", "end").text(l);
     });
-    glyph(x(60), r.qoi.quantiles, "forecast · 72 h from day 57 (simulated)");
+    glyph(x(QDAY() + 3), r.qoi.quantiles, `forecast · 72 h from day ${QDAY()} (simulated)`);
     r.plan.forEach((p) => { const cx = x(p.t_start + p.tau);
       svg.append("line").attr("class", "plan-mark").attr("x1", cx).attr("x2", cx).attr("y1", m.t + 10).attr("y2", H - m.b).attr("stroke-dasharray", "2 3");
       svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6).attr("text-anchor", "middle").text(`${p.rank}·${TAU_LABEL(p.tau)}`); });
@@ -269,12 +283,14 @@ function drawEvidence() {
   const dots = svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", (d) => (d.nd ? "pt-hold" : d.cls)).attr("cx", (d) => x(d.x)).attr("cy", (d) => y(d.y)).attr("r", 4.2);
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
-  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : "Stagnation tests · simulated site";
+  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? "Stagnation tests · your measurements" : "Stagnation tests · simulated site";
   $("#ev-sub").textContent = epa ? "days after soak · each point = water after the preceding stagnation" : "day the first draw is collected · band = a 72-h test started from now on";
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
+    : S.mode === "custom"
+    ? `<span><i class="k-dot" style="background:var(--teal)"></i>your measurement</span><span><i class="k-ring"></i>your non-detect (at DL)</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`
     : `<span><i class="k-dot" style="background:var(--violet)"></i>simulated result</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`;
-  if (!epa) svg.selectAll(".pt-obs").style("fill", "var(--violet)");
+  if (S.mode === "field") svg.selectAll(".pt-obs").style("fill", "var(--violet)");
   if (S.frames) moveEvidencePlayhead(S.tNow ?? -1);
 }
 function moveEvidencePlayhead(t) {
@@ -308,6 +324,8 @@ function renderCh2() {
       refresh();
     }));
     $("#show-hold").onchange = (e) => { S.epa.showHoldout = e.target.checked; renderCh2(); drawEvidence(); };
+  } else if (S.mode === "custom") {
+    renderCustomCh2(body);
   } else {
     $("#ch2-title").textContent = "A simulated service line you can edit.";
     body.innerHTML = `
@@ -346,6 +364,227 @@ function renderCh2() {
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
   }
+}
+
+// ------------------------------------------------------------------ custom investigation (user data)
+// Rows are kept exactly as the user typed them, in the user's units; the backend converts and validates.
+// Every value the user enters is labelled as theirs; everything computed from it is labelled simulated.
+const UNIT_LABEL = (u) => (u === "mg/L" ? "mg/L" : "µg/L");
+function parseResult(v) {
+  v = String(v ?? "").trim();
+  if (v === "") return { empty: true };
+  if (/^(nd|n\.d\.|bdl)$/i.test(v)) return { nd: true };
+  if (v.startsWith("<")) { const x = +v.slice(1).trim(); return isFinite(x) && x > 0 ? { nd: true, lt: x } : { err: true }; }
+  const x = +v;
+  return isFinite(x) && x >= 0 ? { value: x } : { err: true };
+}
+function customProblems() {
+  const C = S.custom, L = S.meta.custom.limits, P = [];
+  const geo = [["ra", "inner radius", L.inner_radius_cm], ["wall", "wall thickness", L.wall_cm]];
+  geo.forEach(([k, lab, [lo, hi]]) => { const v = +C[k]; if (C[k] === "" || !isFinite(v) || v < lo || v > hi) P.push(`Enter the ${lab} (${lo}–${hi} cm).`); });
+  const d = +C.forecastDay;
+  if (!Number.isInteger(d) || d < 1 || d > 365) P.push("The forecast day must be a whole day from 1 to 365.");
+  if (!C.obs.length) P.push("Add at least one row, or import a CSV.");
+  else if (!C.obs.some((o) => o.sampled)) P.push("At least one row must have a lab result (sampled).");
+  C.obs.forEach((o, i) => {
+    const n = i + 1;
+    if (o.t_start === "" || !isFinite(+o.t_start) || +o.t_start < 0 || +o.t_start > 365) P.push(`Row ${n}: enter the flush day (0–365).`);
+    if (o.hours === "" || !(+o.hours > 0 && +o.hours <= 720)) P.push(`Row ${n}: stagnation must be more than 0 and at most 720 hours.`);
+    else if (Number.isInteger(d) && +o.t_start + +o.hours / 24 > d + 1e-9) P.push(`Row ${n}: this test ends after the forecast day (${d}); move the forecast day later.`);
+    if (!o.sampled) return;
+    const pr = parseResult(o.result);
+    if (pr.empty) P.push(`Row ${n}: enter the lab result, or ND for a non-detect.`);
+    else if (pr.err) P.push(`Row ${n}: the result must be a number, ND or <DL.`);
+    const dl = o.dl === "" || o.dl == null ? pr.lt : +o.dl;
+    if (!(dl > 0)) P.push(`Row ${n}: enter the laboratory detection limit.`);
+    else if (pr.lt && Math.abs(pr.lt - dl) > 1e-9 * Math.max(1, dl)) P.push(`Row ${n}: "<${pr.lt}" disagrees with the detection limit ${dl}.`);
+  });
+  if (!C.flushLogOk) P.push("Confirm the sampling and flushing history.");
+  return P;
+}
+function buildCustomRequest() {
+  const C = S.custom;
+  const observations = C.obs.map((o) => {
+    if (!o.sampled) return { t_start: +o.t_start, tau: +o.hours / 24, value: null, dl: null, sampled: false, source: "user" };
+    const pr = parseResult(o.result), dl = o.dl === "" || o.dl == null ? pr.lt : +o.dl;
+    return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
+  });
+  return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
+    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk };
+}
+function customAlert() {
+  if (S.mode !== "custom") return "";
+  const C = S.custom, r = C.res; let h = "";
+  if (C.stale) h += `<span class="cu-alert stale"><b>Inputs changed.</b> The results on this page are from the previous analysis. Run the analysis again in step 2.</span>`;
+  if (r?.diagnostics.mismatch) h += `<span class="cu-alert bad"><b>Model mismatch.</b> No modelled history reproduces your measurements. Do not rely on these forecasts or this plan (details in step 3).</span>`;
+  if (r && !r.geometry.in_measured_range) h += `<span class="cu-alert warn"><b>Outside the measured pipe range.</b> The physics extrapolates beyond the lab pipes behind its parameters.</span>`;
+  return h;
+}
+function customStatusHtml() {
+  const C = S.custom, r = C.res; let h = "";
+  if (C.err) h += `<div class="callout warn" role="alert"><b>Not analysed.</b> ${esc(C.err)}</div>`;
+  if (r) {
+    const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
+    h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
+      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.
+      Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
+      ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
+  }
+  return h;
+}
+function updateRunState() {
+  if (S.mode !== "custom" || !$("#cu-run")) return;
+  const P = customProblems();
+  $("#cu-run").disabled = P.length > 0;
+  $("#cu-why").textContent = P.length ? P[0] + (P.length > 1 ? ` (+${P.length - 1} more)` : "") : "Ready. The analysis takes a few seconds.";
+  $("#cu-status").innerHTML = customStatusHtml();
+}
+function markStale(resetConfirm = false) {
+  const C = S.custom; C.err = null;
+  if (resetConfirm && C.flushLogOk) { C.flushLogOk = false; C.notes = [...C.notes.filter((n) => !n.startsWith("The table changed")), "The table changed: confirm the sampling and flushing history again."]; }
+  if (C.res && !C.stale) { C.stale = true; renderCh4(); }
+  updateRunState();
+}
+function renderCustomCh2(body) {
+  const C = S.custom, M = S.meta.custom, u = UNIT_LABEL(C.units), L = M.limits, mr = M.measured_range;
+  $("#ch2-title").textContent = "Your pipe, your laboratory results.";
+  const ra = parseFloat(C.ra), wl = parseFloat(C.wall);
+  const outR = isFinite(ra) && (ra < mr.inner_radius_cm[0] || ra > mr.inner_radius_cm[1]), outW = isFinite(wl) && (wl < mr.wall_cm[0] || wl > mr.wall_cm[1]);
+  const presets = Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("");
+  const q = C.forecastDay;
+  body.innerHTML = `
+    <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
+    <div class="callout warn cu-apply"><b>Use only within the model's scope.</b><ul>
+      <li>Benzene in polyethylene pipe (HDPE or PEX) only. Not copper, PVC or other contaminants.</li>
+      <li>The line stood stagnant (unused) between flushes. The physics was validated on stagnant lab pipe at 19–22 °C, not on flowing, heated or fire-damaged pipe.</li>
+      <li>When a pipe behaves differently from the model, our benchmark shows the forecast intervals miss the truth in most cases. If the analysis reports <b>model mismatch</b>, do not use its forecasts.</li>
+      <li>Decision support only. It does not certify water as safe and does not replace required sampling or the judgement of engineers, laboratories and regulators.</li></ul></div>
+
+    <h3 class="cu-h"><span>1</span>Pipe</h3>
+    <div class="ctl"><label for="cu-mat">Material</label><select id="cu-mat">${Object.entries(M.materials).map(([k, l]) => `<option value="${k}" ${C.material === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    <div class="ctl"><label for="cu-preset">Prefill from</label><select id="cu-preset"><option value="">A measured EPA lab pipe (optional)…</option>${presets}</select></div>
+    <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
+    <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
+    <p class="small">Inner radius is half the inner diameter. Accepted: radius ${L.inner_radius_cm[0]}–${L.inner_radius_cm[1]} cm, wall ${L.wall_cm[0]}–${L.wall_cm[1]} cm. The wall diffusivity and partition coefficient are not measured for your pipe; they come from EPA lab pipes with radius ${mr.inner_radius_cm[0]}–${mr.inner_radius_cm[1]} cm and wall ${mr.wall_cm[0]}–${mr.wall_cm[1]} cm.</p>
+    ${outR || outW ? `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>` : ""}
+
+    <h3 class="cu-h"><span>2</span>Flushes and laboratory results</h3>
+    <p class="small">One row per flush, in time order. <b>Day 0</b> is the first flush after contaminated water stopped entering the line. A row means: flush on that day, let the water stand for the stagnation time, collect the first draw. Untick <i>sampled</i> for a flush whose water was not analysed; it still counts, because every flush empties the water and changes what the wall releases next.</p>
+    <div class="cu-tools">
+      <label class="cu-units" for="cu-units">Units <select id="cu-units"><option value="ug/L" ${C.units === "ug/L" ? "selected" : ""}>µg/L (ppb)</option><option value="mg/L" ${C.units === "mg/L" ? "selected" : ""}>mg/L (ppm)</option></select></label>
+      <button class="btn" id="cu-import">Import CSV</button><input type="file" id="cu-file" accept=".csv,text/csv" hidden>
+      <a class="btn" id="cu-template" href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>
+    </div>
+    ${C.notes.length ? `<div class="callout cu-notes">${C.notes.map(esc).join("<br>")}</div>` : ""}
+    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th>#</th><th>flush day</th><th>stagnation (h)</th><th>sampled</th><th>result (${u})</th><th>DL (${u})</th><th></th></tr></thead><tbody>
+    ${C.obs.length ? C.obs.map((o, i) => {
+      const pr = o.sampled ? parseResult(o.result) : {}, bad = o.sampled && (pr.err || pr.empty);
+      return `<tr class="is-obs ${o.planned ? "is-planned" : ""}"><td class="txt">${i + 1}</td>
+        <td><input type="number" min="0" max="365" step="any" inputmode="decimal" value="${esc(o.t_start)}" data-i="${i}" data-k="t_start" aria-label="row ${i + 1} flush day"></td>
+        <td><input type="number" min="0" max="720" step="any" inputmode="decimal" value="${esc(o.hours)}" data-i="${i}" data-k="hours" aria-label="row ${i + 1} stagnation hours"></td>
+        <td><input type="checkbox" ${o.sampled ? "checked" : ""} data-i="${i}" data-k="sampled" aria-label="row ${i + 1} sampled"></td>
+        <td><input type="text" class="${bad ? "bad" : ""}" value="${o.sampled ? esc(o.result) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "number or ND" : "flush only"}" data-i="${i}" data-k="result" aria-label="row ${i + 1} result in ${u}"></td>
+        <td><input type="number" min="0" step="any" inputmode="decimal" value="${o.sampled ? esc(o.dl) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "required" : "–"}" data-i="${i}" data-k="dl" aria-label="row ${i + 1} detection limit in ${u}"></td>
+        <td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`; }).join("")
+      : `<tr><td colspan="7" class="txt cu-empty">No rows yet. Import a CSV, or add rows by hand.</td></tr>`}
+    </tbody></table></div>
+    <p><button class="btn" id="cu-add">+ Add row</button> ${C.obs.length ? `<button class="btn" id="cu-clear">Clear table</button>` : ""}</p>
+    <p class="small"><b>Non-detects:</b> type <span class="mono">ND</span> or <span class="mono">&lt;DL</span> as the result. They are treated as censored below that row's detection limit: never as zero, and never as proof of absence. Results below the detection limit are also treated as censored. Enter the laboratory's reporting limit for every sampled row; PIPEMEMORY does not assume one for your data.</p>
+
+    <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
+    <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
+    <p class="small">The forecast is the first draw after a 72-h stagnation that starts on this day. Your entered tests must finish by then; new tests in the plan must finish 3 days before it.</p>
+    <div class="ctl"><label for="cu-budget">Lab budget</label><div class="inline"><input type="number" id="cu-budget" min="0" max="10" step="1" value="${esc(C.budget)}"><span class="unit">additional tests (0–10)</span></div></div>
+    <div class="ctl"><label for="cu-obj">Decision focus</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} 72-h rebound forecast`], ["exceed", `Would the day-${q} 72-h first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="ctl"><label for="cu-thr">Threshold</label><select id="cu-thr"><option value="5" ${C.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${C.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
+
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled, and the line was not in normal use between them.</span></label>
+    <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" aria-live="polite"></span></div>
+    <div id="cu-status"></div>`;
+
+  const set = (k, v, structural = false) => { C[k] = v; markStale(structural); };
+  $("#cu-mat").onchange = (e) => { set("material", e.target.value); };
+  $("#cu-preset").onchange = (e) => {
+    const g = S.meta.geometry_presets[e.target.value]; if (!g) return;
+    C.ra = String(g[0]); C.wall = String(g[1]); C.material = e.target.value.startsWith("PEX") ? "PEX" : "HDPE";
+    markStale(); renderCh2(); toast(`Prefilled from ${e.target.value} (measured, SI Table S1)`);
+  };
+  [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); renderCh2(); }; });
+  $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
+  $("#cu-import").onclick = () => $("#cu-file").click();
+  $("#cu-file").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    if (f.size > 50000) return toast("CSV too large (limit 50 kB, 40 rows).", true);
+    if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with ${f.name}?`)) return;
+    await importCsvText(await f.text());
+  };
+  body.querySelectorAll("#cu-table [data-k]").forEach((el) => {
+    const o = C.obs[+el.dataset.i], k = el.dataset.k;
+    if (k === "sampled") { el.onchange = () => { o.sampled = el.checked; markStale(true); renderCh2(); }; return; }
+    el.oninput = () => { o[k] = el.value.trim(); if (k === "result") { const pr = parseResult(o[k]); el.classList.toggle("bad", !!(pr.err || pr.empty)); } updateRunState(); };
+    el.onchange = () => { if (k !== "result" && k !== "dl") markStale(true); else markStale(); };
+  });
+  body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { C.obs.splice(+b.dataset.del, 1); markStale(true); renderCh2(); }));
+  $("#cu-add").onclick = () => {
+    const last = C.obs.at(-1), lastDl = [...C.obs].reverse().find((o) => o.sampled && o.dl !== "")?.dl ?? "";
+    C.obs.push({ t_start: last ? Math.ceil(+last.t_start + +last.hours / 24) : 0, hours: 72, sampled: true, result: "", dl: lastDl });
+    markStale(true); renderCh2();
+    document.querySelector(`#cu-table [data-i="${C.obs.length - 1}"][data-k="result"]`)?.focus();
+  };
+  if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); };
+  $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
+  $("#cu-day").onchange = () => { markStale(); renderCh2(); };
+  $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
+  $("#cu-budget").onchange = (e) => { const b = Math.round(+e.target.value); C.budget = isFinite(b) ? Math.max(0, Math.min(10, b)) : 3; markStale(); renderCh2(); };
+  $("#cu-obj").onchange = (e) => set("objective", e.target.value);
+  $("#cu-thr").onchange = (e) => set("threshold", +e.target.value);
+  $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
+  $("#cu-run").onclick = runCustom;
+  updateRunState();
+}
+async function runCustom() {
+  const C = S.custom, P = customProblems();
+  if (P.length) { renderCh2(); toast(P[0], true); return; }
+  let res;
+  try { res = await api("/api/custom/analyze", buildCustomRequest()); }
+  catch (e) { C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return; }
+  C.res = res; C.stale = false; C.err = null; S.hist = 0; pause();
+  renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
+  if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
+  else toast("Analysis complete · your measurements in, simulated forecasts out");
+}
+async function importCsvText(text) {
+  const C = S.custom;
+  let p;
+  try { p = await api("/api/custom/parse_csv", { text }); }
+  catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); toast(C.err, true); return false; }
+  C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
+  C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
+  C.flushLogOk = false; C.err = null;
+  if (C.res && !C.stale) { C.stale = true; renderCh4(); }
+  renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
+  return true;
+}
+function addPlannedTest(key) {
+  const [a, b] = key.split("|").map(Number), C = S.custom;
+  const lastDl = [...C.obs].reverse().find((o) => o.sampled && o.dl !== "")?.dl ?? "";
+  C.obs.push({ t_start: a, hours: +(b * 24).toFixed(4), sampled: true, result: "", dl: lastDl, planned: true });
+  C.obs.sort((x, y) => +x.t_start - +y.t_start);
+  markStale(true); renderCh2(); scrollCh(2);
+  const i = C.obs.findIndex((o) => o.planned && +o.t_start === a && o.result === "");
+  setTimeout(() => document.querySelector(`#cu-table [data-i="${i}"][data-k="result"]`)?.focus({ preventScroll: true }), 500);
+  toast(`Row added for day ${a}. Enter its lab result (a number or ND) when it arrives, confirm the history, then run again.`);
+}
+function renderEmptyCustom() {
+  pause(); S.frames = null;
+  const ld = $("#pipe-loading"); ld.style.display = ""; ld.textContent = "Run the analysis in step 2 to compute your pipe's wall profile."; $("#pipe").style.opacity = ".2";
+  $("#stage-title").textContent = "Custom investigation"; $("#stage-sub").textContent = "Your pipe and measurements have not been analysed yet."; $("#chips").innerHTML = "";
+  $("#readouts").innerHTML = ""; $("#segs").innerHTML = ""; $("#ticks").innerHTML = ""; $("#tl-meta").textContent = "";
+  d3.select("#ev-svg").selectAll("*").remove(); EV = null;
+  $("#ev-title").textContent = "Stagnation tests · your measurements"; $("#ev-sub").textContent = "nothing analysed yet"; $("#ev-key").innerHTML = "";
+  $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in step 2 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = "";
+  $("#ch4-intro").innerHTML = "Run the analysis in step 2 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
+  $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
 }
 
 // ------------------------------------------------------------------ chapter 3: histories
@@ -403,6 +642,8 @@ async function renderHistList() {
   }
   mg.insertAdjacentHTML("beforeend", truth
     ? `<p class="small" style="grid-column:1/-1">Amber shows the posterior given the data, grey the prior. The dashed green line is the lab's actual protocol (Table 1), which the model never sees. The amber stays wide on exposure duration: <em>the data alone do not determine the history.</em></p>`
+    : S.mode === "custom"
+    ? `<p class="small" style="grid-column:1/-1">Amber shows the posterior given your measurements, grey the prior. Wide amber means your data do not pin that quantity down.</p>`
     : `<p class="small" style="grid-column:1/-1">Amber shows the posterior, grey the prior. The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
 }
 
@@ -432,7 +673,8 @@ function drawCandidates() {
     const x = d3.scaleBand(starts, [m.l, W - m.r]).padding(0.08), y = d3.scaleBand(taus, [m.t, H - m.b]).padding(0.1);
     const mx = d3.max(r.candidates, (d) => d.reduction) || 1, col = d3.scaleLinear([0, mx], ["rgba(67,198,182,0.05)", "rgba(67,198,182,0.85)"]);
     const chosen = Object.fromEntries(r.plan.map((p) => [`${p.t_start}|${p.tau}`, p.rank]));
-    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSizeOuter(0));
+    const every = Math.max(1, Math.ceil(22 / x.bandwidth())); // thin the day labels when cells are narrow (phones)
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(starts.filter((_, i) => i % every === 0)).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat(TAU_LABEL).tickSizeOuter(0));
     svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("expected information value (relative) · flush day × stagnation");
     svg.selectAll("rect.c").data(r.candidates).join("rect").attr("x", (d) => x(d.t_start)).attr("y", (d) => y(d.tau)).attr("width", x.bandwidth()).attr("height", y.bandwidth())
@@ -444,13 +686,13 @@ function drawCandidates() {
 }
 function renderCh4() {
   const r = R(), epa = S.mode === "epa";
-  $("#budget").value = epa ? S.epa.budget : S.field.budget; $("#budget-v").textContent = $("#budget").value;
+  $("#budget").value = epa ? S.epa.budget : LS().budget; $("#budget-v").textContent = $("#budget").value;
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
     ? `The decision: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (90%, simulated).`
-    : `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day 57, now ${fmtR(q.q05, q.q95)} µg/L (90%, simulated; modelled P(> ${S.field.threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
+    : customAlert() + `The decision: which stagnation tests to run, and when. Every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (90%, simulated; modelled P(> ${LS().threshold} µg/L) ${fmtP(r.qoi.p_exceed)} under this model).`;
   drawCandidates();
-  const B = epa ? S.epa.budget : S.field.budget, n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
+  const B = epa ? S.epa.budget : LS().budget, n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
   const reason = r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty";
   const unit = epa ? "analyses" : "tests";
   const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
@@ -460,12 +702,14 @@ function renderCh4() {
   $("#plan").innerHTML = sum + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
       <div class="w">${epa ? `Analyse the day-${p.day} extraction` : `Day ${p.t_start}: flush, ${TAU_LABEL(p.tau)} stagnation, first draw`}</div>
       <div class="why">${p.why}</div>
-      ${p.rank === 1 ? `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>` : ""}
+      ${p.rank === 1 ? (S.mode === "custom" ? `<div class="acts"><button class="btn primary" data-addplan="${p.t_start}|${p.tau}">Add this test to my table</button> <span class="note">Enter the lab result when it arrives, then run again.</span></div>`
+        : `<div class="acts"><button class="btn primary" data-reveal="${epa ? p.day : p.t_start + "|" + p.tau}">${epa ? `Reveal the measured day-${p.day} EPA value and update` : "Run this test (simulated result) and update"}</button></div>`) : ""}
     </div></div>`).join("");
   $("#plan").querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => reveal(b.dataset.reveal)));
+  $("#plan").querySelectorAll("[data-addplan]").forEach((b) => (b.onclick = () => addPlannedTest(b.dataset.addplan)));
 }
 $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);
-$("#budget").onchange = (e) => { if (S.mode === "epa") S.epa.budget = +e.target.value; else S.field.budget = +e.target.value; refresh(); };
+$("#budget").onchange = (e) => { if (S.mode === "epa") S.epa.budget = +e.target.value; else LS().budget = +e.target.value; refresh(); };
 
 async function reveal(key) {
   const before = R(), q0 = before.qoi.quantiles, firstBefore = before.plan[0];
@@ -498,10 +742,10 @@ function renderCh5() {
   $("#ch5-intro").innerHTML = epa
     ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in off-model tests the realised error was about 1.5× the expected value. All strategies start from the same data and choose from the same candidates.`
     : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.`;
-  $("#strat").innerHTML = `<div class="subhead">Expected information value (relative) · ${epa ? "EPA case" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
+  $("#strat").innerHTML = `<div class="subhead">Expected information value (relative) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
       <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
       <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
-  if (epa) renderBench(); else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
+  if (epa) renderBench(); else if (S.mode === "custom") $("#bench").innerHTML = `<p class="small">These scores are the model's own expectations for <b>your</b> line, not measured performance. Measured performance against real held-out data is shown in <b>EPA lab evidence</b> mode; under model mismatch the expectations can be badly wrong.</p>`; else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
 }
 async function loadBench(b) {
   if (!S.epa.bench || S.epa.bench.budget !== b) S.epa.bench = await api(`/api/epa/benchmark?budget=${b}`);
@@ -535,22 +779,24 @@ function renderStatic() {
     `<div class="callout warn"><b>Independent test:</b> on an independent lab dataset (Huang 2018, Purdue; crude-oil-contaminated water) the EPA physics did <b>not</b> reproduce the measurements. The tool flags model mismatch from the 3rd sample and marks 1–2-sample forecasts provisional. See results/independent_huang2018.md and submission/limitations_register.md in the repository.</div>`;
 }
 async function exportPlan() {
-  const r = R(); if (!r) return;
+  const r = R(); if (!r) return toast(S.mode === "custom" ? "Run the analysis first: there is no plan to export yet." : "Nothing to export yet.", true);
+  if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before exporting.", true);
   busy(true);
   try {
     const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
     if (!res.ok) throw new Error((await res.json()).detail);
-    download(await res.blob(), "pipememory_investigation_plan.md");
+    download(await res.blob(), S.mode === "custom" ? "pipememory_custom_investigation_plan.md" : "pipememory_investigation_plan.md");
     toast("Investigation plan downloaded");
   } catch (e) { toast("Export failed: " + e.message, true); } finally { busy(false); }
 }
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 $("#btn-export").onclick = exportPlan; $("#btn-export-2").onclick = exportPlan;
-$("#btn-export-json").onclick = () => download(new Blob([JSON.stringify(R(), null, 1)], { type: "application/json" }), "pipememory_state.json");
+$("#btn-export-json").onclick = () => !R() ? toast("Nothing to export yet.", true) : download(new Blob([JSON.stringify(R(), null, 1)], { type: "application/json" }), "pipememory_state.json");
 
 // ------------------------------------------------------------------ mode + refresh
 async function refresh() {
   try {
+    if (S.mode === "custom") return runCustom();
     if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget });
     else S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry });
   } catch (e) { toast(e.message, true); return; }
@@ -560,11 +806,13 @@ async function refresh() {
 async function setMode(m) {
   if (S.mode === m && R()) return;
   S.mode = m; S.hist = 0; pause(); S.frames = null;
-  $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field");
+  $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
+  document.body.dataset.mode = m;
+  if (m === "custom" && !R()) { renderCh2(); renderEmptyCustom(); return; }
   if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
 }
-$("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field");
+$("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field"); $("#mode-custom").onclick = () => setMode("custom");
 
 const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && document.querySelectorAll(".chapter").forEach((c) => c.classList.toggle("active", c === e.target))), { rootMargin: "-40% 0px -55% 0px" });
 document.querySelectorAll(".chapter").forEach((c) => io.observe(c));
@@ -604,7 +852,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { S, R, U, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+window.PM = { S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.

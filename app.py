@@ -137,6 +137,26 @@ class FieldFramesReq(_FramesBase):
     geometry: str | None = Field(None, max_length=40)
 
 
+class CustomReq(BaseModel):
+    observations: list[Obs] = Field([], max_length=MAX_OBS)
+    budget: int = Field(3, ge=0, le=10)
+    objective: str = Field("qoi_var", max_length=24)
+    threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
+    units: str = Field("ug/L", max_length=8)
+    material: str = Field("HDPE", max_length=8)
+    inner_radius_cm: float = Field(1.0, gt=0, le=10, **Fin)
+    wall_cm: float = Field(0.25, gt=0, le=10, **Fin)
+    forecast_day: float = Field(57.0, ge=0, le=1000, **Fin)
+    flush_log_confirmed: bool = False
+
+
+class CustomFramesReq(_FramesBase):
+    tests: list[TestSpec] = Field([], max_length=MAX_OBS)
+    material: str = Field("HDPE", max_length=8)
+    inner_radius_cm: float = Field(gt=0, le=10, **Fin)
+    wall_cm: float = Field(gt=0, le=10, **Fin)
+
+
 class ExportReq(BaseModel):
     state: dict[str, Any]
 
@@ -154,6 +174,9 @@ def meta():
                 field_default_observations=S.field_default_observations(),
                 field_candidate_grid=dict(starts=list(S.FIELD_STARTS), taus=list(S.FIELD_TAUS)),
                 field_qoi=dict(t_start=S.FIELD_QOI.t_start, tau=S.FIELD_QOI.tau),
+                custom=dict(materials=S.CUSTOM_MATERIALS, units=list(S.CUSTOM_UNITS), limits=S.CUSTOM_LIMITS,
+                            measured_range=S.MEASURED_RANGE, assumptions=S.CUSTOM_ASSUMPTIONS,
+                            taus=list(S.FIELD_TAUS), solubility_ugL=S.BENZENE_SOLUBILITY_UGL),
                 limitations=S.LIMITATIONS, references=S.REFERENCES,
                 strategies=[dict(key=k, name=n, desc=d) for k, n, d in S.STRATEGIES])
 
@@ -187,6 +210,34 @@ def field_reveal(req: RevealReq):
 @app.post("/api/field/frames")
 def field_frames(req: FieldFramesReq):
     return _guard(S.field_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days, [t.model_dump() for t in req.tests], req.geometry)
+
+
+@app.post("/api/custom/analyze")
+def custom_analyze(req: CustomReq):
+    return _guard(S.custom_analyze, [o.model_dump() for o in req.observations], req.budget, req.objective,
+                  req.threshold, req.units, req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
+                  req.flush_log_confirmed)
+
+
+class CsvReq(BaseModel):
+    text: str = Field(max_length=50_000)
+
+
+@app.post("/api/custom/parse_csv")
+def custom_parse_csv(req: CsvReq):
+    return _guard(S.parse_custom_csv, req.text)
+
+
+@app.get("/api/custom/template.csv")
+def custom_template():
+    return PlainTextResponse(S.CSV_TEMPLATE, media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="pipememory_custom_template.csv"'})
+
+
+@app.post("/api/custom/frames")
+def custom_frames(req: CustomFramesReq):
+    return _guard(S.custom_scenario_frames, req.D_cm2_s, req.K, req.C_exp, req.T_exp_days,
+                  [t.model_dump() for t in req.tests], req.material, req.inner_radius_cm, req.wall_cm)
 
 
 @app.get("/api/benchmark/synthetic")

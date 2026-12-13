@@ -117,7 +117,7 @@ Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geo
 git clone https://github.com/SahilGBhuva/pipememory.git && cd pipememory
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --port 8010      # open http://localhost:8010
-.venv/bin/python -m pytest -q                        # 211 passed, 2 xfailed
+.venv/bin/python -m pytest -q                        # 276 passed, 2 xfailed
 ```
 
 - **Try:** the landing page at `/`, the instrument at `/app`, the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.

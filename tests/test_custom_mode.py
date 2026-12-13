@@ -1,0 +1,326 @@
+"""Custom investigation mode: user-provided measurements on a user-specified polyethylene line.
+
+Covers CSV parsing, unit conversion, custom geometry, invalid inputs, non-detects, the configurable forecast day,
+labelling of user data vs simulated forecasts, and the export. Field mode must be unaffected (checked against it).
+"""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import app
+from webapp import service as S
+
+OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=None, dl=0.5),
+       dict(t_start=7, tau=3, value=6.1, dl=0.5)]
+BASE = dict(inner_radius_cm=0.95, wall_cm=0.22, forecast_day=40, flush_log_confirmed=True)
+
+
+@pytest.fixture(scope="module")
+def client():
+    return TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def res():
+    return S.custom_analyze(OBS, **BASE)
+
+
+def req(**kw):
+    d = dict(observations=OBS, budget=3, objective="qoi_var", threshold=5, units="ug/L", material="HDPE",
+             inner_radius_cm=0.95, wall_cm=0.22, forecast_day=40, flush_log_confirmed=True)
+    d.update(kw)
+    return d
+
+
+# ---------------------------------------------------------------- labelling and basic output
+def test_labels_user_data_and_simulated_forecast(res):
+    assert res["mode"] == "custom" and res["evidence"] == "USER"
+    assert "USER-PROVIDED" in res["kind"] and "SIMULATED" in res["kind"]
+    assert res["units"] == "ug/L" and res["input_units"] == "ug/L"
+    assert res["flush_log_confirmed"] is True
+    assert any("SIMULATED" in a for a in res["assumptions"])
+
+
+def test_forecast_day_sets_target_and_window(res):
+    q = res["qoi"]
+    assert q["t_start"] == 40 and q["tau"] == 3 and "days 40-43" in q["label"]
+    assert res["candidate_grid"]["window_end"] == 37
+    assert res["candidates"]
+    for c in res["candidates"]:
+        assert c["t_start"] >= res["now"] - 1e-9 and c["t_start"] + c["tau"] <= 37 + 1e-9
+    for d in res["display"]:
+        assert d["t_start"] + d["tau"] <= 40 + 1e-9
+    assert all("day-40" in p["why"] for p in res["plan"])
+
+
+def test_plan_respects_budget_and_feasibility(res):
+    assert 0 < len(res["plan"]) <= 3
+    tests = [(p["t_start"], p["tau"]) for p in res["plan"]]
+    assert len(set(tests)) == len(tests)
+    ivs = sorted((a, a + b) for a, b in tests)
+    assert all(ivs[i][1] <= ivs[i + 1][0] + 1e-9 for i in range(len(ivs) - 1))
+    assert all(a >= res["now"] - 1e-9 for a, _ in tests)
+    assert {s["key"] for s in res["strategies"]} >= {"optimizer", "conventional"}
+
+
+def test_forecast_quantiles_ordered(res):
+    q = res["qoi"]["quantiles"]
+    assert 0 <= q["q05"] <= q["q25"] <= q["q50"] <= q["q75"] <= q["q95"]
+
+
+def test_matches_field_engine_for_same_pipe_and_day():
+    """Custom mode with a preset's geometry and day 57 gives the same forecast as field mode (same engine)."""
+    c = S.custom_analyze(OBS, inner_radius_cm=1.028, wall_cm=0.308, forecast_day=57, flush_log_confirmed=True)
+    f = S.field_analyze(OBS, geometry="HDPE A 3/4in")
+    assert c["qoi"]["quantiles"] == f["qoi"]["quantiles"]
+    assert c["diagnostics"]["ess"] == f["diagnostics"]["ess"]
+
+
+def test_later_forecast_day_changes_forecast():
+    a = S.custom_analyze(OBS, **{**BASE, "forecast_day": 30})
+    b = S.custom_analyze(OBS, **{**BASE, "forecast_day": 90})
+    assert a["qoi"]["t_start"] == 30 and b["qoi"]["t_start"] == 90
+    assert a["qoi"]["quantiles"]["q50"] != b["qoi"]["quantiles"]["q50"]
+
+
+# ---------------------------------------------------------------- units
+def test_mg_per_l_is_converted_exactly(res):
+    mg = [dict(o, value=None if o["value"] is None else o["value"] / 1000, dl=o["dl"] / 1000) for o in OBS]
+    r = S.custom_analyze(mg, units="mg/L", **BASE)
+    assert r["input_units"] == "mg/L" and r["unit_factor"] == 1000 and r["units"] == "ug/L"
+    assert r["qoi"]["quantiles"] == res["qoi"]["quantiles"]
+    assert r["observations"][0]["value"] == pytest.approx(12.0)
+    assert r["observations"][1]["dl"] == pytest.approx(0.5)
+
+
+def test_unknown_units_rejected():
+    with pytest.raises(ValueError, match="Units"):
+        S.custom_analyze(OBS, units="ppm", **BASE)
+
+
+def test_above_solubility_rejected_points_at_units():
+    with pytest.raises(ValueError, match="solubility"):
+        S.custom_analyze([dict(t_start=0, tau=3, value=5000, dl=1)], units="mg/L", **BASE)
+
+
+# ---------------------------------------------------------------- geometry
+def test_custom_geometry_rounded_and_reported(res):
+    g = res["geometry"]
+    assert g["inner_radius_cm"] == 0.95 and g["wall_cm"] == 0.22 and g["material"] == "HDPE"
+    assert g["in_measured_range"] is True
+    assert not any(w.startswith("OUTSIDE") for w in res["diagnostics"]["warnings"])
+
+
+def test_geometry_changes_physics():
+    thin = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.16})
+    thick = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.33})
+    assert thin["qoi"]["quantiles"] != thick["qoi"]["quantiles"]
+
+
+def test_outside_measured_range_warns():
+    r = S.custom_analyze(OBS, **{**BASE, "inner_radius_cm": 2.0, "wall_cm": 0.5})
+    w = [x for x in r["diagnostics"]["warnings"] if x.startswith("OUTSIDE MEASURED RANGE")]
+    assert len(w) == 2 and r["geometry"]["in_measured_range"] is False
+
+
+@pytest.mark.parametrize("kw,msg", [
+    (dict(material="PVC"), "polyethylene"),
+    (dict(material="copper"), "polyethylene"),
+    (dict(inner_radius_cm=0.1), "Inner radius"),
+    (dict(inner_radius_cm=4.0), "Inner radius"),
+    (dict(wall_cm=0.05), "Wall"),
+    (dict(wall_cm=1.5), "Wall"),
+    (dict(inner_radius_cm=float("nan")), "Inner radius"),
+])
+def test_invalid_geometry_rejected(kw, msg):
+    with pytest.raises(ValueError, match=msg):
+        S.custom_analyze(OBS, **{**BASE, **kw})
+
+
+# ---------------------------------------------------------------- forecast day and schedule
+@pytest.mark.parametrize("day,msg", [(0, "Forecast day"), (400, "Forecast day"), (40.5, "whole day"),
+                                     (8, "finish by day 8"), (float("inf"), "Forecast day")])
+def test_invalid_forecast_day(day, msg):
+    with pytest.raises(ValueError, match=msg):
+        S.custom_analyze(OBS, **{**BASE, "forecast_day": day})
+
+
+def test_no_room_for_tests_warns_but_still_forecasts():
+    r = S.custom_analyze(OBS, **{**BASE, "forecast_day": 12})
+    assert r["plan"] == [] and any("NO ROOM" in w for w in r["diagnostics"]["warnings"])
+    assert r["qoi"]["quantiles"]["q95"] > 0
+
+
+def test_long_horizon_warns():
+    r = S.custom_analyze(OBS, **{**BASE, "forecast_day": 200})
+    assert any("LONG HORIZON" in w for w in r["diagnostics"]["warnings"])
+
+
+def test_overlap_message_names_rows():
+    bad = [dict(t_start=0, tau=3, value=1, dl=0.5), dict(t_start=2, tau=1, value=1, dl=0.5)]
+    with pytest.raises(ValueError, match="Rows 1 and 2 overlap"):
+        S.custom_analyze(bad, **BASE)
+
+
+def test_flush_log_confirmation_required():
+    with pytest.raises(ValueError, match="Confirm"):
+        S.custom_analyze(OBS, **{**BASE, "flush_log_confirmed": False})
+
+
+def test_detection_limit_required_for_sampled_rows():
+    with pytest.raises(ValueError, match="detection limit"):
+        S.custom_analyze([dict(t_start=0, tau=3, value=5)], **BASE)
+
+
+def test_unsampled_flush_needs_no_dl_and_changes_result(res):
+    extra = OBS + [dict(t_start=10, tau=1, value=None, dl=None, sampled=False)]
+    r = S.custom_analyze(extra, **BASE)
+    assert r["observations"][-1]["sampled"] is False
+    assert r["now"] == 11 and r["qoi"]["quantiles"] != res["qoi"]["quantiles"]
+
+
+def test_all_unsampled_rejected():
+    with pytest.raises(ValueError, match="sampled"):
+        S.custom_analyze([dict(t_start=0, tau=3, value=None, dl=None, sampled=False)], **BASE)
+
+
+def test_empty_observations_rejected():
+    with pytest.raises(ValueError, match="at least one"):
+        S.custom_analyze([], **BASE)
+
+
+# ---------------------------------------------------------------- non-detects
+def test_non_detect_is_censored_not_zero():
+    nd = S.custom_analyze([dict(t_start=0, tau=3, value=None, dl=0.5)], **BASE)
+    zero = S.custom_analyze([dict(t_start=0, tau=3, value=0.0, dl=0.5)], **BASE)
+    assert nd["observations"][0]["value"] is None
+    assert nd["qoi"]["quantiles"]["q95"] > 0  # a non-detect is not proof of absence
+    assert any("absence" in w.lower() for w in nd["diagnostics"]["warnings"])
+    assert zero["qoi"]["quantiles"] == nd["qoi"]["quantiles"]  # values below the DL are censored by the engine
+
+
+def test_non_detect_dl_matters():
+    lo = S.custom_analyze([dict(t_start=0, tau=3, value=None, dl=0.1)], **BASE)
+    hi = S.custom_analyze([dict(t_start=0, tau=3, value=None, dl=50)], **BASE)
+    assert hi["qoi"]["quantiles"]["q95"] > lo["qoi"]["quantiles"]["q95"]
+
+
+def test_mismatch_flag_reported_for_impossible_data():
+    # a large rise after a tiny result cannot come from a stagnant wall reservoir
+    r = S.custom_analyze([dict(t_start=0, tau=3, value=0.6, dl=0.5), dict(t_start=4, tau=1 / 3, value=900, dl=0.5)],
+                         **BASE)
+    assert r["diagnostics"]["mismatch"] is True
+    assert any("MISMATCH" in w for w in r["diagnostics"]["warnings"])
+
+
+# ---------------------------------------------------------------- CSV
+def test_template_parses_and_runs():
+    p = S.parse_custom_csv(S.CSV_TEMPLATE)
+    assert p["n_rows"] == 4
+    o = p["observations"]
+    assert o[0] == dict(t_start=0.0, tau=3.0, value=12.5, dl=0.5, sampled=True, source="user")
+    assert o[2]["sampled"] is False and o[2]["dl"] is None       # unsampled flush
+    r = S.custom_analyze(o, **BASE)
+    assert r["mode"] == "custom" and len(r["observations"]) == 4
+    assert r["diagnostics"]["mismatch"] is False  # placeholder rows are physically consistent with the model
+
+
+def test_csv_non_detect_forms():
+    p = S.parse_custom_csv("flush_day,stagnation_hours,result,detection_limit\n0,72,ND,0.5\n4,24,<0.3,\n6,24,,0.5\n")
+    o = p["observations"]
+    assert [x["value"] for x in o] == [None, None, None]
+    assert [x["dl"] for x in o] == [0.5, 0.3, 0.5]
+
+
+def test_csv_hours_converted_to_days_and_bom_and_spaces():
+    p = S.parse_custom_csv("﻿Flush Day, Stagnation Hours ,Result,Detection Limit\n0, 8 ,3.2, 0.5\n2,48,nd,0.5\n")
+    assert p["observations"][0]["tau"] == pytest.approx(1 / 3)
+    assert p["observations"][1]["tau"] == 2.0 and p["observations"][1]["value"] is None
+
+
+def test_csv_below_dl_value_noted():
+    p = S.parse_custom_csv("flush_day,stagnation_hours,result,detection_limit\n0,72,0.2,0.5\n")
+    assert p["notes"] and "censored" in p["notes"][0]
+
+
+@pytest.mark.parametrize("text,msg", [
+    ("", "empty"),
+    ("# only a comment\n", "no rows"),
+    ("day,hours,value\n0,72,1\n", "header must include"),
+    ("flush_day,stagnation_hours,result,detection_limit,units\n0,72,1,0.5,mg/L\n", "unknown column"),
+    ("flush_day,stagnation_hours,result,detection_limit\n", "no data rows"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,72,abc,0.5\n", "Line 2: result 'abc'"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,72,1,\n", "Line 2: a sampled row needs"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,0,1,0.5\n", "stagnation_hours must be"),
+    ("flush_day,stagnation_hours,result,detection_limit\n-1,72,1,0.5\n", "non-negative"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,72,1,500,0.5\n", "more cells"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,72,<0.3,0.5\n", "disagrees"),
+    ("flush_day,stagnation_hours,result,detection_limit,sampled\n0,72,1,0.5,maybe\n", "yes or no"),
+    ("flush_day,stagnation_hours,result,detection_limit,sampled\n0,72,,,no\n", "No row is sampled"),
+])
+def test_csv_errors(text, msg):
+    with pytest.raises(ValueError, match=msg):
+        S.parse_custom_csv(text)
+
+
+def test_csv_row_limit():
+    body = "flush_day,stagnation_hours,result,detection_limit\n" + "".join(f"{i},24,1,0.5\n" for i in range(41))
+    with pytest.raises(ValueError, match="At most 40"):
+        S.parse_custom_csv(body)
+
+
+# ---------------------------------------------------------------- API
+def test_api_analyze_and_meta(client):
+    m = client.get("/api/meta").json()["custom"]
+    assert set(m["materials"]) == {"HDPE", "PEX"} and m["units"] == ["ug/L", "mg/L"]
+    r = client.post("/api/custom/analyze", json=req())
+    assert r.status_code == 200, r.text
+    assert r.json()["mode"] == "custom"
+
+
+@pytest.mark.parametrize("kw", [dict(flush_log_confirmed=False), dict(material="PVC"), dict(wall_cm=2.0),
+                                dict(forecast_day=5), dict(units="ppb"), dict(observations=[]),
+                                dict(budget=11), dict(inner_radius_cm=-1)])
+def test_api_rejects_invalid(client, kw):
+    r = client.post("/api/custom/analyze", json=req(**kw))
+    assert r.status_code == 422 and r.json()["detail"]
+
+
+def test_api_csv_and_template(client):
+    t = client.get("/api/custom/template.csv")
+    assert t.status_code == 200 and t.headers["content-type"].startswith("text/csv")
+    assert "attachment" in t.headers["content-disposition"]
+    p = client.post("/api/custom/parse_csv", json={"text": t.text})
+    assert p.status_code == 200 and p.json()["n_rows"] == 4
+    bad = client.post("/api/custom/parse_csv", json={"text": "a,b\n1,2\n"})
+    assert bad.status_code == 422 and "header" in bad.json()["detail"]
+
+
+def test_api_frames_custom_geometry(client, res):
+    h = res["histories"][0]
+    body = dict(D_cm2_s=h["D_cm2_s"], K=h["K"], C_exp=h["C_exp"], T_exp_days=h["T_exp_days"],
+                tests=[dict(t_start=o["t_start"], tau=o["tau"]) for o in res["observations"]],
+                material="HDPE", inner_radius_cm=0.95, wall_cm=0.22)
+    r = client.post("/api/custom/frames", json=body)
+    assert r.status_code == 200, r.text
+    fr = r.json()
+    assert fr["inner_radius_cm"] == pytest.approx(0.95)
+    assert fr["outer_radius_cm"] == pytest.approx(0.95 + 0.22)
+    bad = client.post("/api/custom/frames", json={**body, "material": "PVC"})
+    assert bad.status_code == 422
+
+
+def test_export_custom_labels_and_units(client):
+    mg = [dict(o, value=None if o["value"] is None else o["value"] / 1000, dl=o["dl"] / 1000) for o in OBS]
+    state = client.post("/api/custom/analyze", json=req(observations=mg, units="mg/L")).json()
+    r = client.post("/api/export", json={"state": state})
+    assert r.status_code == 200
+    md = r.text
+    assert "USER-PROVIDED" in md and "entered in mg/L" in md and "analysed in ug/L" in md
+    assert "SIMULATED" in md
+    assert "Flush and sampling history confirmed complete by the user: yes" in md
+    assert "| 0 | 72 | yes | 0.012 | 0.0005 | 12 |" in md
+    assert "ND (<0.0005)" in md
+    assert "Pipe geometry is from the paper's SI Table S1" not in md
+    assert "not certify" in md.lower()

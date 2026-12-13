@@ -40,6 +40,7 @@ RESULTS = REPO / "results"
 
 SIGMA = 0.15  # log-residual SD; the engine floors it at 0.142 (Fig1 measured-vs-model scatter)
 LAB_DL_MGL = 0.24  # ASSUMPTION: paper's metal-control extracts were < 0.24 mg/L
+BENZENE_SOLUBILITY_UGL = 1.79e6  # about 1.79 g/L in water at 25 C; a larger value cannot be dissolved benzene
 FIELD_DL_UGL = 0.5  # ASSUMPTION: no source states an EPA 524.2 reporting limit for these events
 MCL_FED_UGL = 5.0
 MCL_CA_UGL = 1.0
@@ -604,28 +605,39 @@ def field_default_observations(geom: str = FIELD_GEOMETRY):
             for (a, b), v in zip(FIELD_DEFAULT_TESTS, vals)]
 
 
-def _parse_field_obs(observations):
+def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor: float = 1.0,
+                     require_dl: bool = False):
+    """Validate measurements. `factor` converts entered values and detection limits to ug/L (1 for ug/L,
+    1000 for mg/L). With require_dl, every sampled row must state its own detection limit (custom mode)."""
     obs = []
-    for o in observations:
+    for i, o in enumerate(observations):
         try:
             a, b = float(o["t_start"]), float(o["tau"])
         except (KeyError, TypeError, ValueError):
             raise ValueError("Each measurement needs a numeric test start (days) and stagnation (days).")
-        if not (0 <= a <= 365 and 0 < b <= 30):
+        if not (math.isfinite(a) and math.isfinite(b) and 0 <= a <= 365 and 0 < b <= 30):
             raise ValueError("Test start must be 0-365 days and stagnation 0-30 days.")
         v = o.get("value")
         v = None if v in (None, "", "ND", "nd") else float(v)
-        dl = float(o.get("dl") or FIELD_DL_UGL)
+        raw_dl = o.get("dl")
+        if require_dl and o.get("sampled", True) is not False and raw_dl in (None, ""):
+            raise ValueError(f"Row {i + 1}: enter the laboratory detection limit for every sampled measurement.")
+        dl = float(raw_dl or (FIELD_DL_UGL / factor))
         if v is not None and (not math.isfinite(v) or v < 0):
             raise ValueError("Measured values must be non-negative numbers (blank or 'ND' for a non-detect).")
         if not (math.isfinite(dl) and dl > 0):
             raise ValueError("Detection limit must be positive.")
+        v = None if v is None else v * factor
+        dl = dl * factor
+        if v is not None and v > BENZENE_SOLUBILITY_UGL:
+            raise ValueError(f"Row {i + 1}: {v:g} ug/L is above the solubility of benzene in water "
+                             f"(about {BENZENE_SOLUBILITY_UGL:g} ug/L). Check the units.")
         obs.append((a, b, v, dl))
     if len(obs) > 40:
         raise ValueError("At most 40 measurements.")
     check_schedule([StagnationTest(a, b) for a, b, _, _ in obs])
-    if any(a + b > FIELD_QOI.t_start for a, b, _, _ in obs):
-        raise ValueError(f"Tests must finish by day {FIELD_QOI.t_start:g}, when the forecast target test starts.")
+    if any(a + b > qoi_start + 1e-9 for a, b, _, _ in obs):
+        raise ValueError(f"Tests must finish by day {qoi_start:g}, when the forecast target test starts.")
     return obs
 
 
@@ -638,17 +650,33 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     if observations is None:
         observations = field_default_observations(geom)
     obs = _parse_field_obs(observations)
+    budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
+    ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
+    out = _line_analyze(ens, obs, observations, budget, objective, threshold, FIELD_QOI, FIELD_WINDOW_END,
+                        FIELD_STARTS, FIELD_DL_UGL, seed, t0)
+    out.update(mode="field", evidence="SIM",
+               kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
+               geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
+    return out
+
+
+def _check_design_inputs(obs, objective, budget, threshold):
     if not obs:
         raise ValueError("Enter at least one measurement.")
     if objective not in D_.OBJECTIVES:
         raise ValueError(f"objective must be one of {D_.OBJECTIVES}.")
     if not (0 <= int(budget) <= 10):
         raise ValueError("Budget must be between 0 and 10 tests.")
-    budget = int(budget)
     threshold = float(threshold or 0)
     if objective == "exceed" and not threshold > 0:
         raise ValueError("Threshold must be positive.")
-    ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
+    return int(budget), threshold
+
+
+def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0):
+    """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
+    schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
+    (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L."""
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     # Every flush must be in the schedule (executed); only sampled tests carry data.
     # Omitting unsampled flushes biases the history and can hide model mismatch.
@@ -661,18 +689,19 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     executed = check_schedule(tests_obs)
     now = max(t.t_sample for t in executed)
     # display: forecast of a single 72-h test starting at s (after the executed schedule), and the QoI
-    disp = [StagnationTest(float(s), 3.0) for s in sorted({math.ceil(now)} | set(range(int(math.ceil(now)), 55, 3)))
-            if s >= now and s + 3 <= FIELD_QOI.t_start]
-    Uq = ens.unit_predict(executed + [FIELD_QOI])[:, -1]
+    step = max(3, int(math.ceil((qoi.t_start - 3 - now) / 18))) if qoi.t_start - 3 > now else 3
+    disp = [StagnationTest(float(s), 3.0) for s in sorted({math.ceil(now)} | set(range(int(math.ceil(now)), int(qoi.t_start - 3) + 1, step)))
+            if s >= now and s + 3 <= qoi.t_start]
+    Uq = ens.unit_predict(executed + [qoi])[:, -1]
     Pq = Uq[:, None] * ens.conc[None, :]
     Udisp = np.column_stack([ens.unit_predict(executed + [d])[:, -1] for d in disp]) if disp else np.zeros((ens.n_phys, 0))
     Pd = Udisp[:, None, :] * ens.conc[None, :, None]
     Uobs = ens.unit_predict(executed)
     p_exc = float(w[Pq > threshold].sum()) if threshold > 0 else None
 
-    cand = [StagnationTest(float(a), float(b)) for a in FIELD_STARTS for b in FIELD_TAUS
-            if a >= now - 1e-9 and a + b <= FIELD_WINDOW_END + 1e-9]
-    des = Designer(ens, FIELD_QOI, SIGMA, FIELD_DL_UGL, n_particles=1000, n_futures=150, seed=seed,
+    cand = [StagnationTest(float(a), float(b)) for a in starts for b in FIELD_TAUS
+            if a >= now - 1e-9 and a + b <= window_end + 1e-9]
+    des = Designer(ens, qoi, SIGMA, dl_future, n_particles=1000, n_futures=150, seed=seed,
                    objective=objective, threshold=threshold if objective == "exceed" else None)
     plan_out, candidates, strategies, plan_meta = [], [], [], {}
     if cand and budget > 0:
@@ -685,8 +714,8 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
         for k, st in enumerate(plan.steps):
             plan_out.append(dict(rank=k + 1, t_start=st.test.t_start, tau=st.test.tau, reduction=_r(st.reduction),
                                  expected_objective_after=_r(st.expected_objective), eig_bits=_r(st.eig_bits),
-                                 why=_explain_field(st, k, objective, threshold)))
-        horizon = FIELD_WINDOW_END
+                                 why=_explain_field(st, k, objective, threshold, qoi.t_start)))
+        horizon = window_end
         sel = {
             "optimizer": plan.tests,
             "conventional": D_.baseline_conventional(cand, budget, now, tau=3.0, past=executed),
@@ -705,18 +734,16 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
             strategies.append(dict(key=key, name=name, desc=desc, expected_objective=_r(ev),
                                    tests=[dict(t_start=t.t_start, tau=t.tau) for t in picks]))
     return dict(
-        mode="field", evidence="SIM", kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)",
-        units="ug/L", geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]),
         display=[dict(t_start=d.t_start, tau=d.tau) for d in disp],
         bands=_bands_from(Pd, w), prior_bands=_bands_from(Pd, _uniform(ens)),
         observations=[dict(t_start=a, tau=b, value=v, dl=dl, sampled=sm) for (a, b, v, dl), sm in zip(obs, sampled)],
         obs_fit=_bands_from(Uobs[:, None, :] * ens.conc[None, :, None], w),
-        qoi=dict(t_start=FIELD_QOI.t_start, tau=FIELD_QOI.tau, label=FIELD_QOI.label,
+        qoi=dict(t_start=qoi.t_start, tau=qoi.tau, label=qoi.label,
                  quantiles=_qd(weighted_quantiles(Pq, w, QUANTS)),
                  prior_quantiles=_qd(weighted_quantiles(Pq, _uniform(ens), QUANTS)),
                  p_exceed=_r(p_exc), threshold=threshold),
         objective=objective, current_objective=_r(des.expected_objective([])), now=now,
-        diagnostics=_diag(diag, ens, FIELD_DL_UGL),
+        diagnostics=_diag(diag, ens, dl_future),
         marginals=parameter_marginals(ens), marginal_hists=_marginal_hists(ens),
         histories=_histories(ens, Uobs),
         candidates=candidates, plan=plan_out, plan_meta=plan_meta, budget=budget, strategies=strategies,
@@ -725,12 +752,12 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     )
 
 
-def _explain_field(st, k, objective, threshold):
+def _explain_field(st, k, objective, threshold, qday: float = 57.0):
     t = st.test
     hrs = t.tau * 24
     dur = f"{hrs:.0f}-h"
-    target = {"exceed": f"whether the day-57 72-h first draw exceeds {threshold:g} ug/L (modelled)",
-              "qoi_var": "the day-57 72-h first-draw forecast", "eig": "which history is true",
+    target = {"exceed": f"whether the day-{qday:g} 72-h first draw exceeds {threshold:g} ug/L (modelled)",
+              "qoi_var": f"the day-{qday:g} 72-h first-draw forecast", "eig": "which history is true",
               "history_var": "the exposure concentration and duration"}[objective]
     s = (f"Flush on day {t.t_start:g}, hold a {dur} stagnation, collect the first draw. Expected information about "
          f"the history: {st.eig_bits:.2f} bits; expected uncertainty reduction about {target}: {st.reduction:.3g} "
@@ -752,7 +779,7 @@ def field_reveal(t_start: float, tau: float, observations, geometry: str | None 
 def field_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, geometry: str | None = None) -> dict:
     """Exposure (held) -> first flush -> line stagnant between tests (engine assumption) -> stagnation tests."""
     geom = geometry or FIELD_GEOMETRY
-    ra, wall = GEOMETRY_PRESETS[geom]
+    ra, wall = GEOMETRY_PRESETS[geom] if isinstance(geom, str) else geom
     ops = [dict(op="expose", C=C_exp, days=T_exp_days, label="Contaminated water held in pipe"),
            dict(op="flush", label="First flush (wall inventory retained)")]
     t = 0.0
@@ -766,6 +793,241 @@ def field_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, geometry: str | 
     out = simulate_frames(ra, wall, D_cm2_s, K, ops)
     out["t_offset"] = -T_exp_days
     return out
+
+
+# ---------------------------------------------------------------------------
+# Custom investigation mode (USER-PROVIDED measurements; forecasts are SIMULATED model output)
+# ---------------------------------------------------------------------------
+CUSTOM_MATERIALS = {"HDPE": "High-density polyethylene (HDPE)", "PEX": "Cross-linked polyethylene (PEX)"}
+CUSTOM_UNITS = {"ug/L": 1.0, "mg/L": 1000.0}  # factor to ug/L
+CUSTOM_LIMITS = dict(inner_radius_cm=(0.3, 3.0), wall_cm=(0.1, 1.0), forecast_day=(1.0, 365.0))
+# Range of the 8 measured lab pipes behind the K and D priors (SI Table S1); outside it the physics extrapolates.
+MEASURED_RANGE = dict(inner_radius_cm=(min(v[0] for v in GEOMETRY_PRESETS.values()), max(v[0] for v in GEOMETRY_PRESETS.values())),
+                      wall_cm=(min(v[1] for v in GEOMETRY_PRESETS.values()), max(v[1] for v in GEOMETRY_PRESETS.values())))
+CUSTOM_ASSUMPTIONS = [
+    "Measurements are as entered by the user and are not checked against any laboratory record. Forecasts, "
+    "histories and plans are SIMULATED model output.",
+    "Day 0 is the first flush after contaminated water stopped entering the line. Exposure is modelled as "
+    "contaminated water held in the pipe for 1-60 days at 0.01-100,000 ug/L, ending at day 0.",
+    "Between tests the line is assumed stagnant (not used), the condition the EPA physics was validated for. "
+    "If water was used normally between tests, the wall empties faster and the model may overestimate later rebound.",
+    "Every flush since day 0 must be entered, including flushes that were not sampled; an omitted flush changes "
+    "the wall inventory and can hide a model mismatch.",
+    "Wall diffusivity D and partition coefficient K are not measured for your pipe: they are drawn from the ranges "
+    "EPA measured on 10 lab pipes (D 0.2-6e-9 cm2/s, K 21-27) at 19-22 C.",
+    "Future tests in the plan are assumed to have the same detection limit as the latest sampled measurement. "
+    "Non-detects are treated as censored below the detection limit, never as zero or as proof of absence.",
+]
+
+
+def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
+    """Validate a user-entered polyethylene pipe; return ((r, wall) rounded to 0.001 cm, applicability warnings)."""
+    if material not in CUSTOM_MATERIALS:
+        raise ValueError("Only polyethylene pipe (HDPE or PEX) is supported: the physics and its parameters were "
+                         "measured on polyethylene. Copper, PVC and other materials are out of scope.")
+    vals = {}
+    for k, v in (("inner_radius_cm", inner_radius_cm), ("wall_cm", wall_cm)):
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"Enter a number for {k.replace('_cm', '').replace('_', ' ')} (cm).")
+        lo, hi = CUSTOM_LIMITS[k]
+        if not (math.isfinite(v) and lo <= v <= hi):
+            raise ValueError(f"{k.replace('_cm', '').replace('_', ' ').capitalize()} must be {lo:g}-{hi:g} cm "
+                             f"(got {v:g}).")
+        vals[k] = round(v, 3)
+    warns = []
+    for k, lab in (("inner_radius_cm", "inner radius"), ("wall_cm", "wall thickness")):
+        lo, hi = MEASURED_RANGE[k]
+        if not (lo <= vals[k] <= hi):
+            warns.append(f"OUTSIDE MEASURED RANGE: the {lab} ({vals[k]:g} cm) is outside the {lo:g}-{hi:g} cm range of "
+                         f"the lab pipes behind the model's parameters. The physics extrapolates; treat results as "
+                         f"less reliable.")
+    return (vals["inner_radius_cm"], vals["wall_cm"]), warns
+
+
+def _check_no_overlap(observations):
+    """Readable overlap message naming rows (each test's flush starts a new stagnation, so windows cannot overlap)."""
+    rows = []
+    for i, o in enumerate(observations):
+        try:
+            rows.append((float(o["t_start"]), float(o["tau"]), i + 1))
+        except (KeyError, TypeError, ValueError):
+            return  # _parse_field_obs reports malformed rows
+    rows.sort()
+    for (a1, b1, i1), (a2, _, i2) in zip(rows, rows[1:]):
+        if a2 < a1 + b1 - 1e-9:
+            raise ValueError(f"Rows {i1} and {i2} overlap: the test flushed on day {a1:g} stands until day "
+                             f"{a1 + b1:g}, but the next flush is on day {a2:g}. Each flush ends the previous "
+                             f"stagnation; correct the days or stagnation times.")
+
+
+@lru_cache(maxsize=6)
+def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int):
+    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=90, seed=seed, n_cells=N_CELLS)
+
+
+def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
+                   units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
+                   forecast_day: float = 57.0, flush_log_confirmed: bool = False, n_phys: int = 300,
+                   seed: int = 0) -> dict:
+    """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L."""
+    t0 = time.perf_counter()
+    if not flush_log_confirmed:
+        raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
+                         "the analysis can run.")
+    if units not in CUSTOM_UNITS:
+        raise ValueError(f"Units must be one of {', '.join(CUSTOM_UNITS)}.")
+    geom, warns = custom_geometry(material, inner_radius_cm, wall_cm)
+    try:
+        qday = float(forecast_day)
+    except (TypeError, ValueError):
+        raise ValueError("Enter the forecast day as a number.")
+    lo, hi = CUSTOM_LIMITS["forecast_day"]
+    if not (math.isfinite(qday) and lo <= qday <= hi):
+        raise ValueError(f"Forecast day must be {lo:g}-{hi:g} days after day 0.")
+    if abs(qday - round(qday)) > 1e-9:
+        raise ValueError("Forecast day must be a whole day.")
+    if not observations:
+        raise ValueError("Enter at least one measurement, or import a CSV.")
+    factor = CUSTOM_UNITS[units]
+    _check_no_overlap(observations)
+    obs = _parse_field_obs(observations, qoi_start=qday, factor=factor, require_dl=True)
+    budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
+    sampled_dl = [dl for (_, _, _, dl), o in zip(obs, observations) if o.get("sampled", True) is not False]
+    dl_future = sampled_dl[-1] if sampled_dl else FIELD_DL_UGL
+    qoi = StagnationTest(qday, 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
+    now = max(a + b for a, b, _, _ in obs)
+    window_end = qday - 3.0
+    first = int(math.ceil(now - 1e-9))
+    step = max(3, int(math.ceil((window_end - first) / 17))) if window_end > first else 3
+    starts = tuple(float(x) for x in range(first, int(math.floor(window_end)) + 1, step))
+    if qday - now > 120:
+        warns.append(f"LONG HORIZON: the forecast is {qday - now:g} days after the latest test. The model assumes the "
+                     "line stays stagnant (unused) for all of that time; normal use would change the result.")
+    if not starts:
+        warns.append("NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day "
+                     "(a test must finish 3 days before it). Move the forecast day later to get a plan.")
+    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], n_phys, seed))
+    out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
+                        seed, t0)
+    out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
+    out.update(mode="custom", evidence="USER",
+               kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
+               units="ug/L", input_units=units, unit_factor=factor,
+               geometry=dict(name=f"Custom {material}", material=material, material_label=CUSTOM_MATERIALS[material],
+                             inner_radius_cm=geom[0], wall_cm=geom[1], measured_range=MEASURED_RANGE,
+                             in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
+               forecast_day=qday, flush_log_confirmed=True, assumptions=CUSTOM_ASSUMPTIONS,
+               candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
+    return out
+
+
+CSV_COLUMNS = ("flush_day", "stagnation_hours", "result", "detection_limit", "sampled")
+CSV_TEMPLATE = (
+    "# PIPEMEMORY custom investigation template. One row per flush, in time order. Day 0 = first flush after\n"
+    "# contaminated water stopped entering the line. result: a number, or ND or <DL (for example <0.5) for a\n"
+    "# non-detect; a non-detect is censored below the detection limit, never treated as zero.\n"
+    "# sampled: yes if the first draw was analysed, no for a flush that was not sampled (it still counts).\n"
+    "# Units are chosen in the app (ug/L or mg/L) and apply to result and detection_limit.\n"
+    "# The example rows below are placeholders to show the format, not real data. Replace them.\n"
+    "flush_day,stagnation_hours,result,detection_limit,sampled\n"
+    "0,72,12.5,0.5,yes\n"
+    "4,24,6.0,0.5,yes\n"
+    "6,24,,,no\n"
+    "8,72,9.0,0.5,yes\n"
+)
+
+
+def parse_custom_csv(text: str) -> dict:
+    """Parse a custom-investigation CSV into observation rows (values in the file's units; conversion happens in
+    custom_analyze). Raises ValueError naming the line for anything it cannot read unambiguously."""
+    import csv
+    import io
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("The CSV file is empty.")
+    if len(text) > 50_000:
+        raise ValueError("The CSV file is too large (limit 50 kB, 40 rows).")
+    lines = [(i + 1, ln) for i, ln in enumerate(text.lstrip("\ufeff").splitlines())
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    if not lines:
+        raise ValueError("The CSV file has no rows.")
+    rows = list(csv.reader([ln for _, ln in lines]))
+    header = [h.strip().lower().replace(" ", "_") for h in rows[0]]
+    missing = [c for c in CSV_COLUMNS[:4] if c not in header]
+    if missing:
+        raise ValueError(f"Line {lines[0][0]}: the header must include {', '.join(CSV_COLUMNS[:4])} (optional: sampled). "
+                         f"Missing: {', '.join(missing)}. Download the template for the exact format.")
+    unknown = [h for h in header if h and h not in CSV_COLUMNS]
+    if unknown:
+        raise ValueError(f"Line {lines[0][0]}: unknown column(s) {', '.join(unknown)}. Units are chosen in the app, "
+                         f"not in the file.")
+    col = {h: k for k, h in enumerate(header)}
+    out, notes = [], []
+    for (ln, _), row in zip(lines[1:], rows[1:]):
+        cell = lambda c: (row[col[c]].strip() if c in col and col[c] < len(row) else "")
+        if len(row) > len(header):
+            raise ValueError(f"Line {ln}: more cells than header columns (a comma inside a number? Use 1500, not 1,500).")
+
+        def num(c, label, required=True):
+            v = cell(c)
+            if v == "":
+                if required:
+                    raise ValueError(f"Line {ln}: {label} is missing.")
+                return None
+            try:
+                x = float(v)
+            except ValueError:
+                raise ValueError(f"Line {ln}: {label} {v!r} is not a number.")
+            if not math.isfinite(x) or x < 0:
+                raise ValueError(f"Line {ln}: {label} must be a non-negative number.")
+            return x
+
+        day = num("flush_day", "flush_day")
+        hrs = num("stagnation_hours", "stagnation_hours")
+        if not 0 < hrs <= 720:
+            raise ValueError(f"Line {ln}: stagnation_hours must be between 0 and 720 (got {hrs:g}).")
+        sm = cell("sampled").lower()
+        if sm not in ("", "yes", "y", "true", "1", "no", "n", "false", "0"):
+            raise ValueError(f"Line {ln}: sampled must be yes or no (got {sm!r}).")
+        sampled = sm not in ("no", "n", "false", "0")
+        res, dl = cell("result"), num("detection_limit", "detection_limit", required=False)
+        value = None
+        if sampled:
+            if res.startswith("<"):
+                try:
+                    lt = float(res[1:].strip())
+                except ValueError:
+                    raise ValueError(f"Line {ln}: result {res!r} is not a number or a '<DL' non-detect.")
+                if dl is None:
+                    dl = lt
+                elif abs(lt - dl) > 1e-9 * max(1.0, dl):
+                    raise ValueError(f"Line {ln}: the non-detect {res!r} disagrees with detection_limit {dl:g}.")
+            elif res.lower() not in ("", "nd", "n.d.", "bdl"):
+                value = num("result", "result")
+            if dl is None or dl <= 0:
+                raise ValueError(f"Line {ln}: a sampled row needs a positive detection_limit (the laboratory's "
+                                 f"reporting limit). PIPEMEMORY does not assume one for your data.")
+            if value is not None and value < dl:
+                notes.append(f"Line {ln}: {value:g} is below the detection limit {dl:g}; it will be treated as a "
+                             f"non-detect (censored), not as a measured value.")
+        elif res:
+            notes.append(f"Line {ln}: sampled is 'no', so the result {res!r} is ignored (the flush still counts).")
+        out.append(dict(t_start=day, tau=round(hrs / 24.0, 6), value=value, dl=dl if sampled else None,
+                        sampled=sampled, source="user"))
+    if not out:
+        raise ValueError("The CSV file has a header but no data rows.")
+    if len(out) > 40:
+        raise ValueError(f"At most 40 rows (got {len(out)}).")
+    if not any(o["sampled"] for o in out):
+        raise ValueError("No row is sampled: at least one measured result or non-detect is needed.")
+    return dict(observations=out, notes=notes, n_rows=len(out))
+
+
+def custom_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, material: str, inner_radius_cm: float,
+                           wall_cm: float) -> dict:
+    geom, _ = custom_geometry(material, inner_radius_cm, wall_cm)
+    return field_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, geometry=geom)
 
 
 # ---------------------------------------------------------------------------
@@ -812,6 +1074,24 @@ def export_markdown(state: dict) -> str:
         for p in state["points"]:
             if p["role"] == "observed":
                 L.append(f"| {p['day']} | {p['value']} |")
+    elif state.get("mode") == "custom":
+        g = state["geometry"]
+        L.append(f"## Pipe (entered by the user)\n\n{g.get('material_label', g['name'])}: inner radius "
+                 f"{g['inner_radius_cm']} cm, wall {g['wall_cm']} cm."
+                 + ("" if g.get("in_measured_range", True) else " **Outside the measured range of the lab pipes "
+                    "behind the model's parameters: the physics extrapolates.**"))
+        L.append("\nFlush and sampling history confirmed complete by the user: "
+                 f"{'yes' if state.get('flush_log_confirmed') else 'NO'}.")
+        iu, f = state.get("input_units", "ug/L"), float(state.get("unit_factor", 1.0))
+        L.append(f"\n## Measurements used (USER-PROVIDED, entered in {iu}; analysed in ug/L)\n")
+        L.append(f"| test start (day) | stagnation (h) | sampled | value ({iu}) | DL ({iu}) | value (ug/L) |\n|---|---|---|---|---|---|")
+        for o in state["observations"]:
+            if o.get("sampled", True) is False:
+                L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | flush only | - | - | - |")
+                continue
+            ve = f"ND (<{o['dl'] / f:.4g})" if o["value"] is None else f"{o['value'] / f:.4g}"
+            vu = f"ND (<{o['dl']:.4g})" if o["value"] is None else f"{o['value']:.4g}"
+            L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | yes | {ve} | {o['dl'] / f:.4g} | {vu} |")
     else:
         g = state["geometry"]
         L.append(f"## Pipe\n\n{g['name']}: inner radius {g['inner_radius_cm']} cm, wall {g['wall_cm']} cm.")
@@ -863,7 +1143,12 @@ def export_markdown(state: dict) -> str:
             L.append(f"| {s['name']} | {picks} | {s.get(key)} |")
         L.append("\nExpected values are model-based (preposterior Monte Carlo under the current scenario ensemble).")
     L.append("\n## Assumptions and limitations\n")
-    L += [f"- {x}" for x in LIMITATIONS]
+    if state.get("mode") == "custom":
+        L += [f"- {x}" for x in state.get("assumptions") or CUSTOM_ASSUMPTIONS]
+        L += [f"- {x}" for x in LIMITATIONS if not x.startswith("Pipe geometry is from")]
+        L.append("- Pipe geometry was entered by the user; it is not checked against the actual service line.")
+    else:
+        L += [f"- {x}" for x in LIMITATIONS]
     L.append("\n## References\n")
     L += [f"- {x}" for x in REFERENCES]
     return "\n".join(L) + "\n"
