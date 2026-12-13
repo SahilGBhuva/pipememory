@@ -90,7 +90,7 @@ await click(explore, Math.max(5.8, ready + 1.0));
 // 1. the data
 look(0, 0, 1920);
 await until(6.6);
-say(1, 'Start with four real results from an EPA pipe experiment');
+say(1, 'EPA sampled this pipe daily. The tool sees four results; the rest stay hidden');
 await chapter(2);
 await until(8.0);
 const table = await box('#ch-2 .scroll-table');
@@ -149,6 +149,7 @@ const out = await box('#reveal-out');
 texts.result = await page.locator('#reveal-out').innerText();
 big('Measured 5.05 mg/L', 'DAY-27 RANGE 1.6 – 5.6 → 3.0 – 5.0 MG/L');
 await glide({ x: out.x + 330, y: out.y + 90 });
+// the app jump-scrolls after the reveal; the film cross-fades over it (rec.gaps, set after recording: [[29.4, 30.6]] in this take)
 await page.waitForTimeout(1500);
 big('Hidden day 27: 3.2 mg/L', 'EPA’S HELD-OUT RESULT · INSIDE THE NEW RANGE');
 

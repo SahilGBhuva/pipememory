@@ -142,8 +142,8 @@
       "start": 96.6,
       "end": 104.7,
       "visual": "Results squares",
-      "text": "In simulation, it always beat back-to-back testing and mostly tied the best schedule, chosen in hindsight. Re-planning didn't help.",
-      "claim_source": "benchmark_v2_analysis.md: 12/0/0, 1/8/3, adaptive 0/4/8; metric |log error| of the rebound forecast; truths from a separate solver"
+      "text": "In simulation, it always beat back-to-back testing and mostly tied the best schedule, chosen in hindsight. Re-planning midway did worse.",
+      "claim_source": "benchmark_v2_analysis.md: vs back-to-back 12/0/0; vs best hindsight schedule 1 better/8 tied/3 worse; adaptive re-planning 0/4/8 (worse); metric |log error| of the day-57 rebound forecast; truths from a separate solver"
     },
     {
       "id": "s19",

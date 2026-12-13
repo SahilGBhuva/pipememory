@@ -241,7 +241,7 @@ function twins(t) {
     }
   });
   kicker('SIMULATED · SAME PIPE, TWO HISTORIES', W / 2, 90, t, 0.1, TEAL, 'center');
-  const when = day < 0 ? 'While contaminated' : last ? 'Eight weeks later' : first ? 'Day 3, first sample: identical' : `Day ${Math.floor(Math.max(day, 0))}`;
+  const when = day < 0 ? 'While contaminated  ·  the one-day pipe’s bad day comes last' : last ? 'Eight weeks later' : first ? 'Day 3, first sample: identical' : `Day ${Math.floor(Math.max(day, 0))}`;
   text(when, W / 2, last ? 1050 : 1032, { size: 46, font: SERIF, align: 'center', color: first || last ? AMBER : INK });
   if (last) {
     line('4.5× apart', W / 2, 550, t, 10.9, { size: 56, font: SERIF, align: 'center', color: AMBER });
@@ -267,6 +267,8 @@ async function stillOpen(t) {
     if (u < 0.5) {
       const img = await load('/build/footage/C1/PFAS-Tapwater_SamplePhoto.jpg'), h = H * 1.04, w = h * img.width / img.height;
       g.save(); g.globalAlpha = 1 - ease(u / 0.5); g.drawImage(img, W - w, (H - h) / 2, w, h); g.restore();
+      text('Every sample costs', 130, 520, { size: 96, font: SERIF, alpha: 1 - ease(u / 0.4) });
+      text('time and lab money.', 130, 624, { size: 96, font: SERIF, alpha: 1 - ease(u / 0.4) });
     }
     kicker('WHY IT IS STILL OPEN', 160, 210, u, 0.1);
     line('EPA guidance cites 8, 24, 48 or 72 hours of standing water.', 160, 320, u, 0.2, { size: 58, font: SERIF });
@@ -346,12 +348,13 @@ function planSheet(t, out = 1) {
 async function walkthrough(t) {
   const shot = u => load(`/build/walk/rec/${WALK.frames[Math.max(WALK.frames.findLastIndex(f => f.t <= u), 0)].name}`);
   // the second or so of loading after the first click is faded across rather than shown
-  const gap = [WALK.clicks[0].t + 0.1, WALK.ready], loading = t > gap[0] && t < gap[1];
+  // the same for the app's own jump-scroll after the reveal click (rec.json `gaps`, read off the frames)
+  const gap = [[WALK.clicks[0].t + 0.1, WALK.ready], ...(WALK.gaps || [])].find(([a, b]) => t > a && t < b) || [0, 0], loading = gap[1] > 0;
   const img = await shot(loading ? gap[0] : t), next = loading ? await shot(gap[1]) : null;
   const v = camera(t), k = img.width / 1920, z = VIEW.w / v.w;
   g.imageSmoothingQuality = 'high';
   g.drawImage(img, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h);
-  if (next) { g.save(); g.globalAlpha = ease((t - gap[0]) / (gap[1] - gap[0])); g.drawImage(next, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h); g.restore(); }
+  if (next) { g.save(); g.globalAlpha = gap === WALK.gaps?.find(x => x === gap) ? ease((t - gap[1] + 0.2) / 0.2) : ease((t - gap[0]) / (gap[1] - gap[0])); g.drawImage(next, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h); g.restore(); }
 
   let p = WALK.mouse[0];
   for (const m of WALK.mouse) { if (m.t > t) break; p = m; }
@@ -385,6 +388,8 @@ async function walkthrough(t) {
 
   g.fillStyle = NIGHT; g.fillRect(0, VIEW.h, W, H - VIEW.h);
   const say = WALK.captions.findLast(c => c.t <= t) || WALK.captions[0], a = ease((t - say.t) / 0.5);
+  const was = WALK.captions.findLast(c => c.t < say.t);   // the old line fades out as the new one fades in, so the bar is never empty
+  if (was && t - say.t < 0.3) text(was.text, was.step ? 310 : 60, 1032, { size: 42, alpha: 1 - ease((t - say.t) / 0.3) });
   if (say.step) {
     text(`STEP ${say.step} OF 6`, 60, 1027, { size: 24, font: MONO, color: AMBER, track: 3 });
     text(say.text, 310, 1032, { size: 42, alpha: a });
@@ -399,7 +404,7 @@ async function walkthrough(t) {
 const BENCH = [
   ['Against back-to-back 3-day tests', 'our stand-in for field practice', 12, 0, 0],
   ['Against the best simple schedule', 'picked after seeing the results', 1, 8, 3],
-  ['Updating as results arrive', 'against that same best schedule', 0, 4, 8],
+  ['Re-planning midway', 'against that same best schedule', 0, 4, 8],
 ];
 function results(t) {
   dim(1, NIGHT);
@@ -415,18 +420,19 @@ function results(t) {
     });
     line(`${w} better · ${tie} tied · ${l} worse`, 940, y + 64, t, d, { size: 23, font: MONO, color: DIM });
   });
-  line('Score: error of the rebound forecast. A third of the pipes break the model’s assumptions on purpose.', W / 2, 960, t, 4.0, { size: 26, color: '#c3ccd9', align: 'center' });
+  line('Green: smaller error in the rebound forecast  ·  red: larger  ·  grey: no clear difference', W / 2, 948, t, 4.0, { size: 26, color: '#c3ccd9', align: 'center' });
+  line('A third of the simulated pipes break the model’s assumptions on purpose.', W / 2, 992, t, 4.0, { size: 26, color: '#c3ccd9', align: 'center' });
 }
 
 function limits(t) {
   dim(1, NIGHT);
-  line('A research prototype.', 160, 320, t, 0.1, { size: 104, font: SERIF });
+  line('A research prototype.', 160, 320, t, -0.35, { size: 104, font: SERIF });
   [['COVERS', 'Benzene, polyethylene pipe, water standing still'],
    ['CHECKED AGAINST', 'EPA lab data. It over-predicted another lab’s. No field data.'],
    ['IF THE MODEL IS WRONG', 'Its ranges come out far too narrow'],
    ['NEVER', 'Certifies water as safe or replaces required testing']].forEach(([k, v], i) => {
-    kicker(k, 160, 480 + i * 130, t, 0.4 + i * 0.4, i === 3 ? CORAL : AMBER);
-    line(v, 620, 486 + i * 130, t, 0.4 + i * 0.4, { size: 40 });
+    kicker(k, 160, 480 + i * 130, t, 0.2 + i * 0.4, i === 3 ? CORAL : AMBER);
+    line(v, 620, 486 + i * 130, t, 0.2 + i * 0.4, { size: 40 });
   });
 }
 
