@@ -89,7 +89,7 @@ Final version, 2026-12-12. This replaces the earlier 21-question draft.
 - **Field validation:** none. We found no public time series of field samples for a single line.
 
 **Q9. Does the optimizer actually beat simpler schedules?**
-- **Benchmark design [BENCH]:** 600 simulated hidden truths across in-prior, model-mismatch and out-of-prior regimes. Decision windows end on day 24 or 48, with budgets of 3 or 5 tests. Verdicts use paired-bootstrap 95% intervals.
+- **Benchmark design [BENCH]:** 300 simulated pipes (100 per regime, each scored under both decision windows) across in-prior, model-mismatch and out-of-prior regimes. Decision windows end on day 24 or 48, with budgets of 3 or 5 tests. Verdicts use paired-bootstrap 95% intervals.
 - **Against back-to-back 72 h cycles:** better in **12 of 12** settings.
 - **Against weekly 72 h sampling:** 9 wins and 3 ties.
 - **Against the best fixed schedule, chosen in hindsight per setting:** **1 win, 8 ties, 3 losses.**
