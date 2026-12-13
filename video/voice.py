@@ -19,6 +19,7 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--offset", type=float, default=0.0, help="shift a single full take by this many seconds")
 ap.add_argument("--voice-dir", default=str(ROOT / "voice"), help="folder of takes (default video/voice)")
 ap.add_argument("--duck-db", type=float, default=16.0, help="how far the music drops under each line")
+ap.add_argument("--reflow", action="store_true", help="let a line start up to 0.4 s early or 0.45 s late, and speed it up by at most 8%%, so it fits before the next")
 args = ap.parse_args()
 
 
@@ -45,6 +46,7 @@ def trimmed(path):
 
 segments = json.loads((ROOT / "narration/script.json").read_text())["segments"]
 full = take("full")
+tempos = [1.0]
 if full:
     placed = [(full, args.offset)]
 else:
@@ -52,10 +54,29 @@ else:
     if missing:
         sys.exit(f"missing takes in video/voice/: {', '.join(missing)} (or record one full.m4a)")
     placed = [(trimmed(take(s["id"])), s["start"]) for s in segments]
-    for s, (path, _) in zip(segments, placed):
-        d = duration(path)
+    tempos = [1.0] * len(placed)
+    if args.reflow:
+        # each line keeps to its cue where it can: up to 0.4 s early into a pause, or a little late,
+        # and only if it still runs into the next line's cue is it sped up (at most 8%, pitch kept)
+        film_end = duration(Path(args.video))
+        prev, moved = 0.0, []
+        for i, (path, cue) in enumerate(placed):
+            nxt = segments[i + 1]["start"] if i + 1 < len(segments) else film_end - 1.4
+            d = duration(path)
+            start = max(cue, prev + 0.15)
+            if start + d > nxt + 0.1:          # only start early when the line would otherwise run long
+                start = max(cue - 0.4, prev + 0.15)
+            tempos[i] = max(1.0, min(1.08, d / max(nxt + 0.1 - start, 0.1)))
+            prev = start + d / tempos[i]
+            moved.append((path, start))
+            print(f"{segments[i]['id']}: {start - cue:+.2f} s from its cue, speed x{tempos[i]:.2f}, ends {prev:.1f}")
+        if prev > film_end - 1.3:
+            sys.exit(f"the last line ends at {prev:.1f} s, inside the closing fade of a {film_end:.1f} s film")
+        placed = moved
+    for s, (path, _), k in zip(segments, placed, tempos):
+        d = duration(path) / k
         room = s["end"] - s["start"]
-        if d > room + 0.3:
+        if d > room + 0.3 and not args.reflow:
             print(f"warning: {s['id']} is {d:.1f} s but its slot is {room:.1f} s; re-record a little faster")
 
 # the music drops by --duck-db under every line (from the takes' real lengths) and comes back between lines
@@ -65,7 +86,7 @@ SR = 48000
 raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", args.music, "-af", "loudnorm=I=-24:TP=-3:LRA=14", "-ar", str(SR), "-ac", "2", "-f", "f32le", "-"],
                      check=True, capture_output=True).stdout
 music = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
-spans = [(start, start + duration(path)) for path, start in placed]
+spans = [(start, start + duration(path) / k) for (path, start), k in zip(placed, tempos if not full else [1.0])]
 tt = np.arange(len(music)) / SR
 depth = np.zeros(len(music))
 for a0, a1 in spans:   # 0.35 s down before each line, 0.6 s back up after it
@@ -81,7 +102,10 @@ inputs, chains, labels = [], [], []
 for i, (path, start) in enumerate(placed, start=2):
     inputs += ["-i", str(path)]
     trim = f"atrim=start={-start},asetpts=PTS-STARTPTS," if start < 0 else ""
-    chains.append(f"[{i}:a]{trim}aformat=sample_rates=48000:channel_layouts=stereo,highpass=f=80,"
+    k = tempos[i - 2] if not full else 1.0
+    speed = f"atempo={k:.4f}," if k > 1.0005 else ""
+    # adeclip repairs the flat tops where the recording clipped; then high-pass, speed, compression
+    chains.append(f"[{i}:a]{trim}aformat=sample_rates=48000:channel_layouts=mono,adeclip,{speed}aformat=channel_layouts=stereo,highpass=f=80,"
                   f"acompressor=threshold=-20dB:ratio=2.5:attack=8:release=160:makeup=2,"
                   f"adelay={max(int(start * 1000), 0)}:all=1[v{i}]")
     labels.append(f"[v{i}]")
