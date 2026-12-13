@@ -1,26 +1,30 @@
-# Project description (final; 1,966 characters ≤ 2,000)
+# Project description (final; 1,970 characters ≤ 2,000)
 
-Every number below traces to a committed result; see `submission/SUBMISSION.md` for the source map.
+Every number below traces to a committed result; see `submission/SUBMISSION.md` for the source map. Every form answer: `submission/FINAL_SUBMISSION.md`.
 
 <!-- BEGIN DESCRIPTION -->
-After wildfires, benzene can soak into plastic water-service lines and leak back after flushing, so a clean post-flush sample can miss contamination that returns during stagnation. One Camp Fire HDPE line measured 2,200 µg/L ~11 weeks after the fire (Draper 2022); the federal limit is 5 µg/L, California's 1. Guidance lists 8–72 h stagnation tests but no rule for choosing them; a line's exposure history is unknown.
+After a wildfire, plastic water-service lines can absorb benzene, a carcinogen, and leak it back for weeks. Flushing clears the water, not the pipe wall, so a clean post-flush sample can miss what returns. One Camp Fire plastic line still measured 2,200 µg/L 11 weeks after the fire (Draper 2022); the federal limit is 5 µg/L, California's 1.
 
-PIPEMEMORY is open decision-support code for one question: which stagnation samples to send to the lab next?
-- Reimplements EPA's wall-diffusion model (Haupert 2023); with measured pipe geometry it matches all 10 published model curves within 2.6% RMS.
-- Keeps an ensemble of possible exposure histories, weighted by a likelihood treating nondetects as censored, not zero.
-- Forecasts rebound with intervals and P(exceed limit), and flags when no history fits.
-- Picks tests under a lab budget and updates as results arrive.
-- Accepts a user's own pipe size and lab data (typed or CSV); not field-validated.
+Who it helps: utility engineers deciding, for plastic lines kept in service, which stagnation samples (water left standing 8–72 h) to send to a limited lab next. EPA guidance lists these wait times but no rule for choosing; each line's exposure history is unknown.
 
-Evidence (EPA lab data, retrospective): fitted on days 0–3, held-out days are predicted at RMS log 0.163 vs 0.420 for a decay fit. Simulation benchmark (300 pipes, 12 settings): beats back-to-back 72 h sampling in 12/12 settings, but against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant does worse. Independent Purdue data were NOT reproduced; mismatch is flagged from the 3rd sample.
+PIPEMEMORY builds on EPA's published pipe-wall model (Haupert 2023). It:
+- keeps many possible contamination histories, weighted by fit to the lab results; non-detects count as "below the limit", never zero.
+- forecasts rebound as a range, with the chance of exceeding the limit; warns when no history fits.
+- ranks next tests within a lab budget by how much each narrows that forecast. Takes users' own data.
 
-New: not the physics (EPA's) or design theory. Related: EPA's deterministic one-sample predictions, Water-APT (ranks remediation), a benzene-risk map (Schmidt 2022), network sampling design without pipe walls (Rodriguez 2021). We found none combining unknown-history inference, censored data, wall diffusion, probabilistic rebound and budgeted test choice.
+Evidence:
+- Matches all 10 of EPA's published model curves (code check).
+- Fitted on days 0–3 of EPA's real lab data, it predicts later days with ~2.5× less error than the best simple curve fit (RMS log 0.163 vs 0.420; retrospective, not field).
+- In simulation (300 pipes, 12 setups) it beat back-to-back 72 h testing in all 12, but only matched the best fixed schedule picked in hindsight (1 better, 8 tied, 3 worse); re-planning midway did worse. Its value: a competitive plan without hindsight.
+- It did not fit independent Purdue lab data; in one series it warned of the mismatch only at the third sample.
 
-Limits: benzene, polyethylene, stagnant water, lab-scale only. It never certifies water as safe or replaces required sampling. Research prototype.
+Who else: EPA built the physics and predicts from one sample with a known history; field guides use fixed 72 h tests; network sampling tools omit the wall. We found none that plans tests for an unknown history.
+
+Limits: benzene, polyethylene, standing water, lab evidence only. It never certifies water safe or replaces required testing.
 <!-- END DESCRIPTION -->
 
-## Theme connection: After the Headlines (2 sentences, 370 characters)
+## Theme connection: After the Headlines (2 sentences, 281 characters)
 
 <!-- BEGIN THEME -->
-The wildfires that contaminated drinking water in Santa Rosa, Paradise and Los Angeles have left the news, but benzene stored in plastic pipe walls can outlast the headlines, and we found no public quantitative rule for how to sample for it. PIPEMEMORY works on that unglamorous leftover problem: deciding which lab tests to run on each line after the cameras have gone.
+Benzene from the Santa Rosa and Paradise fires left the news years ago, but it can stay in plastic pipe walls and return weeks after flushing. Long after the cameras leave, utilities still have to decide which lines to retest and when; PIPEMEMORY helps them choose those lab tests.
 <!-- END THEME -->

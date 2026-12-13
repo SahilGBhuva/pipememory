@@ -9,6 +9,7 @@ Non-Trivial Blind Spot Hackathon, theme "After the headlines". Finalized 2026-12
 
 | Component | File |
 |---|---|
+| **Final form answers, every field, with checklist** | [`FINAL_SUBMISSION.md`](FINAL_SUBMISSION.md) |
 | Project description (≤ 2,000 characters) and theme connection | [`project_description.md`](project_description.md) |
 | Background research with the source-linked competitor matrix | [`neglectedness_audit.md`](neglectedness_audit.md) |
 | Fuller evidence case | [`competition_case.md`](competition_case.md) |
@@ -21,7 +22,7 @@ Non-Trivial Blind Spot Hackathon, theme "After the headlines". Finalized 2026-12
 
 ## 1. Theme connection (2 sentences)
 
-The wildfires that contaminated drinking water in Santa Rosa, Paradise and Los Angeles have left the news, but benzene stored in plastic pipe walls can outlast the headlines, and we found no public quantitative rule for how to sample for it. PIPEMEMORY works on that unglamorous leftover problem: deciding which lab tests to run on each line after the cameras have gone.
+Benzene from the Santa Rosa and Paradise fires left the news years ago, but it can stay in plastic pipe walls and return weeks after flushing. Long after the cameras leave, utilities still have to decide which lines to retest and when; PIPEMEMORY helps them choose those lab tests.
 
 ## 2. Importance (evidence)
 

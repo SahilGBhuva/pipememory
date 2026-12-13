@@ -61,7 +61,8 @@ Results for the planned optimizer, which minimises rebound-forecast uncertainty 
   - It beats the documented field practice of back-to-back 72-h cycles in all 12 configurations, and weekly 72-h tests
     in 9 of 12.
   - It is never significantly worse than evenly spaced 72-h tests.
-  - It matches the best fixed schedule in 9 of 12 configurations without knowing in advance which schedule that is. The
+  - Without knowing in advance which schedule is best, it ties the hindsight-best fixed schedule in 8 of 12
+    configurations and beats it in 1 (it loses 3; it wins none of the 4 in-prior settings). The
     hindsight-best schedule changes between configurations: late 72-h tests in some, EPA mixed durations in others.
 - **Losses:**
   - 72-h tests packed late in the window win out-of-prior with the day-48 window (+0.031 log error at both budgets).
@@ -120,8 +121,8 @@ five evenly spaced 72-h tests.
   - an uncertain-history ensemble;
   - a censored-likelihood fit for non-detects;
   - model-mismatch and structure diagnostics;
-  - budgeted test design that beats documented back-to-back 72-h practice in simulation and matches the best simple
-    schedule without hindsight.
+  - budgeted test design that beats documented back-to-back 72-h practice in simulation and, without hindsight,
+    ties the best fixed schedule chosen in hindsight in 8 of 12 settings (it wins 1 and loses 3).
 - **We do not claim:**
   - new physics, or the physics-to-decision link (EPA ORD already uses it deterministically);
   - superiority over well-chosen fixed schedules;
