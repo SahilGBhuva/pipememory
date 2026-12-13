@@ -179,9 +179,9 @@ async function evidence() {
     <div><span class="prov real">Real lab data, retrospective</span><div class="v">${hoLo.toFixed(2)}–${hoHi.toFixed(2)}<small> log RMS</small></div>
       <p>Calibrated on the first four days of each EPA experiment, the model predicts the ${ho[0].holdout_n} held-out measurements that follow. Lab data, not a field validation.</p><div class="src">${ho.length} EPA experiments · Haupert et al. 2023 data</div></div>
     <div><span class="prov sim">Simulated benchmark</span><div class="v">${conv.WIN}<small> of ${n} settings</small></div>
-      <p>The optimizer's plan beats back-to-back 72-hour stagnations with the same budget and candidates, by paired bootstrap at 95%.</p><div class="src">synthetic truths · results/benchmark_v2_analysis.json</div></div>`;
+      <p>The optimizer's plan beats back-to-back 72-hour stagnations with the same budget and candidates, by paired bootstrap at 95%.</p><div class="src">300 simulated pipes, each scored under 2 decision windows · results/benchmark_v2_analysis.json</div></div>`;
   $("#tally").innerHTML = `<h3>Against every schedule we tested, including where it loses</h3>
-    <p>Each row counts benchmark settings (budget × decision window × model regime) where the planned optimizer was better, tied, or worse than the alternative at the same budget. Simulated truths; paired bootstrap at 95%.</p>
+    <p>Each row counts benchmark settings (budget × decision window × model regime) where the planned optimizer was better, tied, or worse than the alternative at the same budget. 300 simulated pipes (100 per regime), each scored under 2 decision windows; paired bootstrap at 95%.</p>
     ${T.map((r) => { const t = r.WIN + r.tie + r.LOSS; return `<div class="trow"><div class="nm">${BASE[r.baseline] || r.baseline}</div>
       <div class="bar"><i class="w" style="width:${(100 * r.WIN) / t}%"></i><i class="t" style="width:${(100 * r.tie) / t}%"></i><i class="l" style="width:${(100 * r.LOSS) / t}%"></i></div>
       <div class="ct">${r.WIN} · ${r.tie} · ${r.LOSS}</div></div>`; }).join("")}
