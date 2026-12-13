@@ -80,7 +80,7 @@ await page.mouse.move(pos.x, pos.y);
 await page.evaluate(() => window.scrollBy(0, 1));  // one repaint, so the screencast has a first frame
 
 await click(page.getByText('Open the EPA investigation').first(), 3.0);
-const explore = page.getByText('Explore on my own').first();
+const explore = page.getByText(/^Explore (on my own|the EPA example)$/).first();
 await explore.waitFor({ state: 'visible', timeout: 4000 });
 await page.waitForTimeout(300);
 const ready = now();  // the app has loaded; the edit fades across the load
@@ -104,8 +104,11 @@ big(null);
 say(2, 'Very different pasts fit those same four results');
 look(0, 0, 1920);
 await chapter(3);
+await page.waitForTimeout(400);
+// the chapter text grew in the plain-English pass: bring the history list itself into the frame
+await page.locator('#hist-list').evaluate(e => scrollBy({ top: e.getBoundingClientRect().y - 520, behavior: 'smooth' }));
 await until(13.0);
-look(1060, 600, 860);  // the list names each history: how strong, for how long
+look(1060, 440, 860);  // the list names each history: how strong, for how long
 big('7.8 to 48 days', 'PASTS THAT FIT · THE TRUE LAB SOAK WAS 14 DAYS');
 await click(page.locator('#hist-list .hist').nth(3), 14.4);
 await click(page.locator('#hist-list .hist').nth(0), 16.4);
@@ -149,7 +152,7 @@ const out = await box('#reveal-out');
 texts.result = await page.locator('#reveal-out').innerText();
 big('Measured 5.05 mg/L', 'DAY-27 RANGE 1.6 – 5.6 → 3.0 – 5.0 MG/L');
 await glide({ x: out.x + 330, y: out.y + 90 });
-// the app jump-scrolls after the reveal; the film cross-fades over it (rec.gaps, set after recording: [[29.4, 30.6]] in this take)
+// the app jump-scrolls after the reveal; the film cross-fades over it (rec.gaps, set after recording from the frame differences: [[28.2, 30.0]] in this take)
 await page.waitForTimeout(1500);
 big('Hidden day 27: 3.2 mg/L', 'EPA’S HELD-OUT RESULT · INSIDE THE NEW RANGE');
 
