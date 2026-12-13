@@ -1,0 +1,465 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/node_modules/@fontsource/instrument-serif/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="/node_modules/@fontsource-variable/geist-mono/index.css">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// The whole film: documentary opening, science scenes, one real session on the live app, results, limits, close.
+const W = 1920, H = 1080, FPS = 24;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const SERIF = "'Instrument Serif'", SANS = "'Geist Variable'", MONO = "'Geist Mono Variable'";
+const AMBER = '#f0c27a', TEAL = '#8fe3d6', INK = '#e9eef6', DIM = '#9aa6b8', NIGHT = '#070c18', CORAL = '#ff7a5c';
+const clamp = v => Math.min(Math.max(v, 0), 1);
+const ease = v => { v = clamp(v); return v * v * v * (v * (6 * v - 15) + 10); };
+const lerp = (a, b, f) => a + (b - a) * f;
+const cache = new Map();
+const load = src => {
+  if (!cache.has(src)) cache.set(src, new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('cannot load ' + src)); i.src = src; }));
+  return cache.get(src);
+};
+let TWINS, RELEASE, RING, WALK;
+
+// ---------- type ----------
+function text(str, x, y, { size = 30, font = SANS, color = INK, align = 'left', alpha = 1, track = 0, weight = 400 } = {}) {
+  if (alpha < 0.02) return; // Chrome draws shadowed text at near-zero opacity as solid white blobs
+  g.save();
+  g.globalAlpha = alpha; g.fillStyle = color; g.textAlign = align;
+  g.font = `${weight} ${size}px ${font}`; g.letterSpacing = `${track}px`;
+  g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 18;
+  g.fillText(str, x, y);
+  g.restore();
+}
+// a line that rises a few pixels as it appears
+function line(str, x, y, t, delay, opts = {}) {
+  const a = ease((t - delay) / 0.7);
+  text(str, x, y + (1 - a) * 14, { ...opts, alpha: a * (opts.alpha ?? 1) });
+}
+const kicker = (str, x, y, t, delay = 0, color = AMBER, align = 'left') => line(str, x, y, t, delay, { size: 22, font: MONO, color, track: 4, align });
+
+// ---------- pictures ----------
+function cover(img, zoom = 1, cx = 0.5, cy = 0.5) {
+  const s = Math.max(W / img.width, H / img.height) * zoom;
+  const w = W / s, h = H / s;
+  const x = Math.min(Math.max(cx * img.width - w / 2, 0), img.width - w), y = Math.min(Math.max(cy * img.height - h / 2, 0), img.height - h);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, x, y, w, h, 0, 0, W, H);
+}
+// [zoom, centre x, centre y] from and to; mostly constant speed with soft ends, so nothing lurches
+const move = (img, a, b, k) => { const m = k * 0.6 + ease(k) * 0.4; cover(img, lerp(a[0], b[0], m), lerp(a[1], b[1], m), lerp(a[2], b[2], m)); };
+const dim = (alpha, color = '#000') => { if (alpha <= 0) return; g.save(); g.globalAlpha = clamp(alpha); g.fillStyle = color; g.fillRect(0, 0, W, H); g.restore(); };
+function shade(from, strength) {
+  const s = g.createLinearGradient(0, from, 0, H);
+  s.addColorStop(0, 'rgba(0,0,0,0)'); s.addColorStop(1, `rgba(0,0,0,${strength})`);
+  g.fillStyle = s; g.fillRect(0, from, W, H - from);
+}
+const credit = str => text(str, W - 40, H - 22, { size: 15, color: '#c3ccd9', align: 'right', alpha: 0.85 });
+
+// ---------- the wall, drawn from simulated values ----------
+const STOPS = [[0, [26, 29, 39]], [0.18, [52, 32, 107]], [0.38, [133, 32, 122]], [0.58, [214, 61, 99]], [0.78, [255, 122, 60]], [1, [255, 210, 119]]];
+function colour(v) {
+  v = clamp(v);
+  for (let i = 1; i < STOPS.length; i++) {
+    const [b, cb] = STOPS[i], [a, ca] = STOPS[i - 1];
+    if (v <= b) { const f = (v - a) / (b - a); return `rgb(${ca.map((c, k) => Math.round(lerp(c, cb[k], f))).join(',')})`; }
+  }
+  return `rgb(${STOPS.at(-1)[1].join(',')})`;
+}
+const circle = (cx, cy, r, n = 120) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos(2 * Math.PI * i / n), cy - r * Math.sin(2 * Math.PI * i / n)]);
+function path(points) { points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); }
+// cp: one value per radial cell, inner to outer
+function wall(inner, outer, cp, peak) {
+  const at = f => inner.map((p, i) => [lerp(p[0], outer[i][0], f), lerp(p[1], outer[i][1], f)]);
+  const n = cp.length, c = TWINS.centres_cm, [a0, thick] = TWINS.geometry_cm;
+  const edge = j => (j <= 0 ? 0 : j >= n ? 1 : ((c[j - 1] + c[j]) / 2 - a0) / thick);
+  for (let j = 0; j < n; j++) {
+    g.beginPath(); path(at(Math.min(edge(j + 1) + 0.006, 1))); path(at(edge(j)).reverse());
+    g.fillStyle = colour(cp[j] / peak); g.fill('evenodd');
+  }
+  g.strokeStyle = TEAL; g.lineWidth = 2;
+  for (const p of [inner, outer]) { g.beginPath(); path(p); g.stroke(); }
+}
+// water inside the bore: tint and dots both follow the simulated concentration; the dots themselves are schematic
+function water(cx, cy, r, cw, full) {
+  g.save();
+  g.beginPath(); g.arc(cx, cy, r - 2, 0, 2 * Math.PI); g.clip();
+  g.fillStyle = '#0d2436'; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  g.fillStyle = `rgba(214,61,99,${0.55 * clamp(cw / full)})`; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  for (let i = 0; i < 150; i++) {
+    const out = clamp((cw / full * 150 - i) / 22);
+    if (!out) continue;
+    const hash = k => (Math.abs(Math.sin((i + 1) * k) * 43758.5453) % 1), u = hash(12.9898), a = hash(78.233) * 2 * Math.PI, depth = lerp(r - 6, r * 0.96 * Math.sqrt(u), ease(out));
+    g.fillStyle = `rgba(255,190,150,${0.85 * out})`;
+    g.beginPath(); g.arc(cx + depth * Math.cos(a), cy + depth * Math.sin(a), 4.5, 0, 2 * Math.PI); g.fill();
+  }
+  g.restore();
+}
+function legend(x, y, h, peak, alpha) {
+  if (alpha <= 0) return;
+  g.save(); g.globalAlpha = alpha;
+  const s = g.createLinearGradient(0, y + h, 0, y);
+  for (const [v] of STOPS) s.addColorStop(v, colour(v));
+  g.fillStyle = s; g.fillRect(x, y, 16, h);
+  g.restore();
+  for (const v of [0, 1000, 2000]) text(v.toLocaleString('en-US'), x + 30, y + h - h * v / peak + 7, { size: 19, font: MONO, color: DIM, alpha });
+  text('BENZENE IN THE WALL', x, y - 44, { size: 17, font: MONO, color: DIM, track: 2, alpha });
+  text('µg per litre of plastic', x, y - 18, { size: 18, color: DIM, alpha });
+}
+// value of a simulated series at a day, by linear interpolation
+function at(days, values, d) {
+  let i = 1;
+  while (i < days.length - 1 && days[i] < d) i++;
+  const f = clamp((d - days[i - 1]) / (days[i] - days[i - 1] || 1));
+  return Array.isArray(values[i]) ? values[i].map((v, k) => lerp(values[i - 1][k], v, f)) : lerp(values[i - 1], values[i], f);
+}
+
+// ---------- opening: the disaster, the long recovery, the hidden mechanism ----------
+const AERIAL = 'Footage: Sr. Airman Crystal Housman, California Air National Guard · public domain · The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.';
+const PHOTO = 'Photograph: Frank Schulenburg · CC BY-SA 4.0 · reframed';
+
+async function fire(t) {
+  const [dir, u] = t < 1.4 ? ['s1', t] : ['s2', t - 1.4];
+  cover(await load(`/build/opening/${dir}/${String(Math.floor(u * FPS + 0.001) + 1).padStart(4, '0')}.jpg`));
+  shade(620, 0.82);
+  kicker('BUTTE COUNTY, CALIFORNIA · 16 NOVEMBER 2018', 96, 880, t, 0.2);
+  line('The Camp Fire.', 96, 976, t, 0.3, { size: 96, font: SERIF });
+  credit(AERIAL);
+  dim(ease((t - 2.25) / 0.35));
+}
+
+function months(t) {
+  // eight month ticks fill in turn, so the jump in time cannot be missed
+  const x0 = 560, x1 = 1360, y = 640;
+  text('NOV 2018', x0 - 28, y + 6, { size: 20, font: MONO, color: DIM, align: 'right' });
+  text('JUL 2019', x1 + 28, y + 6, { size: 20, font: MONO, color: DIM });
+  g.fillStyle = '#2b3446'; g.fillRect(x0, y - 1, x1 - x0, 2);
+  const p = ease((t - 0.1) / 1.0);
+  g.fillStyle = AMBER; g.fillRect(x0, y - 1, (x1 - x0) * p, 2);
+  for (let i = 0; i <= 8; i++) {
+    g.fillStyle = p >= i / 8 - 0.001 ? AMBER : '#2b3446';
+    g.beginPath(); g.arc(x0 + (x1 - x0) * i / 8, y, i % 8 ? 4 : 8, 0, 2 * Math.PI); g.fill();
+  }
+  line('After the headlines', W / 2, 548, t, 0.1, { size: 130, font: SERIF, align: 'center' });  // the dates below carry the eight months
+}
+
+async function aftermath(t) {
+  if (t < 1.15) { months(t); return; }
+  const u = t - 1.15;
+  move(await load('/build/look/a1.jpg'), [1.02, 0.5, 0.5], [1.1, 0.45, 0.47], u / 1.65);
+  shade(620, 0.82);
+  kicker('PARADISE, CALIFORNIA · JULY 2019', 96, 880, u, 0.05);
+  line('The fire was out.', 96, 976, u, 0.15, { size: 96, font: SERIF });
+  credit(PHOTO);
+  dim(1 - ease(u / 0.4));
+}
+
+async function statistic(t) {
+  move(await load('/build/look/a3.jpg'), [1.14, 0.54, 0.54], [1.05, 0.5, 0.5], t / 3.2);
+  dim(0.86 * ease(t / 0.5), '#05070d');
+  kicker('WHY IT MATTERS', 160, 190, t, 0.1);
+  line('440×', 148, 520, t, 0.2, { size: 400, font: SERIF });
+  line('the federal drinking-water limit for benzene', 160, 610, t, 0.5, { size: 46 });
+  line('California’s limit is stricter still: 1 µg/L', 1760, 774, t, 1.5, { size: 26, color: DIM, align: 'right' });
+  // the two concentrations to scale
+  const p = ease((t - 0.8) / 0.9), full = 1600;
+  g.fillStyle = CORAL; g.fillRect(160, 690, full * p, 30);
+  g.fillStyle = INK; if (p > 0) g.fillRect(160, 750, full * 5 / 2200, 30);
+  line('2,200 µg/L measured', 160 + full, 674, t, 1.3, { size: 28, font: MONO, color: CORAL, align: 'right' });
+  line('5 µg/L limit', 184, 774, t, 1.3, { size: 28, font: MONO });
+  line('One plastic service line to a home that had burned, sampled 11 weeks after the fire.', 160, 880, t, 1.0, { size: 34 });
+  line('Draper et al., ACS ES&T Water, 2022 · one sample, not a typical level', 160, 934, t, 1.2, { size: 24, color: DIM });
+  dim(ease((t - 3.0) / 0.2));
+  credit(PHOTO);
+}
+
+const DIAGRAM = { x: 1010, y: 606, ro: 368, ri: 368 * 1.028 / 1.336 };
+async function pipeShot(t) {
+  const frame = n => load(`/build/pipeshot/f${String(n).padStart(4, '0')}.png`);
+  if (t < 2.9) {
+    cover(await frame(Math.floor(t * FPS + 0.001)));
+    dim(1 - ease(t / 0.25));
+  } else {
+    // the graphic that left the sawn end turns to face us while the render behind it falls back
+    const k = ease((t - 2.9) / 0.75), D = DIAGRAM;
+    cover(await load('/build/pipeshot/plate.png'));
+    dim(k, NIGHT);
+    const fade = 1 - ease((t - 2.9) / 0.3);
+    if (fade > 0) { g.save(); g.globalAlpha = fade; cover(await frame(69)); g.restore(); }
+    const days = RELEASE.frames.map(f => f.day), peak = Math.max(...RELEASE.frames[0].cp);
+    const day = clamp((t - 4.0) / 4.0) * 14;
+    const f = RELEASE.frames[days.findLastIndex(d => d <= day + 1e-6)];
+    const morph = (from, r) => circle(D.x, D.y, r).map((p, j) => [lerp(from[j][0], p[0], k), lerp(from[j][1], p[1], k)]);
+    // bore centre and radius travel from the projected ellipse to the flat diagram
+    const mean = a => RING.inner.reduce((s, p) => s + p[a], 0) / RING.inner.length;
+    const r0 = (RING.inner[30] ? Math.abs(RING.inner[90][1] - RING.inner[30][1]) : 2 * D.ri) / 2;
+    g.save(); g.globalAlpha = ease((t - 3.3) / 0.35); water(lerp(mean(0), D.x, k), lerp(mean(1), D.y, k), lerp(r0, D.ri, k), f.cw, 55); g.restore();
+    g.save(); g.globalAlpha = 1 - fade; wall(morph(RING.inner, D.ri), morph(RING.outer, D.ro), f.cp, peak); g.restore();
+    const a = ease((t - 3.4) / 0.4);
+    legend(1530, 420, 340, peak, a);
+    text('STANDING WATER INSIDE', 200, 520, { size: 19, font: MONO, color: DIM, track: 2, alpha: a });
+    text(f.cw.toFixed(0), 196, 650, { size: 150, font: SERIF, color: f.cw > 5 ? CORAL : INK, alpha: a });
+    text('µg/L · limit 5', 200, 704, { size: 30, font: MONO, alpha: a });
+    const flushed = RELEASE.flushes.slice(1).some(d => day >= d && day < d + 1.1);
+    text(flushed ? 'FLUSHED' : `day ${Math.floor(day)} after the first flush`, 200, 800, { size: 24, font: MONO, color: flushed ? TEAL : DIM, alpha: a });
+    text('Colours and values: our simulation of one 60-day exposure. Dots are schematic. Some benzene also escapes outward.', W / 2, 1042, { size: 23, color: '#c3ccd9', align: 'center', alpha: a });
+  }
+  const flat = t >= 2.9;
+  kicker('SIMULATED', 96, 96, t, 2.3, TEAL);
+  line(flat ? 'Flush it. The wall gives benzene back.' : 'Under the ash, plastic pipe.', 96, 176, flat ? t - 3.3 : t, flat ? 0 : 0.2, { size: 72, font: SERIF });
+  if (!flat) text('3D RENDER, NOT FOOTAGE', W - 40, H - 30, { size: 18, font: MONO, color: DIM, track: 4, align: 'right' });
+}
+
+async function nameCard(t) {
+  await pipeShot(8.4);
+  dim(ease(t / 0.45), NIGHT);
+  line('PIPEMEMORY', W / 2, 500, t, 0.2, { size: 190, font: SERIF, align: 'center' });
+  line('Which water sample should be taken next,', W / 2, 610, t, 0.45, { size: 44, align: 'center' });
+  line('when nobody knows what the pipe went through?', W / 2, 670, t, 0.55, { size: 44, align: 'center' });
+}
+
+// ---------- two pipes ----------
+function twins(t) {
+  dim(1, NIGHT);
+  // seconds -> simulated day: exposure, first flush and sample, weeks of flushing, late sample
+  const keys = [[0.6, -60], [3.4, -0.01], [4.0, 0.01], [5.6, 2.9], [8.2, 2.9], [10.6, 60]];
+  let day = keys[0][1];
+  for (let i = 1; i < keys.length; i++) if (t > keys[i - 1][0]) day = lerp(keys[i - 1][1], keys[i][1], clamp((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])));
+  const peak = Math.max(...['short', 'long'].flatMap(k => TWINS[k].cp.map(c => Math.max(...c))));
+  const first = t >= 5.6 && t < 8.2, last = t >= 10.6;  // scene runs to 14.0: the late result holds
+  [['short', 560, 'Strong contamination, one day'], ['long', 1360, 'Weaker contamination, two months']].forEach(([key, x, label]) => {
+    const h = TWINS[key], ro = 270, ri = ro * 1.028 / 1.336;
+    const cp = at(TWINS.times, h.cp, day);
+    const cw = day < 0 ? (day < -h.T_days ? 0 : h.C_ugL) : first ? h.first_ugL : last ? h.late_ugL : at(TWINS.times, h.cw, day);
+    water(x, 540, ri, cw, day < 0 ? 215 : 55);
+    wall(circle(x, 540, ri), circle(x, 540, ro), cp, peak);
+    text(label, x, 214, { size: 34, align: 'center' });
+    if (first || last) {
+      text(last ? cw.toFixed(1) : cw.toFixed(0), x, 912, { size: 110, font: SERIF, align: 'center', color: cw > 5 ? CORAL : last ? INK : TEAL });
+      text('µg/L', x, 956, { size: 24, font: MONO, align: 'center', color: DIM });
+      if (last) text(cw > 5 ? 'ABOVE THE FEDERAL 5 µg/L LIMIT' : 'UNDER THE FEDERAL 5 µg/L LIMIT', x, 990, { size: 20, font: MONO, track: 2, align: 'center', color: cw > 5 ? CORAL : DIM, alpha: ease((t - 11.2) / 0.5) });
+    }
+  });
+  kicker('SIMULATED · SAME PIPE, TWO HISTORIES', W / 2, 90, t, 0.1, TEAL, 'center');
+  const when = day < 0 ? 'While contaminated' : last ? 'Eight weeks later' : first ? 'Day 3, first sample: identical' : `Day ${Math.floor(Math.max(day, 0))}`;
+  text(when, W / 2, last ? 1050 : 1032, { size: 46, font: SERIF, align: 'center', color: first || last ? AMBER : INK });
+  if (last) {
+    line('4.5× apart', W / 2, 550, t, 10.9, { size: 56, font: SERIF, align: 'center', color: AMBER });
+    line('with weekly flushing', W / 2, 592, t, 11.0, { size: 22, color: DIM, align: 'center' });
+  }
+  if (first) text('Simulated exposures chosen so these two match', W / 2, 150, { size: 30, color: '#c3ccd9', align: 'center' });
+  dim(1 - ease(t / 0.4), NIGHT);
+}
+
+// ---------- why still open, why it can be done ----------
+async function stillOpen(t) {
+  dim(1, NIGHT);
+  if (t < 3.4) {
+    // portrait photograph on the right, words on the left: nothing enlarged past its own resolution
+    const img = await load('/build/footage/C1/PFAS-Tapwater_SamplePhoto.jpg'), h = H * (1 + 0.04 * t / 3.4), w = h * img.width / img.height;
+    g.drawImage(img, W - w, (H - h) / 2, w, h);
+    kicker('ILLUSTRATIVE · USGS WATER SAMPLING, NOT THIS FIRE', 130, 390, t, 0.1, DIM);
+    line('Every sample costs', 130, 520, t, 0.2, { size: 96, font: SERIF });
+    line('time and lab money.', 130, 624, t, 0.3, { size: 96, font: SERIF });
+    credit('Photo: Paul Bradley, U.S. Geological Survey · public domain');
+  } else {
+    const u = t - 3.4;
+    if (u < 0.5) {
+      const img = await load('/build/footage/C1/PFAS-Tapwater_SamplePhoto.jpg'), h = H * 1.04, w = h * img.width / img.height;
+      g.save(); g.globalAlpha = 1 - ease(u / 0.5); g.drawImage(img, W - w, (H - h) / 2, w, h); g.restore();
+    }
+    kicker('WHY IT IS STILL OPEN', 160, 210, u, 0.1);
+    line('EPA guidance cites 8, 24, 48 or 72 hours of standing water.', 160, 320, u, 0.2, { size: 58, font: SERIF });
+    line('It gives no rule for choosing, and we found no open tool that infers', 160, 400, u, 0.7, { size: 34, color: DIM });
+    line('a pipe wall’s hidden history and picks the next test.', 160, 446, u, 0.8, { size: 34, color: DIM });
+    kicker('WHY IT CAN BE DONE', 160, 640, u, 1.8, TEAL);
+    line('The physics is published. EPA lab data is public.', 160, 750, u, 1.9, { size: 58, font: SERIF });
+    line('The computing runs on a laptop.', 160, 826, u, 2.3, { size: 34, color: DIM });
+    line('Sources: EPA 817-F-21-011 · Haupert et al. 2023 · doi:10.23719/1528322', 160, 960, u, 2.4, { size: 22, font: MONO, color: DIM });
+  }
+  dim(1 - ease(t / 0.35), NIGHT);
+}
+
+// ---------- the software: one real session on the live app (capture/workflow_record.mjs) ----------
+const VIEW = { w: 1920, h: 950 };
+// camera keys are regions of the recorded page; each move takes a second and settles
+function camera(t) {
+  const fit = k => { const w = k.w, h = w * VIEW.h / VIEW.w; return { x: clamp(k.x / (1920 - w || 1)) * (1920 - w), y: clamp(k.y / (1080 - h || 1)) * (1080 - h), w, h }; };
+  let view = fit(WALK.camera[0]);
+  for (const key of WALK.camera.slice(1)) {
+    if (key.t > t) break;
+    const to = fit(key), m = ease((t - key.t) / 1.1);
+    view = { x: lerp(view.x, to.x, m), y: lerp(view.y, to.y, m), w: lerp(view.w, to.w, m), h: lerp(view.h, to.h, m) };
+  }
+  return view;
+}
+function pointer(x, y) {
+  g.save();
+  g.translate(x, y);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 40); g.lineTo(10, 31); g.lineTo(17, 47); g.lineTo(24, 44); g.lineTo(17, 29); g.lineTo(29, 28); g.closePath();
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 10; g.fillStyle = '#111'; g.fill();
+  g.shadowBlur = 0; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+  g.restore();
+}
+function wrap(str, width, size) {
+  g.font = `400 ${size}px ${SANS}`;
+  const out = [''];
+  for (const word of str.split(' ')) {
+    const next = out.at(-1) ? `${out.at(-1)} ${word}` : word;
+    if (g.measureText(next).width > width && out.at(-1)) out.push(word); else out[out.length - 1] = next;
+  }
+  return out;
+}
+// lines copied from the plan file the app exported during the take
+function planSheet(t, out = 1) {
+  if (t <= 0 || out <= 0) return;
+  const md = WALK.plan.split('\n').map(l => l.replace(/\*\*|^[>#-]\s*|_/g, '').trim());
+  const find = re => md.find(l => re.test(l)) || '';
+  const after = re => md.slice(md.findIndex(l => re.test(l)) + 1).find(l => l) || '';
+  const rows = [
+    ['title', find(/Supplemental Investigation Plan/)],
+    ['warn', find(/does not certify water safety/)],
+    ['head', 'Recommended next measurement'],
+    ['body', after(/Recommended supplemental measurements/)],
+    ['head', 'Limits written into the plan'],
+    ['body', find(/Scope: benzene only/)],
+    ['body', find(/A non-detect is not proof/)],
+  ];
+  const up = ease(t / 0.8) * out, x = 360, w = 1200;
+  dim(0.6 * up, NIGHT);
+  g.save(); g.globalAlpha = up; g.translate(0, (1 - up) * 60);
+  g.fillStyle = '#fbfaf5'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 40; g.beginPath(); g.roundRect(x, 60, w, 840, 14); g.fill(); g.shadowBlur = 0;
+  let y = 140;
+  for (const [kind, str] of rows) {
+    const size = { title: 46, warn: 28, head: 22, body: 26 }[kind];
+    g.fillStyle = { title: '#14231d', warn: '#a4321f', head: '#2f6b52', body: '#333a37' }[kind];
+    if (kind === 'head') y += 18;
+    for (const l of wrap(str, w - 120, size)) {
+      g.font = `400 ${size}px ${kind === 'title' ? SERIF : kind === 'head' ? MONO : SANS}`;
+      if (y < 880) g.fillText(l, x + 60, y);
+      y += size * 1.45;
+    }
+    y += 12;
+  }
+  g.restore();
+}
+async function walkthrough(t) {
+  const shot = u => load(`/build/walk/rec/${WALK.frames[Math.max(WALK.frames.findLastIndex(f => f.t <= u), 0)].name}`);
+  // the second or so of loading after the first click is faded across rather than shown
+  const gap = [WALK.clicks[0].t + 0.1, WALK.ready], loading = t > gap[0] && t < gap[1];
+  const img = await shot(loading ? gap[0] : t), next = loading ? await shot(gap[1]) : null;
+  const v = camera(t), k = img.width / 1920, z = VIEW.w / v.w;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h);
+  if (next) { g.save(); g.globalAlpha = ease((t - gap[0]) / (gap[1] - gap[0])); g.drawImage(next, v.x * k, v.y * k, v.w * k, v.h * k, 0, 0, VIEW.w, VIEW.h); g.restore(); }
+
+  let p = WALK.mouse[0];
+  for (const m of WALK.mouse) { if (m.t > t) break; p = m; }
+  const sheet = t - WALK.marks.planOn, out = ease((WALK.marks.planOff - t) / 0.5);
+  if (sheet <= 0 || out <= 0) {
+    for (const c of WALK.clicks) {
+      const age = (t - c.t) / 0.6;
+      if (age < 0 || age >= 1) continue;
+      g.save(); g.globalAlpha = 1 - age; g.strokeStyle = '#e8890c'; g.lineWidth = 5;
+      g.beginPath(); g.arc((c.x - v.x) * z, (c.y - v.y) * z, 14 + 46 * ease(age), 0, 2 * Math.PI); g.stroke(); g.restore();
+    }
+    if (p.x >= v.x && p.x <= v.x + v.w && p.y >= v.y && p.y <= v.y + v.h) pointer((p.x - v.x) * z, (p.y - v.y) * z);
+  }
+  planSheet(sheet, out);
+
+  // the key number of each moment, large enough to read on a phone (copied from what the app printed)
+  const call = WALK.callouts.findLast(c => c.t <= t);
+  const prev = call && WALK.callouts.findLast(c => c.t < call.t);
+  const shown = call?.head ? call : prev?.head && t - call.t < 0.35 ? prev : null;
+  if (shown) {
+    const fade = call.head ? ease((t - call.t) / 0.4) : 1 - ease((t - call.t) / 0.35);
+    g.save(); g.globalAlpha = fade;
+    g.font = `400 64px ${SERIF}`; const hw = g.measureText(shown.head).width;
+    g.font = `400 18px ${MONO}`; const sw = g.measureText(shown.sub).width + shown.sub.length * 2;
+    const bw = Math.max(hw, sw) + 72, bx = W - 40 - bw;
+    g.fillStyle = 'rgba(11,16,26,.92)'; g.beginPath(); g.roundRect(bx, 36, bw, 150, 14); g.fill();
+    g.restore();
+    text(shown.head, bx + 36, 118, { size: 64, font: SERIF, color: AMBER, alpha: fade });
+    text(shown.sub, bx + 36, 158, { size: 18, font: MONO, color: '#c3ccd9', track: 2, alpha: fade });
+  }
+
+  g.fillStyle = NIGHT; g.fillRect(0, VIEW.h, W, H - VIEW.h);
+  const say = WALK.captions.findLast(c => c.t <= t) || WALK.captions[0], a = ease((t - say.t) / 0.5);
+  if (say.step) {
+    text(`STEP ${say.step} OF 6`, 60, 1027, { size: 24, font: MONO, color: AMBER, track: 3 });
+    text(say.text, 310, 1032, { size: 42, alpha: a });
+  } else text(say.text, 60, 1032, { size: 42, alpha: a });
+  const nt = WALK.notes.findLast(n => n.t <= t);
+  text(nt ? nt.text : say.step === 6 ? 'LIVE APP · YOUR OWN DATA · FORECASTS ARE SIMULATED' : 'LIVE APP · EPA LAB DATA · FORECASTS ARE SIMULATED', W - 40, 978, { size: nt ? 17 : 15, font: MONO, color: nt ? AMBER : DIM, track: 2, align: 'right' });
+  dim(1 - ease(t / 0.4), NIGHT);
+}
+
+// ---------- results, limits, close ----------
+// planned optimizer and adaptive version: results/benchmark_v2_analysis.md, 12 simulated configurations
+const BENCH = [
+  ['Against back-to-back 3-day tests', 'our stand-in for field practice', 12, 0, 0],
+  ['Against the best simple schedule', 'picked after seeing the results', 1, 8, 3],
+  ['Updating as results arrive', 'against that same best schedule', 0, 4, 8],
+];
+function results(t) {
+  dim(1, NIGHT);
+  kicker('DOES IT CHOOSE BETTER TESTS?  ·  SIMULATION, SEPARATE SOLVER FOR THE TRUTH', W / 2, 150, t, 0, AMBER, 'center');
+  line('Each square: one of 12 setups, scored on 100 simulated pipes.', W / 2, 232, t, 0.1, { size: 52, font: SERIF, align: 'center' });
+  BENCH.forEach(([name, note, w, tie, l], i) => {
+    const y = 380 + i * 180, d = 0.4 + i * 1.5;
+    line(name, 150, y + 4, t, d, { size: 36 });
+    line(note, 150, y + 46, t, d, { size: 23, color: DIM });
+    [...Array(w).fill(TEAL), ...Array(tie).fill('#4a5670'), ...Array(l).fill(CORAL)].forEach((col, k) => {
+      g.save(); g.globalAlpha = ease((t - d - k * 0.04) / 0.3);
+      g.fillStyle = col; g.beginPath(); g.roundRect(940 + k * 68, y - 32, 56, 56, 9); g.fill(); g.restore();
+    });
+    line(`${w} better · ${tie} tied · ${l} worse`, 940, y + 64, t, d, { size: 23, font: MONO, color: DIM });
+  });
+  line('Score: error of the rebound forecast. A third of the pipes break the model’s assumptions on purpose.', W / 2, 960, t, 4.0, { size: 26, color: '#c3ccd9', align: 'center' });
+}
+
+function limits(t) {
+  dim(1, NIGHT);
+  line('A research prototype.', 160, 320, t, 0.1, { size: 104, font: SERIF });
+  [['COVERS', 'Benzene, polyethylene pipe, water standing still'],
+   ['CHECKED AGAINST', 'EPA lab data. It over-predicted another lab’s. No field data.'],
+   ['IF THE MODEL IS WRONG', 'Its ranges come out far too narrow'],
+   ['NEVER', 'Certifies water as safe or replaces required testing']].forEach(([k, v], i) => {
+    kicker(k, 160, 480 + i * 130, t, 0.4 + i * 0.4, i === 3 ? CORAL : AMBER);
+    line(v, 620, 486 + i * 130, t, 0.4 + i * 0.4, { size: 40 });
+  });
+}
+
+async function close_(t) {
+  move(await load('/build/look/a1.jpg'), [1.1, 0.45, 0.47], [1.02, 0.5, 0.5], t / 6);
+  dim(0.62, '#05070d');
+  line('The wildfire is gone,', W / 2, 440, t, 0.2, { size: 110, font: SERIF, align: 'center' });
+  line('but the pipes remember.', W / 2, 560, t, 0.8, { size: 110, font: SERIF, align: 'center' });
+  line('PIPEMEMORY', W / 2, 700, t, 1.6, { size: 34, font: MONO, track: 10, align: 'center' });
+  line('Try it: pipememory.vercel.app  ·  code: github.com/SahilGBhuva/pipememory', W / 2, 780, t, 2.0, { size: 30, align: 'center', color: AMBER });
+  [PHOTO, AERIAL, 'Simulation physics: Haupert et al. 2023. Lab data: U.S. EPA. Field figure: Draper et al. 2022.']
+    .forEach((c, i) => text(c, W / 2, 940 + i * 30, { size: 17, color: '#c3ccd9', align: 'center', alpha: ease((t - 2) / 0.6) }));
+}
+
+let SCENES, DURATION;
+const WALK_AT = 39.6;  // the walkthrough's start; its length comes from the recording
+
+window.initFilm = async () => {
+  [TWINS, RELEASE, RING, WALK] = await Promise.all(['/data/twins.json', '/data/release.json', '/build/pipeshot/ring.json', '/build/walk/rec.json'].map(u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null)));
+  WALK.end = Math.floor(WALK.frames.at(-1).t * 10) / 10;
+  await Promise.all([document.fonts.load(`400 80px ${SERIF}`), document.fonts.load(`400 30px ${SANS}`), document.fonts.load(`400 20px ${MONO}`)]);
+  const L = WALK.end;
+  SCENES = [[0, fire], [2.6, aftermath], [5.4, statistic], [8.6, pipeShot], [17.0, nameCard], [19.0, twins], [33.0, stillOpen], [WALK_AT, walkthrough], [WALK_AT + L, results], [WALK_AT + L + 8.8, limits], [WALK_AT + L + 13.6, close_]];
+  DURATION = +(WALK_AT + L + 19.8).toFixed(2);
+  return DURATION;
+};
+
+window.film = async T => {
+  const [from, scene] = SCENES.findLast(s => T >= s[0] - 1e-6);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  await scene(T - from);
+  dim(Math.max(1 - ease(T / 0.5), 1 - ease((DURATION - T) / 0.6)));
+  return cv.toDataURL('image/jpeg', 0.96);
+};
+</script>

@@ -2,7 +2,7 @@
 
   python video/voice.py --video out/silent.mp4 --music build/music.wav --out out/pipememory_final.mp4
 
-Takes go in video/voice/ as s01.m4a ... s12.m4a (wav, mp3 or aiff also work), or as a single
+Takes go in video/voice/ as s01.m4a ... s14.m4a (wav, mp3 or aiff also work), or as a single
 take called full.m4a that you read while watching the preview.
 """
 import argparse
@@ -57,7 +57,7 @@ for i, (path, start) in enumerate(placed, start=2):
 chains.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:duration=longest,apad,asplit[voice][key]")
 chains.append("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.55[bed]")
 chains.append("[bed][key]sidechaincompress=threshold=0.02:ratio=5:attack=40:release=500[duck]")
-chains.append("[duck][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-16:TP=-1.5:LRA=11[mix]")
+chains.append("[duck][voice]amix=inputs=2:normalize=0:duration=first,loudnorm=I=-15:TP=-1.5:LRA=11[mix]")
 
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", args.video, "-i", args.music, *inputs,
                 "-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[mix]", "-c:v", "copy",
