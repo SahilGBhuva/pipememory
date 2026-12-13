@@ -367,9 +367,9 @@ async function renderHistList() {
   const r = R(), box = $("#hist-list"); box.innerHTML = "";
   const d = r.diagnostics;
   $("#ch3-diag").innerHTML = `<div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">histories simulated</div></div>
-    <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective histories still consistent</div></div>
+    <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size of the weighted histories</div></div>
     <div><div class="v">${d.mismatch ? "yes" : "no"}</div><div class="l">model mismatch (χ² ${fmt(d.best_chi2, 2)} vs ${fmt(d.chi2_threshold, 3)})</div></div></div>
-    <p class="small">Error model: log-normal, sigma used = ${d.sigma}${d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : ""}; non-detects are censored at DL ${d.dl} ${U()}. Effective scenarios count physics draws.</p>
+    <p class="small">Error model: log-normal, sigma used = ${d.sigma}${d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : ""}; non-detects are censored at DL ${d.dl} ${U()}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.</p>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");

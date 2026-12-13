@@ -95,7 +95,7 @@ async function epaFigure() {
     y = d3.scaleLog().domain([yMin, yMax]).range([H - m.b, m.t]).clamp(true);
     svg.append("rect").attr("x", x(off)).attr("y", m.t).attr("width", x(0) - x(off)).attr("height", H - m.b - m.t).attr("fill", "rgba(184,73,42,.06)");
     svg.append("text").attr("x", x(off) + 10).attr("y", m.t + 18).attr("fill", "var(--ember)").style("font", "13px var(--sans)").text("contaminated soak");
-    svg.append("text").attr("x", x(0) + 10).attr("y", m.t + 18).attr("fill", "var(--ink-3)").style("font", "13px var(--sans)").text("emptied and refilled with clean water, again and again →");
+    svg.append("text").attr("class", "fig-note").attr("x", x(0) + 10).attr("y", m.t + 18).attr("fill", "var(--ink-3)").style("font", "13px var(--sans)").text("emptied and refilled with clean water, again and again →");
     svg.append("g").attr("class", "gridl").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues([1, 10, 100]).tickSize(-(w - m.l - m.r)).tickFormat(""));
     svg.append("g").attr("class", "ax").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(8).tickFormat((d) => `day ${d}`));
     svg.append("g").attr("class", "ax").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues([1, 10, 100]).tickFormat((d) => d));

@@ -63,6 +63,7 @@ h2 em { font-style: italic; color: var(--forest); }
 .facts .v small { font: 400 18px var(--sans); color: var(--ink-3); margin-left: 6px; letter-spacing: 0; }
 .facts .l { margin-top: 12px; font-size: 16px; color: var(--ink-2); max-width: 28ch; }
 .facts .src { margin-top: 8px; font-size: 13px; color: var(--ink-3); }
+.facts .src a { color: inherit; border-bottom: 1px solid var(--rule-2); text-decoration: none; }
 
 /* ---------- judging questions ---------- */
 .judge { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 72px; border-top: 1px solid var(--ink); }
@@ -71,6 +72,8 @@ h2 em { font-style: italic; color: var(--forest); }
 .judge .q { font: 500 12.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--forest); }
 .judge h3 { font: 380 30px/1.15 var(--serif); letter-spacing: -.015em; margin: 14px 0 16px; }
 .judge p { font-size: 17px; line-height: 1.6; color: var(--ink-2); margin: 0 0 14px; }
+.judge p a { color: var(--ink); border-bottom: 1px solid var(--rule-2); text-decoration: none; }
+.judge p a:hover { color: var(--forest); border-color: var(--forest); }
 .judge p.pot { font-size: 15px; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 12px; }
 
 /* ---------- sources ---------- */
@@ -183,4 +186,26 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
   .nav .links { display: none; }
   .trow { grid-template-columns: 1fr; gap: 6px; }
   .foot { grid-template-columns: 1fr; }
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 640px) {
+  .wrap { padding: 0 20px; }
+  .guides { display: none; }
+  .nav { margin: 10px 10px 0; padding: 0 6px 0 14px; height: 54px; }
+  .nav .acts .pill:not(.go) { display: none; }
+  .nav .pill.go { font-size: 14px; padding: 0 14px; }
+  .nav .pill.go .arr { display: none; }
+  h1 { font-size: 50px; line-height: .98; margin: 18px 0 22px; }
+  h2 { font-size: 42px; line-height: 1.02; margin-bottom: 36px; }
+  section.s { padding: 84px 0 24px; }
+  .cta { flex-wrap: wrap; }
+  .pill.lg { height: 48px; padding: 0 20px; font-size: 15px; max-width: 100%; }
+  .split h3, .steps h3 { font-size: 27px; }
+  .judge { margin-top: 44px; } .judge > div { padding-right: 0; } .judge h3 { font-size: 26px; }
+  .ev .v { font-size: 42px; white-space: normal; }
+  svg { max-width: 100%; }
+  .srcs { gap: 32px; }
+  .fig-note { display: none; }
+  .wordmark { font-size: 18vw; }
 }

@@ -185,7 +185,7 @@ const SCENES = [
       const r = R(); evidence(false); stopOrbit(); badge("SIMULATED");
       camTo(PANEL_CAM, [0, -0.15, 0], 2.4, PANEL_SHIFT);
       caption("04 · competing histories", "Different pasts.<br>Same data.",
-        `${r.diagnostics.n_scenarios.toLocaleString()} histories simulated; about ${fmt(r.diagnostics.ess, 2)} effective ones stay consistent with the four measurements. They store different amounts of benzene in the wall.`, LBL.SIMULATED);
+        `${r.diagnostics.n_scenarios.toLocaleString()} histories simulated and weighted by how well they fit the four measurements. The weight stays spread out (effective sample size about ${fmt(r.diagnostics.ess, 2)}), and the histories that carry it store different amounts of benzene in the wall.`, LBL.SIMULATED);
       const p = panel(`<div class="ph">Plausible histories at day 0 · wall cross-sections from solver profiles</div>
         <div class="cine-hist">${r.histories.map((h, i) => `<div class="h" data-i="${i}"><canvas></canvas>
           <div class="t"><span style="color:${HIST_COLORS[i]}">●</span> ${fmt(h.C_exp)} mg/L · ${fmt(h.T_exp_days, 2)} d</div>
@@ -229,7 +229,7 @@ const SCENES = [
         <div class="cine-measured">MEASURED (EPA) · day ${top.day} = ${fmt(out.value)} mg/L</div>
         <div class="cine-big"><div class="box"><div class="l">day-27 forecast before</div><div class="v">${rng(out.q0)}</div></div><div class="arrow">→</div>
           <div class="box after"><div class="l">after</div><div class="v">${rng(out.q1)}</div></div></div>
-        <div class="cine-note">90% interval width ×${fmt(out.w0, 3)} → ×${fmt(out.w1, 3)} (max/min, simulated forecast). Effective histories ${fmt(before.diagnostics.ess, 2)} → ${fmt(after.diagnostics.ess, 2)}.</div>
+        <div class="cine-note">90% interval width ×${fmt(out.w0, 3)} → ×${fmt(out.w1, 3)} (max/min, simulated forecast). Effective sample size ${fmt(before.diagnostics.ess, 2)} → ${fmt(after.diagnostics.ess, 2)}.</div>
         <div class="cine-pick"><div class="n">→</div><div><div class="w">Next best analysis: ${out.after}</div><div class="why">was ${out.before}; the plan changed because the evidence changed.</div></div></div>${warns(after)}`);
       evidence(false);
       await PM.selectHist(0); await playDays(13, 19.98, 4);

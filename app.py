@@ -5,6 +5,7 @@ Run:  .venv/bin/python -m uvicorn app:app --port 8000
 from __future__ import annotations
 
 import json
+import mimetypes
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from webapp import service as S
+
+# Slim serverless images may lack these in their MIME table.
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("text/javascript", ".js")
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"

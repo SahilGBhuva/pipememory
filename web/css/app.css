@@ -325,3 +325,32 @@ body.cinema .details-btn { display: none; }
 .instrument, .timeline, .evidence { min-width: 0; }
 .evidence, .evidence .head { overflow: hidden; }
 body.cinema .stage { margin: 0; border-radius: 0; } html:has(body.cinema) { background: #171B19; }
+
+/* ---------- phones: the instrument stacks; header wraps ---------- */
+@media (max-width: 760px) {
+  :root { --top: 104px; }
+  .top { flex-wrap: wrap; height: var(--top); padding: 8px 12px; gap: 8px; align-content: center; }
+  .top .spacer { display: none; }
+  .top .seg { order: 3; width: 100%; justify-content: center; }
+  .top .seg button { padding: 6px 10px; }
+  .top .btn { padding: 7px 12px; font-size: 13px; margin-left: auto; }
+  .top .btn + .btn { margin-left: 0; }
+  .instrument { height: 78vh; }
+  .intro-card { width: calc(100% - 24px); padding: 26px 20px 22px; max-height: calc(100% - 24px); overflow: auto; }
+  .intro h2 { font-size: 30px; }
+  .intro-acts { flex-wrap: wrap; }
+  .ctl { grid-template-columns: 1fr; gap: 6px; }
+  .sbar { grid-template-columns: 112px 1fr 52px; font-size: 12.5px; }
+  .stat-row { grid-template-columns: 1fr; }
+  .tour { left: 12px; right: 12px; width: auto; bottom: 16px; }
+  .timeline { padding: 10px 12px; gap: 10px; }
+  .top .seg button small { display: none; }
+  .evidence .head { flex-wrap: wrap; }
+  .evidence .key, body .evidence .key { flex: 1 1 100%; margin-left: 0; flex-wrap: wrap; gap: 4px 10px; }
+  .marg { grid-template-columns: 1fr; }
+  .chapter { padding: 30px 18px 34px; min-width: 0; }
+  .chapter h2 { font-size: 30px; }
+  .chapter .btn { white-space: normal; text-align: left; }
+  .layout > * { min-width: 0; }
+  .chapter * { min-width: 0; overflow-wrap: anywhere; }
+}
