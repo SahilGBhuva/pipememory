@@ -52,7 +52,7 @@ case "${1:-}" in
     [ -f "$V/build/walk/rec.json" ] || (cd "$V/capture" && node workflow_record.mjs https://pipememory.vercel.app/ ../build/walk)
     "$PY" "$V/data/release.py"
     "$PY" "$V/audio/story.py" "$V/build/story.wav"
-    TO=116; OUT=story_preview; [ "${1}" = opening ] && { TO=19; OUT=opening_proof; }
+    TO=$("$PY" -c "import json;r=json.load(open('$V/build/walk/rec.json'));print(round(39.6+int(r['frames'][-1]['t']*10)/10+19.8,2))"); OUT=story_preview; [ "${1}" = opening ] && { TO=19; OUT=opening_proof; }
     ffmpeg -loglevel error -y -i "$V/build/story.wav" -t $TO -af "loudnorm=I=-19:TP=-2:LRA=14,aresample=48000" "$V/build/story_norm.wav"
     node "$V/render.mjs" --page opening.html --film --from 0 --to $TO --audio build/story_norm.wav --out out/$OUT.mp4
     if [ "${1}" = final ]; then  # your takes in video/voice/ laid over the music; -15 LUFS, -1.5 dBTP

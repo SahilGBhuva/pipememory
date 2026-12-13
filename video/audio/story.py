@@ -12,10 +12,15 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfilt
 
-SR, DURATION = 48000, 116.0
-# cue times below are written for the 117 s cut; this maps them onto the picture as it is now
+# cue times below are written for the 117 s cut; this maps them onto the picture as it is now.
+# The walkthrough starts at 40.2 s and lasts as long as the recording (compose/opening.html does the same).
+REC = Path(__file__).parent.parent / "build/walk/rec.json"
+WALK = json.loads(REC.read_text()) if REC.exists() else None
+L = int(WALK["frames"][-1]["t"] * 10) / 10 if WALK else 60.0
+W0 = 39.6
+SR, DURATION = 48000, round(W0 + L + 19.8, 2)
 OLD = [0, 8.6, 14.8, 16.8, 30, 38, 98, 106, 111, 117]
-NEW = [0, 8.6, 17.0, 19.0, 31.4, 38.6, 98.6, 105.8, 110.6, 116.0]
+NEW = [0, 8.6, 17.0, 19.0, 33.0, W0, W0 + L, W0 + L + 8.8, W0 + L + 13.6, DURATION]
 A6 = Path(__file__).parent.parent / "build/footage/A6/DOD_106225831.webm"
 rng = np.random.default_rng(7)
 mix = np.zeros((int(DURATION * SR), 2))
@@ -36,10 +41,10 @@ def env(d, attack, release):
     return (np.sin(up * np.pi / 2) * np.sin(down * np.pi / 2)) ** 2
 
 
-def add(sig, at, gain=1.0):
+def add(sig, at, gain=1.0, film_time=False):
     if sig.ndim == 1:
         sig = np.stack([sig, sig], 1)
-    i = int(np.interp(at, OLD, NEW) * SR)
+    i = int((at if film_time else np.interp(at, OLD, NEW)) * SR)
     sig = sig[: len(mix) - i]
     mix[i:i + len(sig)] += gain * sig
 
@@ -59,11 +64,11 @@ def pad(midis, at, dur, gain):
     add(out * env(dur, 1.8, 2.2)[:, None], at, gain)
 
 
-def chime(midi, at, gain=0.09, dur=2.4):
+def chime(midi, at, gain=0.09, dur=2.4, film_time=False):
     t = t_(dur)
     f = note(midi)
     s = (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 5)) * np.exp(-t * 2.4)
-    add(s * np.minimum(t / 0.004, 1), at, gain)
+    add(s * np.minimum(t / 0.004, 1), at, gain, film_time)
 
 
 # the helicopter's sound fades and darkens into the quiet of the aftermath, over two and a half seconds
@@ -109,11 +114,10 @@ for i in range(3):          # the three rows of results
     chime(76 - 3 * i, 98.4 + 1.5 * i, 0.06)
 chime(74, 112.4, 0.08, 3.5)
 
-# a soft tick on every real click in the recorded session (slot starts at 38 s in cue time)
-REC = Path(__file__).parent.parent / "build/walk/rec.json"
-if REC.exists():
-    for c in json.loads(REC.read_text())["clicks"]:
-        chime(93, 38.0 + c["t"], 0.035, 0.25)
+# a soft tick on every real click in the recorded session, placed in film time
+if WALK:
+    for c in WALK["clicks"]:
+        chime(93, W0 + c["t"], 0.035, 0.25, film_time=True)
 
 mix = filt(mix, "highpass", 35)
 mix *= np.clip((DURATION - t_(DURATION)) / 1.2, 0, 1)[:, None]

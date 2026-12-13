@@ -85,7 +85,7 @@ So there is no definite answer, and this is not legal advice. Our shots crop, mo
 | C1 (licence seen on the USGS page) | 30.0–33.4 s |
 | A2, A7, B1, C2 and alternates | **not used** |
 
-The software walkthrough (38.6–98.6 s) is a recording of our own live app. The one third-party image in it is the home page photograph, Schulenburg's 7436 (CC BY-SA 4.0), already credited above and on the page itself. The printed marking on the 3D pipe uses Blender's built-in font.
+The software walkthrough (39.6–96.5 s) is a recording of our own live app, including its Custom investigation mode run on the app's own CSV template (placeholder values, labelled as such on screen). The one third-party image in it is the home page photograph, Schulenburg's 7436 (CC BY-SA 4.0), already credited above and on the page itself. The printed marking on the 3D pipe uses Blender's built-in font.
 
 ## Licence check of everything in the current edit (12 Dec 2026)
 
