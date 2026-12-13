@@ -1,0 +1,283 @@
+"""API-level acceptance tests for the PIPEMEMORY web app (FastAPI, app.py + webapp/service.py)."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import app
+
+STRAT_KEYS = {"optimizer", "conventional", "uniform", "random", "max_variance", "max_conc"}
+EPA_FRAMES_REQ = dict(sheet="Fig2a", D_cm2_s=2.35e-9, K=26.0, C_exp=272.0, T_exp_days=14.0)
+FIELD_FRAMES_REQ = dict(D_cm2_s=2.3e-9, K=24.0, C_exp=1500.0, T_exp_days=21.0)
+
+
+@pytest.fixture(scope="module")
+def client():
+    return TestClient(app)
+
+
+@pytest.fixture(scope="module")
+def meta(client):
+    r = client.get("/api/meta")
+    assert r.status_code == 200
+    return r.json()
+
+
+@pytest.fixture(scope="module")
+def epa(client):
+    r = client.post("/api/epa/analyze", json={})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture(scope="module")
+def epa_repeat(client):
+    return client.post("/api/epa/analyze", json={}).json()
+
+
+@pytest.fixture(scope="module")
+def epa_updated(client, epa):
+    first = epa["plan"][0]["day"]
+    r = client.post("/api/epa/analyze", json={"observed_days": epa["observed_days"] + [first]})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture(scope="module")
+def field(client):
+    r = client.post("/api/field/analyze", json={})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture(scope="module")
+def benchmark(client):
+    r = client.get("/api/epa/benchmark", params={"budget": 2})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _width(a):
+    return a["qoi"]["quantiles"]["q95"] / a["qoi"]["quantiles"]["q05"]
+
+
+# 1 ------------------------------------------------------------------ meta
+def test_meta(meta):
+    assert len(meta["epa_cases"]) == 4
+    assert any("not certify" in x.lower() for x in meta["limitations"])
+    obs = meta["field_default_observations"]
+    assert obs and all(o["source"] == "simulated" for o in obs)
+
+
+# 2 ------------------------------------------------------------ EPA analyze
+def test_epa_default_plan_and_candidates(epa):
+    assert epa["observed_days"] == [0, 1, 2, 3]
+    assert len(epa["plan"]) == epa["budget"] == 3
+    days = set(epa["days"])
+    planned = [p["day"] for p in epa["plan"]]
+    assert len(set(planned)) == 3
+    for d in planned:
+        assert d in days and d not in epa["observed_days"] and d != 27
+    assert 27 not in [c["day"] for c in epa["candidates"]]
+    assert not set(epa["observed_days"]) & {c["day"] for c in epa["candidates"]}
+
+
+def test_epa_bands_ordered(epa):
+    b = epa["bands"]
+    assert len(b["q50"]) == len(epa["days"])
+    for lo, mid, hi in zip(b["q05"], b["q50"], b["q95"]):
+        assert lo <= mid <= hi
+    q = epa["qoi"]["quantiles"]
+    assert q["q05"] <= q["q50"] <= q["q95"]
+
+
+def test_epa_target_hidden_unless_revealed(client, epa):
+    assert epa["qoi"]["measured"] is None
+    assert all(p["role"] != "target" or p["day"] == 27 for p in epa["points"])
+    r = client.post("/api/epa/analyze", json={"reveal_target": True}).json()
+    assert r["qoi"]["measured"] is not None and r["qoi"]["measured"] > 0
+
+
+def test_epa_no_mismatch_and_nonidentifiable(epa):
+    assert epa["diagnostics"]["mismatch"] is False
+    h = epa["histories"]
+    assert len(h) >= 2
+    assert len({x["T_exp_days"] for x in h}) >= 2
+
+
+def test_epa_strategies_same_budget_optimizer_best(epa):
+    s = {x["key"]: x for x in epa["strategies"]}
+    assert set(s) == STRAT_KEYS
+    for x in s.values():
+        assert len(x["days"]) == 3
+        assert 27 not in x["days"] and not set(x["days"]) & set(epa["observed_days"])
+    opt = s["optimizer"]["expected_var"]
+    for k, x in s.items():
+        if k != "optimizer":
+            assert opt <= x["expected_var"] + 1e-9, f"optimizer worse than {k}"
+
+
+# 3 ----------------------------------------------------------- adaptive update
+def test_epa_adaptive_update(epa, epa_updated):
+    first = epa["plan"][0]["day"]
+    assert first in epa_updated["observed_days"]
+    assert first not in [c["day"] for c in epa_updated["candidates"]]
+    assert first not in [p["day"] for p in epa_updated["plan"]]
+    # weights changed: posterior forecast differs and is not wider
+    assert epa_updated["qoi"]["quantiles"] != epa["qoi"]["quantiles"]
+    assert _width(epa_updated) <= _width(epa) * 1.05
+
+
+# 4 -------------------------------------------------------------- budget
+def test_budget_zero_and_one(client):
+    r0 = client.post("/api/epa/analyze", json={"budget": 0})
+    assert r0.status_code == 200 and r0.json()["plan"] == []
+    r1 = client.post("/api/epa/analyze", json={"budget": 1})
+    assert r1.status_code == 200 and len(r1.json()["plan"]) == 1
+
+
+# 5 -------------------------------------------------------- invalid -> 422
+@pytest.mark.parametrize("body", [
+    {"sheet": "NoSuchSheet"},
+    {"observed_days": [0, 1, 27]},
+    {"observed_days": [0, 1, 999]},
+    {"budget": 11},
+    {"budget": -1},
+    {"observed_days": []},
+])
+def test_epa_invalid_inputs(client, body):
+    assert client.post("/api/epa/analyze", json=body).status_code == 422
+
+
+# 6 -------------------------------------------------------- reproducibility
+def test_epa_reproducible(epa, epa_repeat):
+    assert epa["plan"] == epa_repeat["plan"]
+    assert epa["qoi"]["quantiles"] == epa_repeat["qoi"]["quantiles"]
+    assert epa["bands"] == epa_repeat["bands"]
+
+
+# 7 -------------------------------------------------------- field analyze
+def test_field_default(field):
+    assert "SIMULATED" in field["kind"]
+    assert len(field["plan"]) == 3
+    now = field["now"]
+    iv = sorted((p["t_start"], p["t_start"] + p["tau"]) for p in field["plan"])
+    for a, _ in iv:
+        assert a >= now - 1e-9
+    for (a0, b0), (a1, b1) in zip(iv, iv[1:]):
+        assert b0 <= a1 + 1e-9, "planned tests overlap in time"
+    p = field["qoi"]["p_exceed"]
+    assert 0.0 <= p <= 1.0
+    s = {x["key"]: x for x in field["strategies"]}
+    assert set(s) == STRAT_KEYS
+    assert all(len(x["tests"]) == 3 for x in s.values())
+    b = field["bands"]
+    assert all(lo <= m <= hi for lo, m, hi in zip(b["q05"], b["q50"], b["q95"]))
+
+
+def test_field_nondetect_not_zero(client, meta):
+    obs = [dict(o) for o in meta["field_default_observations"]]
+    obs[0]["value"] = None  # non-detect
+    r = client.post("/api/field/analyze", json={"observations": obs, "budget": 1})
+    assert r.status_code == 200, r.text
+    got = r.json()["observations"]
+    assert got[0]["value"] is None  # kept as censored, not coerced to 0
+    assert got[0]["dl"] > 0
+    assert 0.0 <= r.json()["qoi"]["p_exceed"] <= 1.0
+
+
+@pytest.mark.parametrize("body", [
+    {"observations": [{"t_start": 0, "tau": 1, "value": -1.0}]},
+    {"observations": [{"t_start": 0, "tau": 0, "value": 1.0}]},
+    {"objective": "foo"},
+])
+def test_field_invalid_inputs(client, body):
+    assert client.post("/api/field/analyze", json=body).status_code == 422
+
+
+# 8 ---------------------------------------------------------- field reveal
+def test_field_reveal(client):
+    r = client.post("/api/field/reveal", json={"t_start": 14, "tau": 3})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["source"] == "simulated"
+    assert j["value"] is None or j["value"] >= 0
+    assert client.post("/api/field/reveal", json={"t_start": 14, "tau": 0}).status_code == 422
+
+
+# 9 ------------------------------------------------------------ frames
+def _check_frames(j):
+    assert j["frames"]
+    assert "SIMULATED" in j["kind"]
+    n = len(j["r_faces"]) - 1
+    for f in j["frames"]:
+        assert len(f["Cp"]) == n
+        assert min(f["Cp"]) >= 0 and f["Cw"] >= 0
+    assert j["max_rel_ledger_error"] < 1e-9
+
+
+def test_epa_frames(client):
+    r = client.post("/api/epa/frames", json=EPA_FRAMES_REQ)
+    assert r.status_code == 200, r.text
+    _check_frames(r.json())
+
+
+def test_epa_frames_invalid(client):
+    assert client.post("/api/epa/frames", json={**EPA_FRAMES_REQ, "sheet": "bad"}).status_code == 422
+    assert client.post("/api/epa/frames", json={**EPA_FRAMES_REQ, "K": -1}).status_code == 422
+
+
+def test_field_frames_rebound(client):
+    r = client.post("/api/field/frames", json={**FIELD_FRAMES_REQ, "tests": [{"t_start": 30, "tau": 3}]})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    _check_frames(j)
+    fr = j["frames"]
+    st = [f for f in fr if f["phase"] == "stagnate"]
+    assert len(st) >= 2
+    i0 = fr.index(st[0])
+    assert fr[i0 - 1]["phase"] == "flush"
+    cw_after_flush = fr[i0 - 1]["Cw"]
+    assert cw_after_flush == pytest.approx(0.0, abs=1e-12)
+    assert st[-1]["Cw"] > cw_after_flush  # rebound from the wall reservoir
+    assert all(b["Cw"] >= a["Cw"] - 1e-12 for a, b in zip(st, st[1:]))  # monotone during this stagnation
+
+
+# 10 ---------------------------------------------------------- benchmark
+def test_benchmark(benchmark):
+    assert len(benchmark["rows"]) == 4 * 6
+    assert {r["sheet"] for r in benchmark["rows"]} == {"Fig2a", "Fig2b", "Fig2c", "Fig2d"}
+    assert {r["strategy"] for r in benchmark["rows"]} == STRAT_KEYS
+    assert len(benchmark["pooled"]) == 6
+    assert benchmark["caveat"]
+    assert all(0.0 <= p["coverage90"] <= 1.0 for p in benchmark["pooled"])
+
+
+def test_benchmark_invalid_budget(client):
+    assert client.get("/api/epa/benchmark", params={"budget": 0}).status_code == 422
+
+
+# 11 ------------------------------------------------------------ export
+def test_export_epa(client, epa):
+    r = client.post("/api/export", json={"state": epa})
+    assert r.status_code == 200
+    assert "not certify" in r.text.lower()
+    assert "Recommended supplemental measurements" in r.text
+    assert "markdown" in r.headers["content-type"]
+
+
+def test_export_field(client, field):
+    r = client.post("/api/export", json={"state": field})
+    assert r.status_code == 200
+    assert "not certify" in r.text.lower() and "SIMULATED" in r.text
+
+
+def test_export_empty_state(client):
+    assert client.post("/api/export", json={"state": {}}).status_code == 422
+
+
+# 12 -------------------------------------------------------------- index
+def test_index_html(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "text/html" in r.headers["content-type"]
