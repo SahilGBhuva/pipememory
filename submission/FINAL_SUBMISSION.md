@@ -5,12 +5,13 @@ Copy and paste each block into the form. Character counts are exact, including l
 ## Before you submit (only you can do these)
 
 1. **Check the official form and the kickoff email or Discord.** The public site, [blindspothack.io](https://www.blindspothack.io/), lists only "your public repo link and a 2-3 minute demo video". It does not publish the form's fields or limits, so the 2,000-character description and 2-sentence theme limits come from our earlier notes. If the form's field names differ, map these answers onto them.
-2. **Video length.** You chose to keep the film under 2:00 (current cut 1:58). The public site says "2-3 minute demo video". If the kickoff email or form gives a different limit, that one governs.
+2. **Video length: keep it under 2:00** (current cut 1:58). The organizer's video instructions confirm shorter videos are acceptable and that judges stop watching at two minutes.
 3. **"Who else" in the video** (the site asks the video to "say who else is working on the problem"): it is covered inside existing lines s10 and s11 and the on-screen card, not in a separate segment. The final wording is still pending your approval.
 4. **Upload the final video publicly** (YouTube unlisted or public, or Vimeo, with sharing set to anyone with the link). Paste the link below and into the README. Neither session will upload it.
 5. **Eligibility (site):** a team of 1–4 people, aged 14–20 and pre-university; the repo was started after kickoff. The repo was created 2026-12-12 12:49 PT; kickoff was 06:00 AoE (10:00 PT). The first commit is at 12:33 PT, after kickoff.
 6. **Deadline:** Sun 13 Dec, 06:00 AoE (10:00 AM PT). Target: 9:15 AM PT.
-7. **Unpushed commits:** local `main` holds video-session commits not yet on GitHub. Push only once you approve the final video files.
+7. **AI-use wording (your call):** the AI-use answer now says the measured pipe geometry was "recovered by the AI" under your direction, because the git record shows an AI session recovered SI Table S1 (commit c1284ef). If you recovered it yourself, change it back. The README's credits line still says you recovered it; the frontend owns the README.
+8. **Unpushed commits:** local `main` holds video-session commits not yet on GitHub. Push only once you approve the final video files.
 
 ## Links (checked 2026-12-12 PT)
 
@@ -36,30 +37,30 @@ PIPEMEMORY
 *152 characters · use if the form asks*
 
 ```text
-Which lab test should a utility run next on a post-wildfire plastic water line? Open software built on EPA's pipe-wall physics, with honest uncertainty.
+Which lab test should a utility run next on a post-wildfire plastic water line? Open software built on EPA's pipe-wall physics, with stated uncertainty.
 ```
 
 ### Project description
 
-*1,970 characters · limit 2,000 · still under 2,000 even if line breaks count twice (1,987)*
+*1,955 characters · limit 2,000 · still under 2,000 even if line breaks count twice (1,972)*
 
 ```text
-After a wildfire, plastic water-service lines can absorb benzene, a carcinogen, and leak it back for weeks. Flushing clears the water, not the pipe wall, so a clean post-flush sample can miss what returns. One Camp Fire plastic line still measured 2,200 µg/L 11 weeks after the fire (Draper 2022); the federal limit is 5 µg/L, California's 1.
+After a wildfire, plastic service lines can absorb benzene, a carcinogen, and leak it back for weeks. Flushing clears the water, not the pipe wall, so a clean post-flush sample can miss a rebound. One Camp Fire plastic line measured 2,200 µg/L about 11 weeks after the fire (Draper 2022); the federal limit is 5 µg/L, California's 1.
 
 Who it helps: utility engineers deciding, for plastic lines kept in service, which stagnation samples (water left standing 8–72 h) to send to a limited lab next. EPA guidance lists these wait times but no rule for choosing; each line's exposure history is unknown.
 
-PIPEMEMORY builds on EPA's published pipe-wall model (Haupert 2023). It:
-- keeps many possible contamination histories, weighted by fit to the lab results; non-detects count as "below the limit", never zero.
+PIPEMEMORY builds on EPA's pipe-wall model (Haupert 2023). It:
+- keeps many possible contamination histories, weighted by fit to lab results; non-detects count as "below the detection limit", never zero.
 - forecasts rebound as a range, with the chance of exceeding the limit; warns when no history fits.
-- ranks next tests within a lab budget by how much each narrows that forecast. Takes users' own data.
+- ranks next tests within a lab budget by how much each narrows that forecast, on EPA's data or yours.
 
 Evidence:
-- Matches all 10 of EPA's published model curves (code check).
-- Fitted on days 0–3 of EPA's real lab data, it predicts later days with ~2.5× less error than the best simple curve fit (RMS log 0.163 vs 0.420; retrospective, not field).
+- Matches EPA's 10 published model curves (code check).
+- Fitted on days 0–3 of EPA lab data, it predicts later days with ~2.5× less error than the best simple curve fit (RMS log 0.163 vs 0.420; retrospective, not field).
 - In simulation (300 pipes, 12 setups) it beat back-to-back 72 h testing in all 12, but only matched the best fixed schedule picked in hindsight (1 better, 8 tied, 3 worse); re-planning midway did worse. Its value: a competitive plan without hindsight.
-- It did not fit independent Purdue lab data; in one series it warned of the mismatch only at the third sample.
+- It did not fit independent Purdue lab data; it flagged this by the 2nd or 3rd sample.
 
-Who else: EPA built the physics and predicts from one sample with a known history; field guides use fixed 72 h tests; network sampling tools omit the wall. We found none that plans tests for an unknown history.
+Who else: EPA built the physics and predicts from one sample with a known history; field guides use fixed 72 h tests; network sampling tools omit the wall. We found none that infers a pipe wall's unknown exposure history and plans tests from it.
 
 Limits: benzene, polyethylene, standing water, lab evidence only. It never certifies water safe or replaces required testing.
 ```
@@ -82,18 +83,18 @@ EPA researchers (Haupert, Magnuson) built the benzene pipe-wall physics we use a
 
 ### What it cannot do yet
 
-*458 characters · use for an honesty or limitations field*
+*640 characters · use for an honesty or limitations field*
 
 ```text
-No field validation: evidence is EPA lab data (retrospective) and simulation. It did not fit an independent Purdue dataset. It does not beat the best fixed sampling schedule chosen in hindsight, and re-planning midway did worse. When the model's assumptions are wrong its ranges usually miss (coverage 0–0.44), and with fewer than 3 detected results it usually cannot tell. Benzene in polyethylene under standing water only. It never certifies water as safe.
+No field validation: evidence is EPA lab data (retrospective) and simulation. It did not fit an independent Purdue dataset. It does not beat the best fixed sampling schedule chosen in hindsight, and re-planning midway did worse. When the model's assumptions are wrong its ranges usually miss (its 90% ranges held the truth in 0–44% of cases), and with fewer than 3 detected results it cannot reliably detect a wrong model, and warns that the fit is provisional. It cannot pin down one exposure history: several fit the same results, so it reports a range. Benzene in polyethylene under standing water only. It never certifies water as safe.
 ```
 
 ### AI tools used and how
 
-*657 characters · site: "Tell us which tools you used and how"*
+*692 characters · site: "Tell us which tools you used and how"*
 
 ```text
-Built with Claude (Anthropic) in Claude Code. The AI wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the experiments, and drafted research notes, documentation and video materials. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), recovered the measured pipe geometry from the paper's supplement, reviewed results including the unfavourable ones, and made the product and design decisions. Every reported number comes from a committed, deterministic script, and many commits list Claude as co-author.
+Built with Claude (Anthropic) in Claude Code. The AI wrote the code (physics engine, inference, optimizer, web app, tests and analysis scripts), ran the experiments, and drafted research notes, documentation and video materials. I chose the problem, set the scientific and safety rules (no invented numbers, evidence labelled, non-detects never treated as zero, no safety certification), directed the switch to the measured pipe geometry from the paper's supplement (recovered by the AI), reviewed results including the unfavourable ones, and made the product and design decisions. Every reported number comes from a committed, deterministic script, and many commits list Claude as co-author.
 ```
 
 ### Prior or pre-existing code
@@ -117,6 +118,7 @@ Solomon et al. 2021, ACS ES&T Water, doi:10.1021/acsestwater.1c00129 (PMC8370107
 California State Water Board, 2025 Safe Drinking Water Plan, p. 98
 Huang 2018, Purdue (independent lab data; see results/independent_huang2018.md)
 Rodriguez et al. 2021, J Infrastruct Syst (PMC9628260); Haupert et al. 2021 Water-APT (PMC10581403)
+Schmidt et al. 2022, Machine Learning with Applications; Wildfire Vulnerability Explorer (wildfirevulnerability.eemsonline.org)
 Full list with read status: submission/references.md
 ```
 
@@ -131,7 +133,7 @@ These match the written answers above.
 
 ## Adversarial review: where we stand
 
-Four independent agents reviewed the live site, the repo and the written answers as skeptical judges.
+Three skeptical-judge agents reviewed the live site, the repo and the written answers; a fourth agent checked the official requirements. The validation session then verified every claim (no critical errors; its fixes are applied). This section is internal: do not paste it into the form.
 
 | Reviewer | Scores |
 |---|---|
