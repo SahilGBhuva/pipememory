@@ -100,11 +100,12 @@
     <article class="chapter" id="ch-3" data-ch="3">
       <div class="num">03 · COMPETING HISTORIES</div>
       <h2>Several pasts fit the same data.</h2>
-      <p>We simulate thousands of possible histories (exposure concentration and duration, diffusivity D, partition coefficient K) and weight each one by how well it explains the measurements. Non-detects count as <em>censored</em> results, never as zero. The four shown are representative examples from that weighted ensemble, numbered by exposure duration; they are not the only possible histories.</p>
+      <p>Nobody recorded how much benzene got into the pipe, or for how long. So the model tries thousands of possible pasts and checks how well each one matches the measurements; better matches count for more. Often several very different pasts match equally well, yet predict different futures. That is why the forecast is a range, not a single number. The four below are examples from that set, numbered by how long the exposure lasted; they are not the only possible pasts.</p>
+      <details class="more"><summary>How the histories are built</summary><p class="small">Each history combines an exposure concentration and duration with the wall's diffusivity D and partition coefficient K. Its weight comes from how well it explains the measurements, allowing for lab error. Non-detects count as <em>censored</em> results (somewhere below the detection limit), never as zero.</p></details>
       <div id="ch3-diag"></div>
-      <p class="small">Each ring is a computed cross-section of the wall at the start of sampling. Select one to show it in the pipe.</p>
+      <p class="small">Each ring is a computed slice through the pipe wall at the start of sampling: brighter means more benzene stored in the wall. Select one to show it in the pipe.</p>
       <div class="hist-list" id="hist-list"></div>
-      <details class="more"><summary>Statistical detail: how the data narrowed each parameter (posterior vs prior)</summary>
+      <details class="more"><summary>Statistical detail: how much the measurements narrowed each unknown (posterior vs prior)</summary>
       <div class="marg" id="marg"></div></details>
     </article>
 

@@ -459,3 +459,7 @@ details.more[open] > summary { margin-bottom: 10px; }
 .stage-sub { display: inline-block; background: rgba(21,25,23,.62); padding: 2px 7px; border-radius: 5px; margin-left: -7px; }
 .plan .plain { font-size: 14px; color: var(--ink); margin: 2px 0 4px; line-height: 1.45; }
 @media (max-width: 760px) { .stage-sub { display: none; } }
+#ch3-diag .plain { font-size: 15px; color: var(--ink); margin: 0 0 12px; line-height: 1.5; }
+.plan details.more { margin: 2px 0 6px; }
+.plan details.more .why { margin-top: 6px; }
+#ch5-intro details.more, #ch3-diag details.more { margin-top: 8px; }
