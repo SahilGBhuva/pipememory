@@ -437,4 +437,4 @@ body.cinema .glance { display: none; }
 @keyframes tourcue { 0% { box-shadow: 0 0 0 0 rgba(45,102,80,.45); } 70%, 100% { box-shadow: 0 0 0 9px rgba(45,102,80,0); } }
 @media (prefers-reduced-motion: reduce) { #btn-tour.cue::after { animation: none; } }
 .intro-acts { margin: 0 0 20px; flex-wrap: wrap; }
-.evidence .head span, #ev-sub { white-space: normal; }
+.intro-acts { gap: 10px; } .intro-acts .btn { padding: 9px 14px; }

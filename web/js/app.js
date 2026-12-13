@@ -90,7 +90,7 @@ function fieldTests() {
 
 function renderLegend() {
   const m = S.frames.scaleMax, u = U();
-  $("#legend-title").innerHTML = `Colour = benzene concentration in the pipe wall (${u}-equivalent, log scale), not temperature`;
+  $("#legend-title").innerHTML = `Colour = benzene in the wall, not temperature · ${u}-equivalent, log scale`;
   $("#legend-ticks").innerHTML = [3, 2, 1, 0].map((k) => `<span>${fmt(m / 10 ** k, 2)}</span>`).join("");
 }
 
@@ -713,7 +713,7 @@ function drawCandidates() {
 }
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
-  const flow = `<ol class="g-flow"><li><b>Enter lab results</b></li><li><b>Forecast the return</b></li><li><b>Pick the next test</b></li></ol>`;
+  const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
   if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
   const q = r.qoi.quantiles, p = r.plan[0];
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
@@ -902,7 +902,7 @@ function showIntro() {
   el.innerHTML = `<div class="intro-card">
     <div class="kicker">PIPEMEMORY · research prototype</div>
     <h2 id="intro-h">After a wildfire, which water sample should the lab analyse next?</h2>
-    <p class="intro-lede">Plastic pipe walls soak up benzene and release it again after flushing. The contamination history is unknown, so the same results fit several pasts. This tool works out which next measurement would tell you the most.</p>
+    <p class="intro-lede">Plastic pipe walls soak up benzene and release it again after flushing. The contamination history is unknown, so the same results fit several pasts. This tool ranks the possible next measurements by how much each is expected to tell you.</p>
     <div class="intro-acts"><button class="btn primary" data-intro="tour">Take the guided demo · 7 steps</button><button class="btn" data-intro="custom">Use my own data</button><button class="btn" data-intro="explore">Explore the EPA example</button></div>
     <ol class="intro-steps">
       <li><b>The pipe</b><span>Benzene stored in the wall, computed by our solver for one plausible history. Simulated.</span></li>
