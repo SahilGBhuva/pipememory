@@ -761,6 +761,7 @@ def _explain_field(st, k, objective, threshold, qday: float = 57.0):
               "history_var": "the exposure concentration and duration"}[objective]
     s = (f"Flush on day {t.t_start:g}, hold a {dur} stagnation, collect the first draw. Expected information about "
          f"the history: {st.eig_bits:.2f} bits; expected uncertainty reduction about {target}: {st.reduction:.3g} "
+         f"(relative score, higher is more useful) "
          f"(credited only for what the measurement teaches, not for the flush itself).")
     if k > 0:
         s += " Chosen given the earlier tests in this plan."
@@ -813,8 +814,9 @@ CUSTOM_ASSUMPTIONS = [
     "If water was used normally between tests, the wall empties faster and the model may overestimate later rebound.",
     "Every flush since day 0 must be entered, including flushes that were not sampled; an omitted flush changes "
     "the wall inventory and can hide a model mismatch.",
-    "Wall diffusivity D and partition coefficient K are not measured for your pipe: they are drawn from the ranges "
-    "EPA measured on 10 lab pipes (D 0.2-6e-9 cm2/s, K 21-27) at 19-22 C.",
+    "Wall diffusivity D and partition coefficient K are not measured for your pipe: they are drawn from ranges set to "
+    "span, with margin, the values EPA fitted on 10 HDPE and PEX-b lab pipes at 19-22 C (EPA: D 0.84-3.8e-9 cm2/s, "
+    "K 23-26; modelled: D 0.2-6e-9 cm2/s, K 21-27).",
     "Future tests in the plan are assumed to have the same detection limit as the latest sampled measurement. "
     "Non-detects are treated as censored below the detection limit, never as zero or as proof of absence.",
 ]

@@ -1,4 +1,4 @@
-# Project description (final; 1,962 characters ≤ 2,000)
+# Project description (final; 1,966 characters ≤ 2,000)
 
 Every number below traces to a committed result; see `submission/SUBMISSION.md` for the source map.
 
@@ -6,7 +6,7 @@ Every number below traces to a committed result; see `submission/SUBMISSION.md` 
 After wildfires, benzene can soak into plastic water-service lines and leak back after flushing, so a clean post-flush sample can miss contamination that returns during stagnation. One Camp Fire HDPE line measured 2,200 µg/L ~11 weeks after the fire (Draper 2022); the federal limit is 5 µg/L, California's 1. Guidance lists 8–72 h stagnation tests but no rule for choosing them; a line's exposure history is unknown.
 
 PIPEMEMORY is open decision-support code for one question: which stagnation samples to send to the lab next?
-- Reimplements EPA's wall-diffusion model (Haupert 2023); with measured pipe geometry it matches all 10 published model curves within 2.6%.
+- Reimplements EPA's wall-diffusion model (Haupert 2023); with measured pipe geometry it matches all 10 published model curves within 2.6% RMS.
 - Keeps an ensemble of possible exposure histories, weighted by a likelihood treating nondetects as censored, not zero.
 - Forecasts rebound with intervals and P(exceed limit), and flags when no history fits.
 - Picks tests under a lab budget and updates as results arrive.

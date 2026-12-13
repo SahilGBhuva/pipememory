@@ -209,3 +209,11 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
   .fig-note { display: none; }
   .wordmark { font-size: 18vw; }
 }
+.use { margin-top: 34px; padding: 22px 0 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(200px, 1fr) 2.2fr; gap: 12px 32px; }
+.use h3 { margin: 0; font: 380 24px/1.2 var(--serif); letter-spacing: -.01em; }
+.use p { margin: 0; color: var(--ink-2); line-height: 1.6; max-width: 72ch; }
+@media (max-width: 860px) { .use { grid-template-columns: 1fr; } }
+.nav .links a { white-space: nowrap; }
+@media (max-width: 1500px) { .nav .links { gap: 18px; } .nav .links a { font-size: 14px; } }
+@media (max-width: 1320px) { .nav .links a[href="#why"], .nav .links a[href="#sources"] { display: none; } }
+section[id], .band[id] { scroll-margin-top: 90px; }

@@ -90,7 +90,7 @@ function fieldTests() {
 
 function renderLegend() {
   const m = S.frames.scaleMax, u = U();
-  $("#legend-title").innerHTML = `Benzene in polymer C<sub>p</sub> (${u}-equivalent), log scale`;
+  $("#legend-title").innerHTML = `Colour = benzene concentration in the pipe wall (${u}-equivalent, log scale), not temperature`;
   $("#legend-ticks").innerHTML = [3, 2, 1, 0].map((k) => `<span>${fmt(m / 10 ** k, 2)}</span>`).join("");
 }
 
@@ -260,7 +260,7 @@ function drawEvidence() {
   const glyph = (gx, q, label) => {
     svg.append("line").attr("x1", gx).attr("x2", gx).attr("y1", y(q.q05)).attr("y2", y(q.q95)).attr("stroke", "var(--amber)").attr("stroke-width", 6).attr("opacity", 0.35);
     svg.append("line").attr("x1", gx - 6).attr("x2", gx + 6).attr("y1", y(q.q50)).attr("y2", y(q.q50)).attr("stroke", "var(--amber)").attr("stroke-width", 1.6);
-    svg.append("text").attr("class", "plan-num qoi-l").attr("x", gx - 10).attr("y", y(q.q05) + 16).attr("text-anchor", "end").attr("fill", "var(--amber)").text(label);
+    svg.append("text").attr("class", "plan-num qoi-l halo").attr("x", gx - 10).attr("y", y(q.q05) + 16).attr("text-anchor", "end").attr("fill", "var(--amber)").text(label);
   };
   if (epa) {
     r.histories.forEach((h, i) => svg.append("path").attr("class", "hist-line").attr("stroke", HIST_COLORS[i]).attr("stroke-width", i === S.hist ? 1.8 : 0.9)
@@ -270,14 +270,18 @@ function drawEvidence() {
       svg.append("circle").attr("class", "plan-mark").attr("cx", x(p.day)).attr("cy", yy).attr("r", 7);
       svg.append("text").attr("class", "plan-num").attr("x", x(p.day)).attr("y", yy - 10).attr("text-anchor", "middle").text(p.rank); });
   } else {
-    [[r.thresholds.federal_mcl, "5 µg/L federal MCL"], [r.thresholds.california_mcl, "1 µg/L CA MCL"]].forEach(([v, l]) => {
+    // limit labels sit at the left edge (the forecast glyph is on the right); the lower one drops below its line if they would touch
+    const tight = Math.abs(y(r.thresholds.california_mcl) - y(r.thresholds.federal_mcl)) < 14;
+    [[r.thresholds.federal_mcl, "5 µg/L federal MCL", -4], [r.thresholds.california_mcl, "1 µg/L CA MCL", tight ? 12 : -4]].forEach(([v, l, dy]) => {
       svg.append("line").attr("class", "thr").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v));
-      svg.append("text").attr("class", "thr-l").attr("x", W - m.r - 2).attr("y", y(v) - 3).attr("text-anchor", "end").text(l);
+      svg.append("text").attr("class", "thr-l halo").attr("x", m.l + 6).attr("y", y(v) + dy).attr("text-anchor", "start").text(l);
     });
     glyph(x(QDAY() + 3), r.qoi.quantiles, `forecast · 72 h from day ${QDAY()} (simulated)`);
-    r.plan.forEach((p) => { const cx = x(p.t_start + p.tau);
+    let prevX = -1e9, lift = 0;
+    [...r.plan].sort((a, b) => a.t_start + a.tau - (b.t_start + b.tau)).forEach((p) => { const cx = x(p.t_start + p.tau);
+      lift = cx - prevX < 38 ? (lift ? 0 : 12) : 0; prevX = cx;
       svg.append("line").attr("class", "plan-mark").attr("x1", cx).attr("x2", cx).attr("y1", m.t + 10).attr("y2", H - m.b).attr("stroke-dasharray", "2 3");
-      svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6).attr("text-anchor", "middle").text(`${p.rank}·${TAU_LABEL(p.tau)}`); });
+      svg.append("text").attr("class", "plan-num").attr("x", cx).attr("y", m.t + 6 + lift).attr("text-anchor", "middle").attr("class", "plan-num halo").text(`#${p.rank} ${TAU_LABEL(p.tau)}`); });
   }
   const ov = svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent");
   ov.on("mousemove", (e) => { const xv = x.invert(d3.pointer(e)[0]); const s = series.reduce((a, b) => (Math.abs(b.x - xv) < Math.abs(a.x - xv) ? b : a));
@@ -439,7 +443,7 @@ function updateRunState() {
   if (S.mode !== "custom" || !$("#cu-run")) return;
   const P = customProblems();
   $("#cu-run").disabled = P.length > 0;
-  $("#cu-why").textContent = P.length ? P[0] + (P.length > 1 ? ` (+${P.length - 1} more)` : "") : "Ready. The analysis takes a few seconds.";
+  $("#cu-why").textContent = P.length ? (P.length > 1 ? `Still needed: ${P.join(" · ")}` : P[0]) : "Ready. The analysis takes a few seconds.";
   $("#cu-status").innerHTML = customStatusHtml();
 }
 function markStale(resetConfirm = false) {
@@ -470,7 +474,7 @@ function renderCustomCh2(body) {
 
     <h3 class="cu-h"><span>1</span>Pipe</h3>
     <div class="ctl"><label for="cu-mat">Material</label><select id="cu-mat">${Object.entries(M.materials).map(([k, l]) => `<option value="${k}" ${C.material === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-    <p class="small cu-matnote"><b>HDPE and PEX share the same modelled parameter ranges.</b> The wall diffusivity and partition coefficient are drawn from one range pooled over EPA's HDPE and PEX lab pipes, so choosing the material does not change the prediction; it records that the pipe is polyethylene, which is in scope. Only the dimensions change the physics.</p>
+    <p class="small cu-matnote"><b>HDPE and PEX share the same modelled parameter ranges.</b> The wall diffusivity and partition coefficient are drawn from one range that spans EPA's HDPE and PEX-b lab pipes, so choosing the material does not change the prediction; it records that the pipe is polyethylene, which is in scope. Of the pipe inputs, only the dimensions change the physics. PEX-a was not tested by EPA.</p>
     <div class="ctl"><label for="cu-preset">Prefill from</label><select id="cu-preset"><option value="">A measured EPA lab pipe (optional)…</option>${presets}</select></div>
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
@@ -562,6 +566,7 @@ async function runCustom() {
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
+  if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
 async function loadCustomExample() {
   const C = S.custom;
@@ -597,6 +602,7 @@ function addPlannedTest(key) {
   toast(`Row added for day ${a}. Enter its lab result (a number or ND) when it arrives, confirm the history, then run again.`);
 }
 function renderEmptyCustom() {
+  renderGlance();
   pause(); S.frames = null;
   const ld = $("#pipe-loading"); ld.style.display = ""; ld.textContent = "Run the analysis in step 2 to compute your pipe's wall profile."; $("#pipe").style.opacity = ".2";
   $("#stage-title").textContent = "Custom investigation"; $("#stage-sub").textContent = "Your pipe and measurements have not been analysed yet."; $("#chips").innerHTML = "";
@@ -628,7 +634,7 @@ async function renderHistList() {
   const d = r.diagnostics;
   $("#ch3-diag").innerHTML = `<div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">histories simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size of the weighted histories</div></div>
-    <div><div class="v">${d.mismatch ? "yes" : "no"}</div><div class="l">model mismatch (χ² ${fmt(d.best_chi2, 2)} vs ${fmt(d.chi2_threshold, 3)})</div></div></div>
+    <div><div class="v">${d.mismatch ? "detected" : "none detected"}</div><div class="l">model mismatch (χ² ${fmt(d.best_chi2, 2)} vs ${fmt(d.chi2_threshold, 3)})</div></div></div>
     <p class="small">Error model: log-normal, sigma used = ${d.sigma}${d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : ""}; non-detects are censored at DL ${d.dl} ${U()}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.</p>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
@@ -705,7 +711,18 @@ function drawCandidates() {
       .attr("x", (d) => x(d.t_start) + x.bandwidth() / 2).attr("y", (d) => y(d.tau) + y.bandwidth() / 2 + 3.5).attr("text-anchor", "middle").text((d) => chosen[`${d.t_start}|${d.tau}`]);
   }
 }
+function renderGlance() {
+  const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
+  const flow = `<ol class="g-flow"><li><b>Enter lab results</b></li><li><b>Forecast the return</b></li><li><b>Pick the next test</b></li></ol>`;
+  if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
+  const q = r.qoi.quantiles, p = r.plan[0];
+  const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
+  const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : "no test adds information";
+  const src = epa ? "real EPA lab data" : S.mode === "custom" ? "your measurements" : "a simulated site";
+  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
+}
 function renderCh4() {
+  renderGlance();
   const r = R(), epa = S.mode === "epa";
   $("#budget").value = epa ? S.epa.budget : LS().budget; $("#budget-v").textContent = $("#budget").value;
   const q = r.qoi.quantiles;
@@ -761,9 +778,9 @@ function renderCh5() {
   const st = r.strategies; if (!st.length) { $("#strat").innerHTML = ""; $("#bench").innerHTML = ""; return; }
   const lo = Math.min(0, d3.min(st, (s) => s[key])), mx = (d3.max(st, (s) => s[key]) - lo) || 1;
   $("#ch5-intro").innerHTML = epa
-    ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in off-model tests the realised error was about 1.5× the expected value. All strategies start from the same data and choose from the same candidates.`
+    ? `Each strategy's ${r.budget} analyses, scored by the model's expected remaining uncertainty in the day-27 forecast (preposterior Monte Carlo; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated error: in simulated tests drawn from the model's own prior, the realised error was 1.3–1.5× the expected value, and it is larger when the model is wrong. All strategies start from the same data and choose from the same candidates.`
     : `Each strategy's ${r.budget} tests, scored by the model's expected objective (information-only, so negative values are possible; lower is better). Treat this as a <em>relative</em> ranking, not a calibrated uncertainty. All strategies start from the same data and follow the same feasibility rules and budget.`;
-  $("#strat").innerHTML = `<div class="subhead">Expected information value (relative) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
+  $("#strat").innerHTML = `<div class="subhead">Expected remaining uncertainty (relative; lower is better) · ${epa ? "EPA case" : S.mode === "custom" ? "your line (model-based)" : "simulated site"}</div>` + st.map((s) => `<div class="sbar ${s.key === "optimizer" ? "opt" : s.key === "conventional" ? "conv" : ""}" title="${s.desc}">
       <span class="nm">${s.name}</span><span class="track2"><span class="fill" style="width:${Math.max(1, (100 * (s[key] - lo)) / mx)}%"></span></span><span class="val">${fmt(s[key], 3)}</span>
       <span class="days">${epa ? "days " + s.days.join(", ") : s.tests.map((t) => `d${t.t_start}·${TAU_LABEL(t.tau)}`).join("  ")}${s.key === "random" ? " (seed 0 of 20)" : ""}</span></div>`).join("");
   if (epa) renderBench(); else if (S.mode === "custom") $("#bench").innerHTML = `<p class="small">These scores are the model's own expectations for <b>your</b> line, not measured performance. Measured performance against real held-out data is shown in <b>EPA lab evidence</b> mode; under model mismatch the expectations can be badly wrong.</p>`; else $("#bench").innerHTML = `<p class="small">This comparison scores each plan against the model's own simulated futures. To score strategies against real measurements, switch to <b>EPA lab evidence</b>. There, every strategy is checked against the measured day-27 value it never saw.</p>`;
@@ -866,7 +883,9 @@ async function tourGo(i) {
   $("#tour").classList.add("on");
   try { await t.go(); } catch (e) { toast(e.message, true); }
 }
-$("#btn-tour").onclick = () => tourGo(0);
+$("#btn-tour").onclick = () => { try { localStorage.setItem("pm-tour-seen", "1"); } catch {} $("#btn-tour").classList.remove("cue"); tourGo(0); };
+try { if (localStorage.getItem("pm-tour-seen") !== "1" && !new URLSearchParams(location.search).has("cinema")) $("#btn-tour").classList.add("cue"); } catch {}
+document.addEventListener("click", (e) => { const a = e.target.closest("[data-go]"); if (!a) return; e.preventDefault(); document.getElementById(a.dataset.go)?.scrollIntoView({ block: "start", behavior: "smooth" }); });
 $("#tour-next").onclick = () => (tourI === TOUR.length - 1 ? $("#tour").classList.remove("on") : tourGo(tourI + 1));
 $("#tour-prev").onclick = () => tourGo(tourI - 1);
 $("#tour-close").onclick = () => $("#tour").classList.remove("on");
@@ -884,17 +903,18 @@ function showIntro() {
     <div class="kicker">PIPEMEMORY · research prototype</div>
     <h2 id="intro-h">After a wildfire, which water sample should the lab analyse next?</h2>
     <p class="intro-lede">Plastic pipe walls soak up benzene and release it again after flushing. The contamination history is unknown, so the same results fit several pasts. This tool works out which next measurement would tell you the most.</p>
+    <div class="intro-acts"><button class="btn primary" data-intro="tour">Take the guided demo · 7 steps</button><button class="btn" data-intro="custom">Use my own data</button><button class="btn" data-intro="explore">Explore the EPA example</button></div>
     <ol class="intro-steps">
       <li><b>The pipe</b><span>Benzene stored in the wall, computed by our solver for one plausible history. Simulated.</span></li>
       <li><b>The chart</b><span>Green dots are real EPA lab measurements. The amber band is the simulated forecast and its uncertainty.</span></li>
       <li><b>The right panel</b><span>Competing histories, the recommended next analysis and why, and how it compares with the usual 72-hour schedule.</span></li>
     </ol>
-    <div class="intro-acts"><button class="btn primary" data-intro="tour">Take the guided demo · 7 steps</button><button class="btn" data-intro="explore">Explore on my own</button></div>
     <p class="intro-foot">Decision support only. It does not certify water as safe or replace required sampling.</p></div>`;
   document.body.appendChild(el);
   const close = (go) => { try { localStorage.setItem("pm-intro-seen", "1"); } catch {} el.classList.add("out"); setTimeout(() => el.remove(), 260); if (go) tourGo(0); };
-  el.querySelector('[data-intro="tour"]').onclick = () => close(true);
+  el.querySelector('[data-intro="tour"]').onclick = () => { try { localStorage.setItem("pm-tour-seen", "1"); } catch {} $("#btn-tour").classList.remove("cue"); close(true); };
   el.querySelector('[data-intro="explore"]').onclick = () => close(false);
+  el.querySelector('[data-intro="custom"]').onclick = async () => { close(false); await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); };
   el.addEventListener("click", (e) => { if (e.target === el) close(false); });
   addEventListener("keydown", function k(e) { if (e.key === "Escape" && document.body.contains(el)) { close(false); removeEventListener("keydown", k); } });
   requestAnimationFrame(() => el.classList.add("on"));

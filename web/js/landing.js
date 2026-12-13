@@ -169,19 +169,21 @@ async function twins() {
 const BASE = { conventional: "Back-to-back 72-hour stagnations (conventional)", weekly_72h: "One 72-hour test per week", uniform: "Evenly spaced tests", epa_durations: "EPA's listed 8 / 24 / 48 / 72-hour durations", late_72h: "72-hour tests packed late", best_fixed_hindsight: "Best fixed schedule, chosen with hindsight" };
 async function evidence() {
   const [V, B] = await Promise.all([getJSON("/api/results/epa_validation.json"), getJSON("/api/benchmark/synthetic")]);
-  const cv = V.code_verification, ho = V.holdout["cal_days_0-3_fit_D_only"].per_curve;
+  const cv = V.code_verification, ho = V.holdout["cal_days_0-3_fit_D_and_C0scale"].per_curve;
   const rmsMax = d3.max(cv, (c) => c.rms_log), hoLo = d3.min(ho, (c) => c.holdout_rms_log), hoHi = d3.max(ho, (c) => c.holdout_rms_log);
   const T = B.analysis.tally.filter((r) => r.optimizer === "optimizer");
   const conv = T.find((r) => r.baseline === "conventional"), n = conv.WIN + conv.tie + conv.LOSS;
+  const hb = T.find((r) => r.baseline === "best_fixed_hindsight");
+  const hindTxt = hb ? `It does <b>not</b> consistently beat the strongest fixed schedule: against the best one chosen with hindsight it wins ${hb.WIN}, ties ${hb.tie} and loses ${hb.LOSS} of ${hb.WIN + hb.tie + hb.LOSS} settings.` : "";
   $("#ev").innerHTML = `
     <div><span class="prov code">Code verification</span><div class="v">${cv.length}<small> of ${cv.length} curves</small></div>
       <p>Our solver reproduces every published EPA model curve using the paper's parameters and measured pipe geometry, with no tuning.</p><div class="src">worst RMS log error ${rmsMax.toFixed(3)}</div></div>
     <div><span class="prov real">Real lab data, retrospective</span><div class="v">${hoLo.toFixed(2)}–${hoHi.toFixed(2)}<small> log RMS</small></div>
-      <p>Calibrated on the first four days of each EPA experiment, the model predicts the ${ho[0].holdout_n} held-out measurements that follow. Lab data, not a field validation.</p><div class="src">${ho.length} EPA experiments · Haupert et al. 2023 data</div></div>
+      <p>Calibrated on the first four days of each EPA experiment, the model predicts the ${d3.min(ho, (c) => c.holdout_n)}–${d3.max(ho, (c) => c.holdout_n)} held-out measurements that follow in each. Lab data, not a field validation.</p><div class="src">${ho.length} EPA experiments · Haupert et al. 2023 data</div></div>
     <div><span class="prov sim">Simulated benchmark</span><div class="v">${conv.WIN}<small> of ${n} settings</small></div>
-      <p>The optimizer's plan beats back-to-back 72-hour stagnations with the same budget and candidates, by paired bootstrap at 95%.</p><div class="src">300 simulated pipes, each scored under 2 decision windows · results/benchmark_v2_analysis.json</div></div>`;
+      <p>The optimizer's plan beats back-to-back 72-hour stagnations with the same budget and candidates, by paired bootstrap at 95%. ${hindTxt}</p><div class="src">300 simulated pipes, each scored under 2 decision windows · results/benchmark_v2_analysis.json</div></div>`;
   $("#tally").innerHTML = `<h3>Against every schedule we tested, including where it loses</h3>
-    <p>Each row counts benchmark settings (budget × decision window × model regime) where the planned optimizer was better, tied, or worse than the alternative at the same budget. 300 simulated pipes (100 per regime), each scored under 2 decision windows; paired bootstrap at 95%.</p>
+    <p>The bottom row is the honest test: the optimizer does not consistently outperform the best fixed schedule. Each row counts benchmark settings (budget × decision window × model regime) where the planned optimizer was better, tied, or worse than the alternative at the same budget. 300 simulated pipes (100 per regime), each scored under 2 decision windows; paired bootstrap at 95%.</p>
     ${T.map((r) => { const t = r.WIN + r.tie + r.LOSS; return `<div class="trow"><div class="nm">${BASE[r.baseline] || r.baseline}</div>
       <div class="bar"><i class="w" style="width:${(100 * r.WIN) / t}%"></i><i class="t" style="width:${(100 * r.tie) / t}%"></i><i class="l" style="width:${(100 * r.LOSS) / t}%"></i></div>
       <div class="ct">${r.WIN} · ${r.tie} · ${r.LOSS}</div></div>`; }).join("")}

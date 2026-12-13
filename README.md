@@ -62,7 +62,7 @@ The physics is EPA's. PIPEMEMORY adds the **statistical and decision layer** on 
 
 | Closest existing work | What it does | What it does not do |
 |---|---|---|
-| EPA diffusion model and ORD decision slides (Haupert et al. 2023) | Wall physics; deterministic flushing and 72-h predictions from one sample | Assumes a known history; no censoring, uncertainty or test choice |
+| EPA diffusion model and ORD decision slides (Haupert et al. 2023) | Wall physics; deterministic flushing and 72-h predictions from one sample | Deterministic, for a given contact duration; no alternative histories, censoring, uncertainty or test choice |
 | [EPA Water-APT](https://pmc.ncbi.nlm.nih.gov/articles/PMC10581403/) (Haupert et al. 2021) | Ranks remediation technologies | No concentrations, physics or sampling design |
 | [Wildfire Vulnerability Explorer](https://wildfirevulnerability.eemsonline.org/) (Schmidt et al. 2022) | Maps the probability of exceeding the benzene limit in Paradise and Santa Rosa | Static map; no pipe physics, time forecast or lab-result updates |
 | [Rodriguez et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC9628260/) | Budgeted Bayesian sampling-*location* design in flowing networks | Binary detections; no pipe wall, rebound or stagnation timing |
@@ -107,9 +107,9 @@ Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geo
 
 **In short:** the physics is implemented correctly and predicts EPA's own lab data well. It does not transfer to an independent lab's crude-oil experiment. The optimizer picks a competitive schedule without knowing in advance which fixed schedule is best, but it **does not beat the best fixed schedule**. When the physics is wrong, intervals under-cover, and the mismatch warning is an imperfect safeguard. Details: [`results/benchmark_v2_analysis.md`](results/benchmark_v2_analysis.md), [`results/epa_validation_audit.md`](results/epa_validation_audit.md), [`results/independent_huang2018.md`](results/independent_huang2018.md), [`submission/limitations_register.md`](submission/limitations_register.md).
 
-<a href="https://pipememory.vercel.app/app"><img src="docs/media/reveal-update.jpg" alt="Revealing EPA's measured day-20 value (5.05 mg/L) narrows the day-27 forecast from 1.64–5.58 to 2.97–5.01 mg/L and moves the next best analysis from day 20 to day 24." width="100%"></a>
+<a href="https://pipememory.vercel.app/app"><img src="docs/media/reveal-update.jpg" alt="Revealing EPA's measured day-20 value (5.05 mg/L) narrows the day-27 forecast from 1.64–5.58 to 2.97–5.01 mg/L and moves the top-ranked next analysis from day 20 to day 24." width="100%"></a>
 
-<sub>A real measurement changes the plan: after EPA's measured day-20 value is revealed, the histories are re-weighted and the next best analysis moves from day 20 to day 24, computed live by the backend.</sub>
+<sub>A real measurement changes the plan: after EPA's measured day-20 value is revealed, the histories are re-weighted and the top-ranked next analysis moves from day 20 to day 24, computed live by the backend.</sub>
 
 ## Use it with your own laboratory data
 

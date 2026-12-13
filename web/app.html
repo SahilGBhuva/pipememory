@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PIPEMEMORY — post-wildfire pipe-wall contamination investigator</title>
-<meta name="description" content="Research prototype: reconstructs plausible benzene contamination histories in polyethylene pipe walls from sparse lab data and chooses the most informative supplemental measurements.">
+<meta name="description" content="Research prototype: reconstructs plausible benzene contamination histories in polyethylene pipe walls from sparse lab data and ranks supplemental measurements by their expected information.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -29,7 +29,7 @@
   </div>
   <div class="spacer"></div>
   <span class="disclaimer">Research prototype · does not certify water safety</span>
-  <button class="btn" id="btn-tour">Guided demo</button>
+  <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
 
@@ -80,6 +80,7 @@
       <div class="num">01 · AFTER THE HEADLINES</div>
       <h2>Flushing cleans the water. It does not clean the wall.</h2>
       <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
+      <div class="glance" id="glance" aria-live="polite"></div>
       <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
       <div class="stat-row">
         <div><div class="v">2,200</div><div class="l">µg/L benzene in one HDPE service line, about 11 weeks after the 2018 Camp Fire (Draper et al. 2022)</div></div>
@@ -99,7 +100,7 @@
     <article class="chapter" id="ch-3" data-ch="3">
       <div class="num">03 · COMPETING HISTORIES</div>
       <h2>Several pasts fit the same data.</h2>
-      <p>We simulate thousands of possible histories (exposure concentration and duration, diffusivity D, partition coefficient K) and weight each one by how well it explains the measurements. Non-detects count as <em>censored</em> results, never as zero.</p>
+      <p>We simulate thousands of possible histories (exposure concentration and duration, diffusivity D, partition coefficient K) and weight each one by how well it explains the measurements. Non-detects count as <em>censored</em> results, never as zero. The four shown are representative examples from that weighted ensemble, numbered by exposure duration; they are not the only possible histories.</p>
       <div id="ch3-diag"></div>
       <p class="small">Each ring is a computed cross-section of the wall at the start of sampling. Select one to show it in the pipe.</p>
       <div class="hist-list" id="hist-list"></div>
@@ -109,7 +110,7 @@
 
     <article class="chapter" id="ch-4" data-ch="4">
       <div class="num">04 · THE NEXT MEASUREMENT</div>
-      <h2>Spend the lab budget where it removes the most doubt.</h2>
+      <h2>Spend the lab budget where it is expected to tell you most.</h2>
       <p id="ch4-intro"></p>
       <div class="ctl"><label for="budget">Lab budget</label><div class="inline"><input type="range" id="budget" min="1" max="6" value="3"><span class="rangeval" id="budget-v">3</span></div></div>
       <div id="ch4-extra"></div>
