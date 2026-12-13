@@ -14,6 +14,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector, noise as mnoise
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +28,7 @@ LENGTH = 16.0
 SEG = 480  # around the pipe
 rng = random.Random(5)
 OVERLAY = False
+POSE = None
 
 
 def srgb(h):
@@ -167,7 +169,8 @@ def pipe(cp):
     radii = [RI + ch + (WALL - 2 * ch) * j / 24 for j in range(25)]
     lathe("cut", [(r, 0.0) for r in radii], face_m)
     if OVERLAY:
-        overlay(cp)
+        global POSE
+        POSE = overlay(cp)
 
     blue, sb = material("stripe", srgb("1c55b8"), 0.34, IOR=1.54)
     bumps(blue.node_tree, sb, [(noise(blue.node_tree, 1.0, (26, 0.05, 26), 3), 0.22, 0.012)])
@@ -214,7 +217,11 @@ def overlay(cp, lift=1.45):
     att.attribute_name = "sim"
     em = node(nt, "ShaderNodeEmission", Strength=1.0)
     nt.links.new(att.outputs["Color"], em.inputs["Color"])
-    nt.links.new(em.outputs[0], out.inputs["Surface"])
+    clear = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = node(nt, "ShaderNodeMixShader", Fac=1.0)
+    nt.links.new(clear.outputs[0], mix.inputs[1])
+    nt.links.new(em.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
     ring = lathe("simring", [(r, -lift) for r in radii], m)
     xs = DATA["centres_cm"]
     peak, j, cols = max(cp), 0, []
@@ -239,16 +246,32 @@ def overlay(cp, lift=1.45):
         for p, co in zip(sp.points, points):
             p.co = (*co, 1)
         cu.materials.append(line)
-        bpy.context.collection.objects.link(bpy.data.objects.new(name, cu))
+        ob = bpy.data.objects.new(name, cu)
+        bpy.context.collection.objects.link(ob)
+        return ob
 
+    edges, dashes = [], []
     for r in (RI, RO):  # hairlines round the graphic, and dashed guides back to the real wall
-        stroke("edge", [(r * math.cos(math.tau * i / 240), -lift, r * math.sin(math.tau * i / 240)) for i in range(241)], 0.006)
+        edges.append(stroke("edge", [(r * math.cos(math.tau * i / 240), -lift, r * math.sin(math.tau * i / 240)) for i in range(241)], 0.006))
     for deg in (38, 218):
         a = math.radians(deg)
         x, zz = RO * math.cos(a), RO * math.sin(a)
         for k in range(9):
             y0 = -lift + lift * k / 9
-            stroke("dash", [(x, y0, zz), (x, y0 + lift / 18, zz)], 0.005)
+            dashes.append(stroke("dash", [(x, y0, zz), (x, y0 + lift / 18, zz)], 0.005))
+
+    def pose(amount):
+        """0 = not there, 1 = fully drawn out from the sawn face."""
+        now = lift * amount
+        for ob in (ring, *edges):
+            ob.location.y = lift - now - 0.01
+        for ob in dashes:
+            ob.scale.y = max(now / lift, 1e-3)
+        mix.inputs["Fac"].default_value = min(amount * 2.2, 1.0)
+        for ob in (ring, *edges, *dashes):
+            ob.hide_render = amount <= 0.0
+
+    return pose
 
 
 def ground(z):
@@ -334,7 +357,7 @@ def main():
     samples = int(argv[1]) if len(argv) > 1 else 160
     res = int(argv[2]) if len(argv) > 2 else 100
     global OVERLAY
-    OVERLAY = len(argv) > 3 and argv[3] == "overlay"
+    OVERLAY = len(argv) > 3 and argv[3] in ("overlay", "anim")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
 
@@ -400,6 +423,7 @@ def main():
     r.resolution_x, r.resolution_y, r.resolution_percentage = 1920, 1080, res
     r.image_settings.file_format = "PNG"
     r.filepath = out
+    anim = len(argv) > 3 and argv[3] == "anim"
     scene.view_settings.view_transform = "AgX"
     for look in ("AgX - Medium High Contrast", "Medium High Contrast"):
         try:
@@ -407,7 +431,62 @@ def main():
             break
         except TypeError:
             pass
-    bpy.ops.render.render(write_still=True)
+    if not anim:
+        bpy.ops.render.render(write_still=True)
+        return
+    animate(scene, co, cam, out, argv[4])
+
+
+FRAMES, FPS = 72, 24
+
+
+def smooth(v):
+    v = min(max(v, 0.0), 1.0)
+    return v * v * v * (v * (6 * v - 15) + 10)
+
+
+def animate(scene, co, cam, out_dir, spec):
+    """A crane down from the ash to the sawn end; then the simulation graphic slides out of it."""
+    a, b = (map(int, spec.split(":")) if ":" in spec else (int(spec), int(spec) + 1))
+    start, start_aim = Vector((3.4, -4.2, 15.5)), Vector((-0.9, 1.0, -1.0))
+    end, end_aim = Vector((7.6, -12.0, 4.1)), Vector((-0.7, 1.5, -0.25))
+    scene.render.use_persistent_data = True
+    for f in range(a, b):
+        t = f / FPS
+        path = Path(out_dir) / f"f{f:04d}.png"
+        if path.exists():
+            continue
+        k = smooth(t / 2.6)
+        drift = 0.0
+        pos = start.lerp(end, k) * (1 - drift)
+        aim = start_aim.lerp(end_aim, k)
+        co.location = pos
+        co.rotation_euler = (aim - pos).to_track_quat("-Z", "Y").to_euler()
+        focus = start_aim.lerp(Vector((0.35, 0.0, 0.5)), smooth((t - 0.4) / 2.0))
+        cam.dof.focus_distance = (focus - pos).length
+        scene.view_settings.exposure = 1.0 * (1 - smooth(t / 1.9))  # from daylight down to the studio look
+        POSE(smooth((t - 1.9) / 1.0))
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+        print("FRAME", f, flush=True)
+    if b >= FRAMES:  # the same final view without the graphic, and where the graphic sits on screen
+        POSE(0.0)
+        co.location = end
+        co.rotation_euler = (end_aim - end).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(Path(out_dir) / "plate.png")
+        bpy.ops.render.render(write_still=True)
+        ring = bpy.data.objects["simring"]
+        ring.location.y = -0.01
+        bpy.context.view_layer.update()
+        face = {}
+        for name, r in (("inner", RI), ("outer", RO)):
+            pts = []
+            for i in range(120):
+                a = math.tau * i / 120
+                p = world_to_camera_view(scene, co, ring.matrix_world @ Vector((r * math.cos(a), -1.45, r * math.sin(a))))
+                pts.append([round(p.x * 1920, 2), round((1 - p.y) * 1080, 2)])
+            face[name] = pts
+        (Path(out_dir) / "ring.json").write_text(json.dumps(face))
 
 
 main()

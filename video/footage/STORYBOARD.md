@@ -29,6 +29,24 @@ This replaces the first three rows of the table; the product section then starts
 | 8.2–11.0 | A3 flowers in debris | Something stayed in the pipes. · 2,200 µg/L, limit 5 | one warm chord |
 | 11.0–14.8 | 3D pipe, then the simulation ring | 3D render, not footage · SIMULATION | soft note |
 
+## Current edit (117 s, `out/story_preview.mp4`; replaces the timings above)
+
+| Time | Scene |
+|---|---|
+| 0–2.6 | Camp Fire aerial |
+| 2.6–5.4 | Eight months later; Paradise |
+| 5.4–8.6 | 440× statistic |
+| 8.6–14.8 | 3D pipe, then simulated release |
+| 14.8–16.8 | PIPEMEMORY and its purpose |
+| 16.8–30 | Two pipes, same first result (simulated) |
+| 30–38 | Why still open, why it can be done |
+| 38–98 | Software walkthrough (empty until the redesigned app is approved) |
+| 98–106 | Benchmark |
+| 106–111 | Limits |
+| 111–117 | Close |
+
+Narration: `narration/SCRIPT.md`.
+
 ## How each part is shot
 
 - **Real footage:** long holds, one slow move per shot, hard cuts. Natural grade, no teal-and-orange, no embers, no particle effects. Every shot carries its true place and date; anything that is not this fire says "illustrative".

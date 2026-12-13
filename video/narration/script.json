@@ -1,117 +1,157 @@
 {
- "status": "draft 2: software-first edit; timings planned to the picture",
+ "status": "draft 3: documentary edit; s11-s16 provisional until the redesigned application is approved",
  "segments": [
   {
    "id": "s01",
-   "start": 0.4,
-   "end": 8.8,
-   "visual": "Cold open: real field evidence",
-   "text": "Eleven weeks after California's Camp Fire, one plastic water line still held benzene at twenty-two hundred parts per billion. The limit is five.",
-   "claim_source": "Draper 2022; federal MCL 5 ug/L"
+   "start": 0.5,
+   "end": 2.6,
+   "visual": "Aerial, 16 Nov 2018",
+   "text": "November 2018. The Camp Fire.",
+   "claim_source": "Footage slate; fire began 8 Nov 2018 (Draper 2022)"
   },
   {
    "id": "s02",
-   "start": 9.3,
-   "end": 17.8,
-   "visual": "3D: two identical pipes, different histories",
-   "text": "Take two identical pipes. One met strong contamination for a day. The other, weaker contamination for two months.",
-   "claim_source": "SIMULATED. video/data/twins.json"
+   "start": 3.0,
+   "end": 5.6,
+   "visual": "Eight months later; Paradise, July 2019",
+   "text": "Eight months later, the fire was long out.",
+   "claim_source": "Photo dates, Frank Schulenburg, July 2019"
   },
   {
    "id": "s03",
-   "start": 18.4,
-   "end": 23.6,
-   "visual": "Flush; identical first results",
-   "text": "Flush both, wait three days, sample. Same result.",
-   "claim_source": "SIMULATED. video/data/twins.json"
+   "start": 5.7,
+   "end": 9.6,
+   "visual": "440x statistic",
+   "text": "One plastic water line: four hundred and forty times the federal benzene limit.",
+   "claim_source": "Draper 2022: 2,200 ug/L, service line, 11 weeks after the fire; MCL 5 ug/L"
   },
   {
    "id": "s04",
-   "start": 24.0,
-   "end": 32.6,
-   "visual": "Weeks pass; they diverge",
-   "text": "Eight weeks on, one is under the limit. The other is four and a half times higher. This part is simulated.",
-   "claim_source": "SIMULATED, weekly flushing, day 57, this 3/4 inch HDPE pipe"
+   "start": 9.9,
+   "end": 14.7,
+   "visual": "Pipe render, then simulated release",
+   "text": "Plastic soaks up benzene. Flush the pipe, and the wall gives it back.",
+   "claim_source": "Haupert 2023; video/data/release.py (SIMULATED)"
   },
   {
    "id": "s05",
-   "start": 35.8,
-   "end": 44.6,
-   "visual": "Software 1: input",
-   "text": "Here is the working tool, on real EPA lab data. We enter a fourth measurement, and it recalculates.",
-   "claim_source": "EPA dataset doi:10.23719/1528322 (Fig2a); live application"
+   "start": 15.0,
+   "end": 17.0,
+   "visual": "Name",
+   "text": "PIPEMEMORY picks the next sample.",
+   "claim_source": "src/optimization/design.py"
   },
   {
    "id": "s06",
-   "start": 45.2,
-   "end": 53.4,
-   "visual": "Software 2: analysis",
-   "text": "It tests thousands of possible contamination histories. Very different ones still fit these results.",
-   "claim_source": "live application: 27,000 histories"
+   "start": 17.4,
+   "end": 22.8,
+   "visual": "Two pipes, exposure",
+   "text": "Two identical pipes. One met strong contamination for a day. The other, weaker, for two months.",
+   "claim_source": "video/data/twins.json (SIMULATED)"
   },
   {
    "id": "s07",
-   "start": 54.0,
-   "end": 61.6,
-   "visual": "Software 3: forecast",
-   "text": "So its forecast for day twenty-seven is a range, not a single number.",
-   "claim_source": "live application: 1.64-5.58 mg/L, simulated"
+   "start": 23.0,
+   "end": 26.4,
+   "visual": "First sample",
+   "text": "Flush, wait three days, sample. Same result.",
+   "claim_source": "video/data/twins.json (SIMULATED)"
   },
   {
    "id": "s08",
-   "start": 62.2,
-   "end": 72.8,
-   "visual": "Software 4: recommended next measurement",
-   "text": "Then it recommends which stored sample the lab should analyse next: the one expected to narrow that range the most.",
-   "claim_source": "src/optimization/design.py; live application"
+   "start": 26.5,
+   "end": 29.9,
+   "visual": "Divergence",
+   "text": "With weekly flushing, eight weeks later: four and a half times apart.",
+   "claim_source": "video/data/twins.json (SIMULATED)"
   },
   {
    "id": "s09",
-   "start": 73.4,
-   "end": 82.6,
-   "visual": "Software 5: reveal and update",
-   "text": "We reveal that real result. The range tightens, and the recommendation changes from day twenty to day twenty-four.",
-   "claim_source": "live application"
+   "start": 30.4,
+   "end": 33.3,
+   "visual": "Sampling photo (illustrative)",
+   "text": "Every sample costs money. Which one next?",
+   "claim_source": "Project premise; no cost figure claimed"
   },
   {
    "id": "s10",
-   "start": 83.2,
-   "end": 88.4,
-   "visual": "Software 5: check against held-out data",
-   "text": "And day twenty-seven, which the model never saw, falls inside.",
-   "claim_source": "EPA measured 3.23 mg/L; forecast 2.97-5.01"
+   "start": 33.7,
+   "end": 37.9,
+   "visual": "EPA guidance; why it can be done",
+   "text": "EPA mentions four standing times, but no formula for choosing.",
+   "claim_source": "EPA 817-F-21-011; research/competitor_matrix.md"
   },
   {
    "id": "s11",
-   "start": 89.0,
-   "end": 95.0,
-   "visual": "Software 6: export",
-   "text": "It exports the plan, with its assumptions and limits.",
-   "claim_source": "live application export"
+   "start": 38.6,
+   "end": 47.0,
+   "visual": "Software 1: input",
+   "text": "This is the working tool, on real EPA lab data. We enter a measurement, and it recalculates.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
   },
   {
    "id": "s12",
-   "start": 95.7,
-   "end": 104.0,
-   "visual": "Results card",
-   "text": "In simulation it beat back-to-back testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.",
-   "claim_source": "SIMULATED benchmark v2, results/FINDINGS.md section 3"
+   "start": 48.0,
+   "end": 57.0,
+   "visual": "Software 2: histories",
+   "text": "It tests thousands of possible contamination histories. Very different ones still fit these results.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
   },
   {
    "id": "s13",
-   "start": 104.6,
-   "end": 109.8,
-   "visual": "Limits card",
-   "text": "A research prototype. It never certifies water as safe.",
-   "claim_source": "CLAUDE.md section 13"
+   "start": 58.0,
+   "end": 66.0,
+   "visual": "Software 3: forecast",
+   "text": "So its forecast is a range, not a single number.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
   },
   {
    "id": "s14",
-   "start": 110.4,
-   "end": 116.2,
+   "start": 67.0,
+   "end": 77.5,
+   "visual": "Software 4: recommendation",
+   "text": "Then it recommends which stored sample the lab should analyse next, to narrow that range.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
+  },
+  {
+   "id": "s15",
+   "start": 78.5,
+   "end": 88.0,
+   "visual": "Software 5: reveal and update",
+   "text": "We reveal that real result, and the forecast updates.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
+  },
+  {
+   "id": "s16",
+   "start": 89.0,
+   "end": 97.5,
+   "visual": "Software 6: export",
+   "text": "Finally, it writes an investigation plan, with its assumptions and limits.",
+   "claim_source": "PROVISIONAL: re-check against the approved application before recording"
+  },
+  {
+   "id": "s17",
+   "start": 98.3,
+   "end": 105.9,
+   "visual": "Results squares",
+   "text": "In simulation it beat back-to-back testing in all twelve setups. It mostly tied the best simple schedule, and adapting midway often did worse.",
+   "claim_source": "results/benchmark_v2_analysis.md: 12/0/0, 1/8/3, 0/4/8"
+  },
+  {
+   "id": "s18",
+   "start": 106.2,
+   "end": 111.3,
+   "visual": "Limits",
+   "text": "A research prototype. If its assumptions are wrong, it's overconfident. It never certifies water as safe.",
+   "claim_source": "CLAUDE.md section 13; results/benchmark_rows.csv covered90 under mismatch"
+  },
+  {
+   "id": "s19",
+   "start": 111.5,
+   "end": 116.0,
    "visual": "Close",
    "text": "The wildfire is gone, but the pipes remember.",
-   "claim_source": "project tagline"
+   "claim_source": "Project line"
   }
  ]
 }

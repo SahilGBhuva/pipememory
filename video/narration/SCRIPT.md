@@ -1,102 +1,28 @@
-# Narration (209 words)
+# PIPEMEMORY narration (117 s)
 
-Record one file per block, named after its id.
+Read in your own voice, calmly. Lines marked * are provisional until the redesigned application is approved.
 
-### s01  ·  00:00–00:08
+| Take | Time (s) | Line | Words/s | Support |
+|---|---|---|---|---|
+| s01 | 0.5–2.6 | November 2018. The Camp Fire. | 2.4 | Footage slate; fire began 8 Nov 2018 (Draper 2022) |
+| s02 | 3.0–5.6 | Eight months later, the fire was long out. | 3.1 | Photo dates, Frank Schulenburg, July 2019 |
+| s03 | 5.7–9.6 | One plastic water line: four hundred and forty times the federal benzene limit. | 3.3 | Draper 2022: 2,200 ug/L, service line, 11 weeks after the fire; MCL 5 ug/L |
+| s04 | 9.9–14.7 | Plastic soaks up benzene. Flush the pipe, and the wall gives it back. | 2.7 | Haupert 2023; video/data/release.py (SIMULATED) |
+| s05 | 15.0–17.0 | PIPEMEMORY picks the next sample. | 2.5 | src/optimization/design.py |
+| s06 | 17.4–22.8 | Two identical pipes. One met strong contamination for a day. The other, weaker, for two months. | 3.0 | video/data/twins.json (SIMULATED) |
+| s07 | 23.0–26.4 | Flush, wait three days, sample. Same result. | 2.1 | video/data/twins.json (SIMULATED) |
+| s08 | 26.5–29.9 | With weekly flushing, eight weeks later: four and a half times apart. | 3.5 | video/data/twins.json (SIMULATED) |
+| s09 | 30.4–33.3 | Every sample costs money. Which one next? | 2.4 | Project premise; no cost figure claimed |
+| s10 | 33.7–37.9 | EPA mentions four standing times, but no formula for choosing. | 2.4 | EPA 817-F-21-011; research/competitor_matrix.md |
+| s11* | 38.6–47.0 | This is the working tool, on real EPA lab data. We enter a measurement, and it recalculates. | 2.0 | PROVISIONAL: re-check against the approved application before recording |
+| s12* | 48.0–57.0 | It tests thousands of possible contamination histories. Very different ones still fit these results. | 1.6 | PROVISIONAL: re-check against the approved application before recording |
+| s13* | 58.0–66.0 | So its forecast is a range, not a single number. | 1.2 | PROVISIONAL: re-check against the approved application before recording |
+| s14* | 67.0–77.5 | Then it recommends which stored sample the lab should analyse next, to narrow that range. | 1.4 | PROVISIONAL: re-check against the approved application before recording |
+| s15* | 78.5–88.0 | We reveal that real result, and the forecast updates. | 0.9 | PROVISIONAL: re-check against the approved application before recording |
+| s16* | 89.0–97.5 | Finally, it writes an investigation plan, with its assumptions and limits. | 1.3 | PROVISIONAL: re-check against the approved application before recording |
+| s17 | 98.3–105.9 | In simulation it beat back-to-back testing in all twelve setups. It mostly tied the best simple schedule, and adapting midway often did worse. | 3.0 | results/benchmark_v2_analysis.md: 12/0/0, 1/8/3, 0/4/8 |
+| s18 | 106.2–111.3 | A research prototype. If its assumptions are wrong, it's overconfident. It never certifies water as safe. | 3.1 | CLAUDE.md section 13; 90% intervals cover at most 44% under model mismatch (results/benchmark_rows.csv) |
+| s19 | 111.5–116.0 | The wildfire is gone, but the pipes remember. | 1.8 | Project line |
 
-**Eleven weeks after California's Camp Fire, one plastic water line still held benzene at twenty-two hundred parts per billion. The limit is five.**
-
-*On screen:* Cold open: real field evidence  
-*Evidence:* Draper 2022; federal MCL 5 ug/L
-
-### s02  ·  00:09–00:17
-
-**Take two identical pipes. One met strong contamination for a day. The other, weaker contamination for two months.**
-
-*On screen:* 3D: two identical pipes, different histories  
-*Evidence:* SIMULATED. video/data/twins.json
-
-### s03  ·  00:18–00:23
-
-**Flush both, wait three days, sample. Same result.**
-
-*On screen:* Flush; identical first results  
-*Evidence:* SIMULATED. video/data/twins.json
-
-### s04  ·  00:24–00:32
-
-**Eight weeks on, one is under the limit. The other is four and a half times higher. This part is simulated.**
-
-*On screen:* Weeks pass; they diverge  
-*Evidence:* SIMULATED, weekly flushing, day 57, this 3/4 inch HDPE pipe
-
-### s05  ·  00:35–00:44
-
-**Here is the working tool, on real EPA lab data. We enter a fourth measurement, and it recalculates.**
-
-*On screen:* Software 1: input  
-*Evidence:* EPA dataset doi:10.23719/1528322 (Fig2a); live application
-
-### s06  ·  00:45–00:53
-
-**It tests thousands of possible contamination histories. Very different ones still fit these results.**
-
-*On screen:* Software 2: analysis  
-*Evidence:* live application: 27,000 histories
-
-### s07  ·  00:54–01:01
-
-**So its forecast for day twenty-seven is a range, not a single number.**
-
-*On screen:* Software 3: forecast  
-*Evidence:* live application: 1.64-5.58 mg/L, simulated
-
-### s08  ·  01:02–01:12
-
-**Then it recommends which stored sample the lab should analyse next: the one expected to narrow that range the most.**
-
-*On screen:* Software 4: recommended next measurement  
-*Evidence:* src/optimization/design.py; live application
-
-### s09  ·  01:13–01:22
-
-**We reveal that real result. The range tightens, and the recommendation changes from day twenty to day twenty-four.**
-
-*On screen:* Software 5: reveal and update  
-*Evidence:* live application
-
-### s10  ·  01:23–01:28
-
-**And day twenty-seven, which the model never saw, falls inside.**
-
-*On screen:* Software 5: check against held-out data  
-*Evidence:* EPA measured 3.23 mg/L; forecast 2.97-5.01
-
-### s11  ·  01:29–01:35
-
-**It exports the plan, with its assumptions and limits.**
-
-*On screen:* Software 6: export  
-*Evidence:* live application export
-
-### s12  ·  01:35–01:44
-
-**In simulation it beat back-to-back testing in all twelve setups, but only matched the best simple schedule, and sometimes lost.**
-
-*On screen:* Results card  
-*Evidence:* SIMULATED benchmark v2, results/FINDINGS.md section 3
-
-### s13  ·  01:44–01:49
-
-**A research prototype. It never certifies water as safe.**
-
-*On screen:* Limits card  
-*Evidence:* CLAUDE.md section 13
-
-### s14  ·  01:50–01:56
-
-**The wildfire is gone, but the pipes remember.**
-
-*On screen:* Close  
-*Evidence:* project tagline
-
+Recording: one file per take in `video/voice/` (`s01.m4a` … `s19.m4a`), quiet room, 15–20 cm from the microphone.
+The mix ducks the music under your voice and targets −15 LUFS with a true peak of −1.5 dBTP.

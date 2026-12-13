@@ -31,5 +31,5 @@ One continuous recording of the live app: tick a lab result, many histories fit,
 
 ## Not used
 
-No AI voice. No stock footage, stock music or third-party images. Fonts are under the SIL Open Font License.
+No AI voice and no stock music. The documentary edit uses public-domain footage and CC BY-SA 4.0 photographs, listed in `footage/REGISTER.md`. Fonts are under the SIL Open Font License.
 The video was produced with AI assistance.
