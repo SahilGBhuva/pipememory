@@ -13,7 +13,7 @@ Non-Trivial Blind Spot Hackathon, theme "After the headlines". Finalized 2026-12
 | Background research with the source-linked competitor matrix | [`neglectedness_audit.md`](neglectedness_audit.md) |
 | Fuller evidence case | [`competition_case.md`](competition_case.md) |
 | The 15 toughest judge questions | [`judge_qa.md`](judge_qa.md) |
-| Limitations and unfavourable results (L1–L20) | [`limitations_register.md`](limitations_register.md) |
+| Limitations and unfavourable results (L1–L21) | [`limitations_register.md`](limitations_register.md) |
 | References | [`references.md`](references.md) |
 | Ranked demo numbers and a do-not-say list | [`demo_numbers.md`](demo_numbers.md) |
 
@@ -95,7 +95,7 @@ Each component exists somewhere, and several pairs exist. **We do not claim to b
 
 ## 5. Unfavourable results and unresolved limitations
 
-See [`limitations_register.md`](limitations_register.md) (L1–L20), in particular:
+See [`limitations_register.md`](limitations_register.md) (L1–L21), in particular:
 - **No field validation** (L2).
 - **Cross-lab failure** (L14).
 - **1–2 samples cannot reveal mismatch** (L15).

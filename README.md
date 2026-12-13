@@ -111,6 +111,15 @@ Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geo
 
 <sub>A real measurement changes the plan: after EPA's measured day-20 value is revealed, the histories are re-weighted and the next best analysis moves from day 20 to day 24, computed live by the backend.</sub>
 
+## Use it with your own laboratory data
+
+The app has three modes: **EPA lab evidence** (real public lab data), **Field scenario** (a labelled simulated site) and **Custom investigation**, where you enter your own pipe and lab results.
+
+- **Inputs:** HDPE or PEX pipe dimensions (inner radius and wall, in cm), one row per flush (day, stagnation hours, result, detection limit, sampled or not) typed in or imported from a CSV ([template](https://pipememory.vercel.app/api/custom/template.csv)), units µg/L or mg/L, a forecast day and a lab budget.
+- **Outputs:** competing histories, a rebound forecast with an interval for a 72-h stagnation starting on your forecast day, a budgeted plan of next tests, and a downloadable plan. Your values are labelled as your measurements; everything computed from them is simulated model output.
+- **Guardrails:** the analysis runs only after you confirm the complete flush and sampling history. It rejects non-polyethylene pipe, impossible dimensions, overlapping tests, missing detection limits and concentrations above benzene's solubility; non-detects are censored, never zero. It warns when the pipe is outside the measured lab range, when no modelled history fits (model mismatch) and when the horizon is long.
+- **Not validated in the field.** The diffusivity and partition coefficient are drawn from EPA's lab pipes, not measured for your line, and the physics assumes stagnant water between flushes. Under model mismatch our simulated benchmark's intervals usually miss the truth (see above). Results from your data are a model-based aid to choosing tests, not an assessment of your water.
+
 ## Run it yourself
 
 ```bash
@@ -120,9 +129,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q                        # 276 passed, 2 xfailed
 ```
 
-- **Try:** the landing page at `/`, the instrument at `/app`, the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.
+- **Try:** the landing page at `/`, the instrument at `/app` (three modes, including Custom investigation), the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.
 - **Reproduce the evidence** (deterministic, fixed seeds): `scripts/table_s1_geometry_check.py`, `scripts/audit_epa_validation.py`, `scripts/history_ambiguity.py`, `scripts/independent_huang2018.py`, and `scripts/run_benchmark.py` followed by `scripts/analyze_benchmark_v2.py`.
-- **Tests** cover physics (mass balance, convergence, equilibrium, zero contamination), inference, optimizer feasibility and budget, EPA validation and API input validation. The 2 strict xfails document known limitations.
+- **Tests** cover physics (mass balance, convergence, equilibrium, zero contamination), inference, optimizer feasibility and budget, EPA validation, API input validation, and the custom mode (CSV parsing, units, geometry, non-detects, forecast day, rejected inputs, export). The 2 strict xfails document known limitations.
 
 ```
 src/physics/        wall diffusion and partitioning solver (exact in time)
@@ -141,10 +150,10 @@ The public app runs on Vercel's free tier as one Python function. Inputs are bou
 > **PIPEMEMORY does not certify water as safe, does not recommend lifting advisories, and does not replace required regulatory sampling. A non-detect is not proof of absence.** It is a research prototype and decision-support aid; real decisions require qualified engineers, laboratories and regulators.
 
 - **Scope:** benzene only (not all wildfire contaminants), polyethylene pipe only, **stagnant** water between flushes (the condition the physics was validated for); no flowing networks or damaged pipe.
-- **Evidence:** lab-scale and simulated only; **no field validation**. The physics did not transfer to an independent lab dataset.
+- **Evidence:** lab-scale and simulated only; **no field validation**, including for results computed from data entered in Custom investigation. The physics did not transfer to an independent lab dataset.
 - **Identifiability:** exposure history is generally not identifiable, so the app shows competing histories rather than one answer.
 - **Benchmark:** the same model generates the simulated truths and does the inference, mitigated but not removed by the model-mismatch regimes.
-- Full register (L1–L20): [`submission/limitations_register.md`](submission/limitations_register.md).
+- Full register (L1–L21): [`submission/limitations_register.md`](submission/limitations_register.md).
 
 ## Sources
 
