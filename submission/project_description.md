@@ -1,4 +1,4 @@
-# Project description (final; 1,925 characters ≤ 2,000)
+# Project description (final; 1,927 characters ≤ 2,000)
 
 Every number below traces to a committed result; see `submission/SUBMISSION.md` for the source map.
 
@@ -11,7 +11,7 @@ PIPEMEMORY is open decision-support code for one question: which stagnation samp
 - Forecasts rebound with intervals and P(exceed limit), and flags when no history fits.
 - Picks tests under a lab budget and updates as results arrive.
 
-Evidence (EPA lab data, retrospective): fitted on days 0–3, held-out days are predicted at RMS log 0.163 vs 0.420 for a decay fit. Simulation benchmark (600 hidden truths, 12 settings): beats back-to-back 72 h sampling in 12/12 settings, but against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant does worse. Independent Purdue data were NOT reproduced; the tool flags mismatch from the 3rd sample.
+Evidence (EPA lab data, retrospective): fitted on days 0–3, held-out days are predicted at RMS log 0.163 vs 0.420 for a decay fit. Simulation benchmark (300 simulated pipes, 12 settings): beats back-to-back 72 h sampling in 12/12 settings, but against the best fixed schedule chosen in hindsight it wins 1, ties 8, loses 3; the adaptive variant does worse. Independent Purdue data were NOT reproduced; the tool flags mismatch from the 3rd sample.
 
 New: not the physics (EPA's) or design theory. Related tools exist: EPA's deterministic one-sample predictions, Water-APT (ranks remediation), a spatial benzene-risk map (Schmidt 2022), network sampling design without pipe walls (Rodriguez 2021). We found none combining unknown-history inference, censored data, wall diffusion, probabilistic rebound and budgeted test choice.
 
