@@ -170,9 +170,7 @@ The public app runs on Vercel's free tier as one Python function. Inputs are bou
 
 **Project lead (Sahil):** chose the problem from several candidate ideas; set the research direction and the scientific and safety rules the project follows (no fabricated numbers, labelled evidence, non-detects as censored, no safety certification); reviewed the validation and benchmark results, including the unfavourable ones; made the product and design decisions; directed the website, demo and submission materials; and approved every merge and deployment.
 
-**AI assistance.** Two AI tools were used, under the lead's direction.
-- **Claude Code (Anthropic): implementation.** Code, simulations, literature searches (including recovering the measured pipe geometry from the paper's supplementary Table S1) and production.
-- **ChatGPT (OpenAI): strategy, review and editing.** It helped with project strategy, evaluating the research, independent code and scientific review, frontend direction, video storytelling, narration refinement and submission editing.
+**AI assistance:** Claude Code (Anthropic) did the implementation under the lead's direction: code, simulations, literature searches (including recovering the measured pipe geometry from the paper's supplementary Table S1) and production.
 
 Every reported number comes from a committed, deterministic script, and many commits record Claude as co-author.
 
