@@ -5,11 +5,15 @@ labelling of user data vs simulated forecasts, and the export. Field mode must b
 """
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from app import app
+from src.inference.ensemble import StagnationTest, update, weighted_quantiles
+from src.optimization.design import Designer
 from webapp import service as S
 
 OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=None, dl=0.5),
@@ -245,6 +249,94 @@ def test_export_reports_adaptive_sigma(client):
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
     md_off = client.post("/api/export", json={"state": off}).text
     assert "estimated from the residuals" not in md_off
+
+
+# ---------------------------------------------------------------- larger history ensemble (opt-in)
+def _no_timing(r):
+    return {k: v for k, v in r.items() if k != "runtime_s"}
+
+
+def test_large_ensemble_is_off_by_default(res):
+    """Default keeps the 300x90 ensemble and reports it; explicit off equals the default byte-for-byte (timing aside)."""
+    assert res["large_ensemble"] is False
+    d = res["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
+    assert not any("larger history ensemble" in a.lower() for a in res["assumptions"])
+    explicit = S.custom_analyze(OBS, **BASE, large_ensemble=False)
+    assert json.dumps(_no_timing(explicit), sort_keys=True) == json.dumps(_no_timing(res), sort_keys=True)
+    assert explicit["qoi"]["quantiles"] == res["qoi"]["quantiles"]
+    assert explicit["plan"] == res["plan"] and explicit["strategies"] == res["strategies"]
+    assert explicit["current_objective"] == res["current_objective"]
+    ens = S._custom_ensemble(0.95, 0.22, 300, 0, False, 90)
+    assert (ens.n_phys, len(ens.conc), ens.n_scenarios) == (300, 90, 27000)
+
+
+def test_large_ensemble_used_for_forecast_plan_and_diagnostics():
+    """Option on: forecast and plan come from the 900x270 posterior, and the diagnostics report it."""
+    off = S.custom_analyze(SCATTER, **BASE)
+    on = S.custom_analyze(SCATTER, **BASE, large_ensemble=True)
+    assert on["large_ensemble"] is True and on["adaptive_sigma"] is False
+    d = on["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (900, 270, 243000, "900x270")
+    assert any("larger history ensemble" in a.lower() for a in on["assumptions"])
+    assert on["qoi"]["quantiles"] != off["qoi"]["quantiles"]
+    ens0 = S._custom_ensemble(0.95, 0.22, 900, 0, False, 270)
+    assert (ens0.n_phys, len(ens0.conc), ens0.n_scenarios) == (900, 270, 243000)
+    # forecast: matches a direct engine refit on the same 900x270 posterior
+    ens = S._copy_ens(ens0)
+    tests = [StagnationTest(o["t_start"], o["tau"]) for o in SCATTER]
+    update(ens, [(t, o["value"], o["dl"]) for t, o in zip(tests, SCATTER)], S.SIGMA, executed=tests)
+    qoi = StagnationTest(float(on["qoi"]["t_start"]), float(on["qoi"]["tau"]))
+    Pq = ens.unit_predict(tests + [qoi])[:, -1][:, None] * ens.conc[None, :]
+    q = weighted_quantiles(Pq, ens.weights(), S.QUANTS)
+    assert [on["qoi"]["quantiles"][k] for k in S.QKEYS] == pytest.approx(list(q), rel=2e-3)
+    # plan: the same 900x270 posterior scores the candidates (recomputed with the Designer)
+    grid = on["candidate_grid"]
+    cand = [StagnationTest(float(a), float(b)) for a in grid["starts"] for b in grid["taus"]
+            if a >= on["now"] - 1e-9 and a + b <= grid["window_end"] + 1e-9]
+    des = Designer(ens, qoi, S.SIGMA, 0.5, n_particles=1000, n_futures=150, seed=0, objective="qoi_var")
+    plan = des.greedy(cand, 3, now=float(on["now"]))
+    assert [(t.t_start, t.tau) for t in plan.tests] == [(p["t_start"], p["tau"]) for p in on["plan"]]
+    assert on["current_objective"] == pytest.approx(des.expected_objective([]), rel=2e-3)
+    assert on["plan"][-1]["expected_objective_after"] == pytest.approx(plan.steps[-1].expected_objective, rel=2e-3)
+    assert on["current_objective"] != off["current_objective"]
+
+
+def test_both_options_use_the_larger_ensemble_and_estimated_sigma():
+    large = S.custom_analyze(SCATTER, **BASE, large_ensemble=True)
+    both = S.custom_analyze(SCATTER, **BASE, adaptive_sigma=True, large_ensemble=True)
+    assert both["adaptive_sigma"] is True and both["large_ensemble"] is True
+    d = both["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["ensemble"]) == (900, 270, "900x270")
+    assert d["sigma"] > S.SIGMA and d["plan_sigma"] == d["sigma"]
+    assert any("Lab error scale" in a for a in both["assumptions"])
+    assert any("larger history ensemble" in a.lower() for a in both["assumptions"])
+    assert both["qoi"]["quantiles"] != large["qoi"]["quantiles"]
+    w_large = np.log(large["qoi"]["quantiles"]["q95"] / large["qoi"]["quantiles"]["q05"])
+    w_both = np.log(both["qoi"]["quantiles"]["q95"] / both["qoi"]["quantiles"]["q05"])
+    assert w_both > w_large
+
+
+def test_api_large_ensemble_flag(client):
+    on = client.post("/api/custom/analyze", json=req(observations=SCATTER, large_ensemble=True))
+    assert on.status_code == 200, on.text
+    body = on.json()
+    assert body["large_ensemble"] is True
+    assert (body["diagnostics"]["n_phys"], body["diagnostics"]["n_conc"],
+            body["diagnostics"]["ensemble"]) == (900, 270, "900x270")
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER))
+    assert off.status_code == 200 and off.json()["large_ensemble"] is False
+    assert off.json()["diagnostics"]["ensemble"] == "300x90"
+
+
+def test_export_reports_large_ensemble(client):
+    state = client.post("/api/custom/analyze", json=req(observations=SCATTER, large_ensemble=True)).json()
+    md = client.post("/api/export", json={"state": state}).text
+    assert "larger history ensemble" in md
+    assert "900 physics draws x 270 concentration levels" in md
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
+    md_off = client.post("/api/export", json={"state": off}).text
+    assert "larger history ensemble" not in md_off
 
 
 @pytest.mark.parametrize("kw,msg", [
