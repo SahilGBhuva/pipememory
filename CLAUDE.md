@@ -529,6 +529,11 @@ Also:
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
+- Uncertain-wall option in the app (2026-12-19): single-ensemble opt-in in Custom investigation. Same method as
+  L17 (seed 20261214, 30 truths per wall, n_phys=300): forecast 90% coverage off → on at wall ×0.5 0.50 → 1.00,
+  ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider. The wall itself is not
+  recovered (90% wall interval at ×0.5 averages 0.32–2.01). Not the structural mixture result.
+  `results/wall_uncertainty_option_0.25-3.00.md`.
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under mismatch).

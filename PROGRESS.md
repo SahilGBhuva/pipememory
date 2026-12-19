@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: Sun Dec 14 2026. Repo: https://github.com/SahilGBhuva/pipememory (branch `main`, clean).
+Last updated: Sat Dec 19 2026. Repo: https://github.com/SahilGBhuva/pipememory (branch `main`, clean).
 
 Evidence labels used everywhere:
 - **[REPRO]** numerical reproduction of the paper's *published model curves*. This is code verification, not physics validation.
@@ -55,6 +55,13 @@ Evidence labels used everywhere:
   (`results/continuous_wall_0.25-3.00.md`, `scripts/continuous_wall.py`). A narrower span (0.4–2.0) reached only
   0.80 at ×0.5. It is an opt-in set (`CONTINUOUS_WALL_STRUCTURES`); the default keeps point walls so old results
   stay comparable.
+- **[SYN] Uncertain-wall option in the app (L17 follow-up, 2026-12-19):** the single-ensemble option of Custom
+  investigation ("My wall thickness is uncertain", wall log-uniform 0.25–3×, opt-in), same method as the L17 study
+  (seed 20261214, 30 truths per wall, app ensemble n_phys=300). Forecast 90% coverage, option off → on:
+  wall ×0.5 0.50 → 1.00, ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider.
+  The posterior does **not** pin down the wall: at ×0.5 the 90% wall interval averages 0.32–2.01 (median 0.61).
+  This is the single-ensemble option, **not** the structural mixture result above
+  (`results/wall_uncertainty_option_0.25-3.00.md`, `scripts/wall_uncertainty_option.py`).
 - Tests: **284 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
@@ -62,7 +69,9 @@ Evidence labels used everywhere:
 - **L17 (partly fixed):** with fixed wall members a truth at wall ×0.5 is under-covered (0.67) and mostly
   unflagged.   The new continuous wall member reaches 0.90 at ×0.5 and 0.77 at ×0.35, but very thin walls are
   still under-covered. The app exposes it as an opt-in in Custom investigation ("My wall thickness is uncertain");
-  the default structure set does not include the continuous member yet.
+  the default structure set does not include the continuous member yet. Measured for that single-ensemble option:
+  forecast coverage 0.50 → 1.00 at ×0.5 and 0.40 → 0.93 at ×0.35, 0.90 → 0.87 at ×2.5, intervals 1.5–1.8× wider;
+  the wall itself is not recovered (`results/wall_uncertainty_option_0.25-3.00.md`).
 - **L14:** EPA physics and parameters do not transfer to the independent Huang 2018 dataset.
 - **L18:** the planner does not beat the best fixed schedule chosen in hindsight.
 - **L19:** all strategies under-cover when the model is wrong; the mismatch warning is an imperfect safeguard.
