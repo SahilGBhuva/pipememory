@@ -673,10 +673,12 @@ def _check_design_inputs(obs, objective, budget, threshold):
     return int(budget), threshold
 
 
-def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0):
+def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0,
+                  adaptive_sigma: bool = False):
     """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
     schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
-    (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L."""
+    (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L.
+    adaptive_sigma=True (custom option, L19) estimates sigma from the residuals of a first fit and refits."""
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     # Every flush must be in the schedule (executed); only sampled tests carry data.
     # Omitting unsampled flushes biases the history and can hide model mismatch.
@@ -684,7 +686,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     if not any(sampled):
         raise ValueError("At least one test must have been sampled (a value or a non-detect).")
     diag = update(ens, [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s], SIGMA,
-                  executed=tests_obs)
+                  executed=tests_obs, adaptive_sigma=adaptive_sigma)
     w = ens.weights()
     executed = check_schedule(tests_obs)
     now = max(t.t_sample for t in executed)
@@ -824,6 +826,13 @@ CUSTOM_ASSUMPTIONS = [
 # (0.25-3.0 x nominal) that widened the structural ensemble's wall member is used here as a fourth LHS dimension.
 WALL_UNCERTAINTY_ASSUMPTION = ("Pipe wall thickness is treated as uncertain (option chosen by the user): each modelled "
                                "history draws it log-uniformly from 0.25 to 3 times the wall thickness entered.")
+# Opt-in (limitation L19, experimental): the lab error scale may be larger than the assumed sigma = 0.15. The fit
+# starts at 0.15, estimates sigma from the residuals of a first fit (detected results only, at least 3), raises sigma
+# if the residuals are larger, and refits. Sigma is never lowered.
+ADAPTIVE_SIGMA_ASSUMPTION = ("Lab error scale (sigma) is estimated from the residuals of the entered results (option "
+                             "chosen by the user): the fit starts at sigma = 0.15, raises it when the detected results "
+                             "scatter more around a first fit (never lowers it; at least 3 detected results needed), and "
+                             "fits again.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
@@ -877,13 +886,18 @@ def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncert
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
-                   n_phys: int = 300, seed: int = 0) -> dict:
+                   adaptive_sigma: bool = False, n_phys: int = 300, seed: int = 0) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
-    over WALL_SPAN (0.25-3.0 x the entered value), the opt-in treatment for an uncertain pipe wall (L17)."""
+    over WALL_SPAN (0.25-3.0 x the entered value), the opt-in treatment for an uncertain pipe wall (L17).
+
+    adaptive_sigma=False (default) keeps the assumed lab noise sigma = SIGMA. True estimates sigma from the
+    residuals of a first fit and fits again (never below SIGMA; at least 3 detected results), the experimental L19
+    option for lab noise larger than assumed."""
     t0 = time.perf_counter()
     wall_uncertain = bool(wall_uncertain)
+    adaptive_sigma = bool(adaptive_sigma)
     if not flush_log_confirmed:
         raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
                          "the analysis can run.")
@@ -921,9 +935,10 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                      "(a test must finish 3 days before it). Move the forecast day later to get a plan.")
     ens = _copy_ens(_custom_ensemble(geom[0], geom[1], n_phys, seed, wall_uncertain))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
-                        seed, t0)
+                        seed, t0, adaptive_sigma=adaptive_sigma)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
     assumptions = CUSTOM_ASSUMPTIONS + ([WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else [])
+    assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma else []
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
@@ -931,7 +946,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                              inner_radius_cm=geom[0], wall_cm=geom[1], wall_uncertain=wall_uncertain,
                              measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
-               forecast_day=qday, flush_log_confirmed=True, assumptions=assumptions,
+               forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma, assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
 
@@ -1116,9 +1131,11 @@ def export_markdown(state: dict) -> str:
             v = o["value"] if o["value"] is not None else f"ND (<{o['dl']})"
             L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | {v} | {o['dl']} |")
     d = state["diagnostics"]
+    opt = (" (estimated from the residuals of the entered results: option chosen by the user)"
+           if state.get("adaptive_sigma") else "")
     L += ["\n## Inference\n",
           f"- Scenarios evaluated: {d['n_scenarios']}; effective physics scenarios retained: {d['ess']}.",
-          f"- Error model: log-normal, sigma = {d['sigma']}; non-detects censored at DL = {d['dl']} {u}.",
+          f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.",
           f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']}: "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
     for wv in d["warnings"]:

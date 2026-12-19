@@ -149,6 +149,7 @@ class CustomReq(BaseModel):
     forecast_day: float = Field(57.0, ge=0, le=1000, **Fin)
     flush_log_confirmed: bool = False
     wall_uncertain: bool = False
+    adaptive_sigma: bool = False
 
 
 class CustomFramesReq(_FramesBase):
@@ -217,7 +218,7 @@ def field_frames(req: FieldFramesReq):
 def custom_analyze(req: CustomReq):
     return _guard(S.custom_analyze, [o.model_dump() for o in req.observations], req.budget, req.objective,
                   req.threshold, req.units, req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
-                  req.flush_log_confirmed, wall_uncertain=req.wall_uncertain)
+                  req.flush_log_confirmed, wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma)
 
 
 class CsvReq(BaseModel):
