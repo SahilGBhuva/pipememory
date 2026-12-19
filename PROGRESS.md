@@ -1,55 +1,72 @@
 # PROGRESS
 
-Last updated: Sat Dec 12 2026, main session. Repo: https://github.com/SahilGBhuva/pipememory
+Last updated: Sun Dec 14 2026. Repo: https://github.com/SahilGBhuva/pipememory (branch `main`, clean).
 
 Evidence labels used everywhere:
 - **[REPRO]** numerical reproduction of the paper's *published model curves*. This is code verification, not physics validation.
 - **[EXP]** retrospective validation against *measured* EPA lab data (stagnant lab pipes; not field validation).
 - **[SYN]** synthetic benchmark with simulated hidden truths (not measurements).
 
+## Competition status
+
+- Non-Trivial Blind Spot Hackathon: **submitted** (hard deadline Sun Dec 13, 10:00 AM PT).
+- Public repo: https://github.com/SahilGBhuva/pipememory
+- Public app: https://pipememory.vercel.app (FastAPI on one Vercel Python function, free tier).
+- Demo video: https://youtu.be/3LYf3KbB3Dw (1:59).
+- Submission package: `submission/FINAL_SUBMISSION.md`, indexed by `submission/SUBMISSION.md`.
+
 ## Done
-- Physics solver (`src/physics/pipe_wall.py`):
-  - finite volume, exact matrix exponential
-  - outer sink, as in the paper
-  - exact mass ledger
-- Inference (`src/inference/ensemble.py`):
-  - exact schedule-aware forward model
-  - generalized-eigen propagation
-  - censored lognormal likelihood
-  - mismatch and edge diagnostics
-- Optimizer (`src/optimization/design.py`):
-  - greedy Bayesian design on common random numbers
-  - 5 baselines
-  - receding-horizon adaptive variant
-- EPA validation, with the merged validation-review audit and **measured SI Table S1 geometry**. The inferred geometry is retired.
-- Synthetic benchmark v1 (`results/benchmark.md`).
+
+- Physics solver (`src/physics/pipe_wall.py`): conservative finite volume, exact in time (symmetric
+  eigendecomposition), outer sink as in the paper, exact mass ledger.
+- Inference (`src/inference/ensemble.py`): exact schedule-aware forward model, censored lognormal
+  likelihood, mismatch / prior-edge / low-ESS diagnostics, 6-structure structural ensemble.
+- Optimizer (`src/optimization/design.py`): greedy budgeted design on common random numbers, 4 objectives,
+  8 baselines, receding-horizon adaptive variant, information-only scoring.
+- EPA retrospective validation with the measured SI Table S1 geometry.
+- Synthetic benchmark v2 (`results/benchmark_v2_analysis.md`, `results/benchmark_rows.csv`).
+- Independent cross-lab check: Huang 2018 crude-oil data (`results/independent_huang2018.md`).
+- App: `app.py` (FastAPI) + `webapp/service.py` + static front end in `web/`, three modes
+  (EPA lab evidence, field scenario, custom investigation), CSV template, export.
+- README, limitations register (L1–L21), neglectedness audit, judge Q&A, submission materials, video.
 
 ## Verified results
-- **[REPRO]** All 10 published model curves (Fig2–4) are reproduced to RMS log 0.0004–0.026, using measured geometry and no tuning.
-- **[EXP] Hold-out, Fig2a–d:**
-  - We fit D and C0 on days 0–3 and predict the later days.
-  - **Leak-free RMS log error: 0.163, about 18%.**
-  - If C0 is taken from the paper's all-data fit, the error is 0.112, but that leaks the later days.
-  - Plug-in intervals under-cover (80/95%: 0.73/0.92). With parameter uncertainty propagated, they cover 0.94/0.97.
-  - The physics beats naive decay fits by about 2.5x (0.417 vs 0.163).
-  - With C0 unknown, soak duration cannot be identified from days 0–3 (95% interval 3–60 d).
-- **[SYN] Benchmark v2** (full write-up: `results/FINDINGS.md` and `results/benchmark_v2_analysis.md`; v1 is archived in `results/benchmark_v1/`).
-  - The optimizer beats back-to-back 72-h practice in 12 of 12 configurations and weekly 72-h tests in 9 of 12.
-  - Against the best fixed schedule chosen in hindsight it scores 1 win, 8 ties and 3 losses. This confirms the external JavaScript prototype's negative finding.
-  - The adaptive variant scores 0 / 4 / 8.
-  - The rebound objective ties the history objective on forecasts (2/9/1). The history objective recovers exposure duration better.
-- **[SYN] History ambiguity:** the same first result gives a 1.7–2.6× different day-57 rebound across all published parameter sets; exposure duration explains 75% of the forecast variance.
-- **[SYN] Structural ensemble:** under mismatch, coverage rises from 0.34 to 0.64 (partly an in-set result).
-- Tests: 181 pass, plus 2 strict xfails that document limitations.
 
-## In progress (main session)
-- Fix adversarial findings F1–F6: clean-pipe prior, edge detection in all dimensions, zero-value tests, ESS over physics draws, σ floor.
-- Objective study: rebound-forecast variance vs information gain about the exposure history.
-- Stronger conventional baselines: weekly 72-h, late 72-h, EPA multi-duration.
-- Benchmark v2.
+- **[REPRO]** All 10 published model curves (Fig2–4) reproduced to RMS log 0.0004–0.026, with measured
+  geometry and no tuning (`results/table_s1_geometry_check.md`).
+- **[EXP] Hold-out, Fig2a–d:** fit D and C0 on days 0–3, predict later days. Leak-free RMS log error
+  **0.163** (about 18%) vs 0.420 for a decay fit (`results/epa_validation_audit.md`).
+- **[EXP] Intervals on lab data:** plug-in 80/95% cover 0.73/0.92; with parameter uncertainty 0.94/0.97.
+- **[EXP] Independent lab data (Huang 2018):** **not reproduced**, 11 of 12 points missed; the mismatch
+  warning fires from the 3rd sample.
+- **[SYN] Benchmark v2** (300 simulated pipes, 12 settings, 2 decision windows):
+  - vs back-to-back 72-h practice: **12 wins / 0 ties / 0 losses**.
+  - vs the best fixed schedule chosen in hindsight: **1 win / 8 ties / 3 losses**; adaptive variant 0 / 4 / 8.
+  - 90% coverage under model mismatch: **0.00–0.23** per strategy averaged over settings
+    (0.84–0.92 when the model is right). L19.
+- **[SYN] History ambiguity:** the same first result gives 1.7–2.6× different day-57 rebound across the
+  published parameter sets; exposure duration explains 75% of the forecast log-variance.
+- **[SYN] Structural ensemble:** mismatch-regime coverage 0.34 → 0.64.
+- **[SYN] Continuous wall thickness (L17, 2026-12-14):** adding one member with a log-uniform wall 0.25–3.0 ×
+  nominal raises 90% coverage at a day-57 72-h test, same truths and data, 30 truths per wall:
+  wall ×0.35 0.43 → 0.77, ×0.50 0.67 → 0.90, ×2.5 0.90 → 0.90, with intervals about 20% wider
+  (`results/continuous_wall_0.25-3.00.md`, `scripts/continuous_wall.py`). A narrower span (0.4–2.0) reached only
+  0.80 at ×0.5. It is an opt-in set (`CONTINUOUS_WALL_STRUCTURES`); the default keeps point walls so old results
+  stay comparable.
+- Tests: **280 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-14).
 
-## Next / time-sensitive
-- App (frontend session).
-- README.
-- Video.
-- Submission at 9:15 AM PT Sunday. Feature freeze 10:30 PM PT tonight.
+## Open issues (documented, not fixed)
+
+- **L17 (partly fixed):** with fixed wall members a truth at wall ×0.5 is under-covered (0.67) and mostly
+  unflagged. The new continuous wall member reaches 0.90 at ×0.5 and 0.77 at ×0.35, but very thin walls are
+  still under-covered. The default structure set does not include the continuous member yet.
+- **L14:** EPA physics and parameters do not transfer to the independent Huang 2018 dataset.
+- **L18:** the planner does not beat the best fixed schedule chosen in hindsight.
+- **L19:** all strategies under-cover when the model is wrong; the mismatch warning is an imperfect safeguard.
+- Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
+  non-identifiability) and the thin-wall under-coverage case (L17).
+
+## Next actions (post-competition, not started)
+
+- Decide the direction: engine (L17 continuous wall thickness, L18 design quality), or write-up and release.
+- `CLAUDE.md` §6 still lists Streamlit; the app is FastAPI plus a static front end.

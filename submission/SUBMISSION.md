@@ -101,7 +101,7 @@ See [`limitations_register.md`](limitations_register.md) (L1–L21), in particul
 - **Cross-lab failure** (L14).
 - **1–2 samples cannot reveal mismatch** (L15).
 - **The planner may leave budget unspent** (L16).
-- **Thin-wall truths are under-covered**: 0.77 vs 0.90, mostly unflagged (L17).
+- **Thin-wall truths are under-covered**: 0.77 vs 0.90, mostly unflagged (L17). A continuous wall-thickness member (added 2026-12-14) lifts this to 0.90 at half the measured wall and 0.77 at a third, with wider intervals.
 - **No advantage over the best fixed schedule** (L18).
 - **Mismatch under-coverage** (L19).
 - **The forecast objective trades away history recovery** (L20).

@@ -104,6 +104,7 @@ Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geo
 | **vs the best fixed schedule, chosen in hindsight** | **1 win, 8 ties, 3 losses**; the adaptive variant does worse (0 / 4 / 8) | Simulated |
 | **Independent lab data** (Huang 2018, crude-oil experiment) | **Not reproduced**: 11 of 12 points missed. The tool flags the mismatch from the 3rd sample. | Real lab data, independent |
 | **Coverage when the model is wrong** | 90% intervals cover **0.00–0.23** per strategy averaged over settings (at most 0.44 in any one setting), versus 0.84–0.92 when the model is right | Simulated |
+| **Thin or thick pipe wall** (outside the fixed model set) | A continuous wall-thickness member raises 90% coverage from 0.67 to 0.90 at half the measured wall, and from 0.43 to 0.77 at a third of it; unchanged at 0.90 for 2.5× the wall, with intervals ~20% wider | Simulated |
 
 **In short:** the physics is implemented correctly and predicts EPA's own lab data well. It does not transfer to an independent lab's crude-oil experiment. The optimizer picks a competitive schedule without knowing in advance which fixed schedule is best, but it **does not beat the best fixed schedule**. When the physics is wrong, intervals under-cover, and the mismatch warning is an imperfect safeguard. Details: [`results/benchmark_v2_analysis.md`](results/benchmark_v2_analysis.md), [`results/epa_validation_audit.md`](results/epa_validation_audit.md), [`results/independent_huang2018.md`](results/independent_huang2018.md), [`submission/limitations_register.md`](submission/limitations_register.md).
 
@@ -126,7 +127,7 @@ The app has three modes: **EPA lab evidence** (real public lab data), **Field sc
 git clone https://github.com/SahilGBhuva/pipememory.git && cd pipememory
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --port 8010      # open http://localhost:8010
-.venv/bin/python -m pytest -q                        # 276 passed, 2 xfailed
+.venv/bin/python -m pytest -q                        # 280 passed, 2 xfailed
 ```
 
 - **Try:** the landing page at `/`, the instrument at `/app` (three modes, including Custom investigation), the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.
