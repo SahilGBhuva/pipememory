@@ -134,7 +134,7 @@ Repo: `/Users/Sahil/code/pipememory`. Read this file first in every session.
 
 ## 6. Architecture
 
-- **Stack:** Python, NumPy, SciPy, Pandas, Pytest, Streamlit + Plotly. Add a fancier frontend only once the engine works and time remains.
+- **Stack (as built):** Python, NumPy, SciPy, Pandas, Pytest, FastAPI, and a static front end in `web/` (three.js, d3). Streamlit was the original plan and was not used.
 - **Repo layout:**
   - `CLAUDE.md` — this file
   - `PROGRESS.md`
@@ -518,11 +518,19 @@ Also:
 
 ## 18. Current implementation status (update as you go)
 
-- Public repo: https://github.com/SahilGBhuva/pipememory (branch main).
-- Physics, inference, optimizer, EPA retrospective validation and the benchmark harness are implemented.
-  152 tests pass, plus 1 strict xfail documenting a limitation (`.venv/bin/python -m pytest -q`).
+- Public repo: https://github.com/SahilGBhuva/pipememory (branch main). **Submitted** to the hackathon on
+  Dec 13, 2026; the deadline has passed.
+- Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
+  the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
+  (`web/`), tests, README and the full submission package.
+- **280 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
+  fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
+  coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
+- Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
+- Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall thickness not built),
+  L18 (no advantage over the best fixed schedule), L19 (under-coverage under mismatch).
 - See `PROGRESS.md` for the latest verified results and next actions.
-- **Not started:** app.py (Streamlit), README, submission materials, deployment.
 
 ## 19. Working conventions
 

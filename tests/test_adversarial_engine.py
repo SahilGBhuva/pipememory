@@ -785,8 +785,11 @@ def test_structural_mixture_helps_flow_type_mismatch():
 
 
 @pytest.mark.xfail(strict=True, reason="FINDING (partly fixed in 16b65be by a wall x0.6 member: coverage 0.57 -> 0.77): "
-                   "a truth with a wall thinner than any structure (x0.5) is still under-covered (<0.8) and mostly "
-                   "unflagged (11/30); mixing cannot cover model forms outside the set")
+                   "with FIXED wall members a truth at wall x0.5 is still under-covered (<0.8) and mostly unflagged "
+                   "(11/30); mixing cannot cover model forms outside the set. A CONTINUOUS wall member fixes most of "
+                   "this set (0.67 -> 0.90 at wall x0.5, results/continuous_wall_0.25-3.00.md) and is available as "
+                   "CONTINUOUS_WALL_STRUCTURES, but the default structure set keeps point walls so old results stay "
+                   "comparable.")
 def test_structural_mixture_honest_for_thin_wall():
     r = _mixture_coverage(OUT_OF_SET["wall x0.5 held"])
     measure(f"verify-struct-mix truth wall x0.5 (not in set): default cov90={r['default'][0]:.2f} "
