@@ -84,9 +84,19 @@ Evidence labels used everywhere:
   per case. 90% coverage, off → on: control 0.88 → 0.89 (1 gained, 0 lost; width 0.354 → 0.377, mean sigma 0.161),
   2× noise 0.63 → 0.78 (15 gained, 0 lost; width 0.348 → 0.565, sigma 0.259, raised in 83% of truths), flowing use
   0.27 → 0.70 (43 gained, 0 lost; width 0.225 → 0.610, sigma 0.364, raised in 97%), all five 0.37 → 0.77. No truth
-  lost coverage in any scenario. Clean time per forecast-only call 26.6 → 34.8 ms; with the budget-3 plan
-  218 → 227 ms (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
-- Tests: **293 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+  lost coverage in any scenario. Clean time per forecast-only call 33.7 → 42.0 ms; with the budget-3 plan
+  337 → 354 ms (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
+- **[SYN] Plan uses the estimated sigma with the same flag (2026-12-19):** with `adaptive_sigma` on, the Designer
+  scores candidate tests with the fitted sigma (`diagnostics["plan_sigma"]`); off stays 0.15. Same method, budget 3
+  on the six L19 tests (candidates day 48/51, 8–72 h): the picked plan is identical to off in 93% of control truths,
+  57% of 2× noise and 27% of flowing use (28% all five). With raised sigma plans shift from the day-48 72-h test to
+  shorter 8-h tests (day 51 8-h: noise 0.38 → 0.59; flowing 0.27 → 0.57) and use more budget (flowing 1.73 → 1.94
+  tests; all five 1.58 → 1.92). Expected forecast variance before new tests 0.010 → 0.029 (noise), 0.006 → 0.037
+  (flowing); expected reduction 0.004 → 0.012 and 0.002 → 0.011. After carrying out the plan (simulated results on
+  the same truths): control 90% coverage 0.84 (off) / 0.85 (on) vs stated 0.90 (flushes only: 0.90 / 0.90), gained 1,
+  lost 0; 2× noise 0.56 → 0.76; flowing 0.37 → 0.74; all five 0.28 → 0.73
+  (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
+- Tests: **295 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
@@ -108,8 +118,9 @@ Evidence labels used everywhere:
   Custom investigation (off by default; `results/adaptive_sigma_option.md`, `results/noise_scale_study.md`): the
   residual-sigma estimate raises 90% coverage 0.63 → 0.78 at 2× noise and 0.27 → 0.70 at flowing use while the control
   stays 0.89 (was 0.88; width +6.5%); no truth lost coverage. Student-t (df 4) alone gives 0.77 / 0.52 and the combined
-  version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. The Designer still assumes normal noise. A
-  decision is needed on whether the checkbox stays an experiment or becomes the default; (c) widen
+  version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. With the flag on the plan scores candidate
+  tests with the fitted sigma; off keeps 0.15. A decision is needed on whether the checkbox stays an experiment or
+  becomes the default; (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
   to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
