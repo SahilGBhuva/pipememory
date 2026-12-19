@@ -28,8 +28,8 @@ import csv
 
 import numpy as np
 
-from src.inference.ensemble import (SOAK, Prior, StagnationTest, build_ensemble, check_schedule, lab_chain_tests,
-                                    parameter_marginals, update, weighted_quantiles)
+from src.inference.ensemble import (SOAK, WALL_SPAN, Prior, StagnationTest, build_ensemble, check_schedule,
+                                    lab_chain_tests, parameter_marginals, update, weighted_quantiles)
 from src.optimization import design as D_
 from src.optimization.design import Designer
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day
@@ -820,6 +820,10 @@ CUSTOM_ASSUMPTIONS = [
     "Future tests in the plan are assumed to have the same detection limit as the latest sampled measurement. "
     "Non-detects are treated as censored below the detection limit, never as zero or as proof of absence.",
 ]
+# Opt-in (limitation L17): the user's wall thickness may differ from the nominal value. The same log-uniform span
+# (0.25-3.0 x nominal) that widened the structural ensemble's wall member is used here as a fourth LHS dimension.
+WALL_UNCERTAINTY_ASSUMPTION = ("Pipe wall thickness is treated as uncertain (option chosen by the user): each modelled "
+                               "history draws it log-uniformly from 0.25 to 3 times the wall thickness entered.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
@@ -864,17 +868,22 @@ def _check_no_overlap(observations):
                              f"stagnation; correct the days or stagnation times.")
 
 
-@lru_cache(maxsize=6)
-def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int):
-    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=90, seed=seed, n_cells=N_CELLS)
+@lru_cache(maxsize=8)
+def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncertain: bool = False):
+    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=90, seed=seed, n_cells=N_CELLS,
+                          wall_factor_range=WALL_SPAN if wall_uncertain else None)
 
 
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
-                   forecast_day: float = 57.0, flush_log_confirmed: bool = False, n_phys: int = 300,
-                   seed: int = 0) -> dict:
-    """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L."""
+                   forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
+                   n_phys: int = 300, seed: int = 0) -> dict:
+    """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
+
+    wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
+    over WALL_SPAN (0.25-3.0 x the entered value), the opt-in treatment for an uncertain pipe wall (L17)."""
     t0 = time.perf_counter()
+    wall_uncertain = bool(wall_uncertain)
     if not flush_log_confirmed:
         raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
                          "the analysis can run.")
@@ -910,17 +919,19 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     if not starts:
         warns.append("NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day "
                      "(a test must finish 3 days before it). Move the forecast day later to get a plan.")
-    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], n_phys, seed))
+    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], n_phys, seed, wall_uncertain))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
+    assumptions = CUSTOM_ASSUMPTIONS + ([WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else [])
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
                geometry=dict(name=f"Custom {material}", material=material, material_label=CUSTOM_MATERIALS[material],
-                             inner_radius_cm=geom[0], wall_cm=geom[1], measured_range=MEASURED_RANGE,
+                             inner_radius_cm=geom[0], wall_cm=geom[1], wall_uncertain=wall_uncertain,
+                             measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
-               forecast_day=qday, flush_log_confirmed=True, assumptions=CUSTOM_ASSUMPTIONS,
+               forecast_day=qday, flush_log_confirmed=True, assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
 
@@ -1080,6 +1091,8 @@ def export_markdown(state: dict) -> str:
         g = state["geometry"]
         L.append(f"## Pipe (entered by the user)\n\n{g.get('material_label', g['name'])}: inner radius "
                  f"{g['inner_radius_cm']} cm, wall {g['wall_cm']} cm."
+                 + (" **Wall thickness treated as uncertain: drawn log-uniformly from 0.25 to 3 times the entered "
+                    "value.**" if g.get("wall_uncertain") else "")
                  + ("" if g.get("in_measured_range", True) else " **Outside the measured range of the lab pipes "
                     "behind the model's parameters: the physics extrapolates.**"))
         L.append("\nFlush and sampling history confirmed complete by the user: "

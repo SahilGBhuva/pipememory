@@ -13,7 +13,7 @@ const S = {
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, res: null, stale: false, err: null, notes: [] },
+    flushLogOk: false, wallUnc: false, res: null, stale: false, err: null, notes: [] },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -417,7 +417,7 @@ function buildCustomRequest() {
     return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
   });
   return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
-    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk };
+    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -433,7 +433,7 @@ function customStatusHtml() {
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
-      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.
+      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}
       Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
   }
@@ -479,6 +479,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
     <p class="small">Inner radius is half the inner diameter. Accepted: radius ${L.inner_radius_cm[0]}–${L.inner_radius_cm[1]} cm, wall ${L.wall_cm[0]}–${L.wall_cm[1]} cm. The wall diffusivity and partition coefficient are not measured for your pipe; they come from EPA lab pipes with radius ${mr.inner_radius_cm[0]}–${mr.inner_radius_cm[1]} cm and wall ${mr.wall_cm[0]}–${mr.wall_cm[1]} cm.</p>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Draw it log-uniformly from 0.25× to 3× the value entered (simulated). Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions.</span></label>
     ${outR || outW ? `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>` : ""}
 
     <h3 class="cu-h"><span>2</span>Flushes and laboratory results</h3>
@@ -523,6 +524,7 @@ function renderCustomCh2(body) {
     markStale(); renderCh2(); toast(`Prefilled from ${e.target.value} (measured, SI Table S1)`);
   };
   [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); renderCh2(); }; });
+  $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
   $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
@@ -577,7 +579,7 @@ async function loadCustomExample() {
   const C = S.custom;
   if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the example?`)) return;
   const g = S.meta.geometry_presets["HDPE A 3/4in"];
-  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
+  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L"; C.wallUnc = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];

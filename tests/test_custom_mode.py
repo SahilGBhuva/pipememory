@@ -5,6 +5,7 @@ labelling of user data vs simulated forecasts, and the export. Field mode must b
 """
 from __future__ import annotations
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -122,6 +123,40 @@ def test_outside_measured_range_warns():
     r = S.custom_analyze(OBS, **{**BASE, "inner_radius_cm": 2.0, "wall_cm": 0.5})
     w = [x for x in r["diagnostics"]["warnings"] if x.startswith("OUTSIDE MEASURED RANGE")]
     assert len(w) == 2 and r["geometry"]["in_measured_range"] is False
+
+
+# ---------------------------------------------------------------- wall-thickness uncertainty (L17, opt-in)
+def test_wall_uncertain_is_off_by_default(res):
+    """Default stays the fixed nominal wall: every physics draw has wall_factor 1.0."""
+    ens = S._custom_ensemble(0.95, 0.22, 60, 0)
+    assert np.all(ens.wall_factor == 1.0)
+    assert res["geometry"]["wall_uncertain"] is False
+    assert not any("wall thickness is treated as uncertain" in a.lower() for a in res["assumptions"])
+
+
+def test_wall_uncertain_option_varies_wall_and_forecast(res):
+    ens = S._custom_ensemble(0.95, 0.22, 120, 0, True)
+    assert ens.wall_factor.min() >= S.WALL_SPAN[0] - 1e-12 and ens.wall_factor.max() <= S.WALL_SPAN[1] + 1e-12
+    assert np.ptp(ens.wall_factor) > 1.0
+    r = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
+    assert r["geometry"]["wall_uncertain"] is True and r["geometry"]["wall_cm"] == 0.22
+    assert any("wall thickness is treated as uncertain" in a.lower() for a in r["assumptions"])
+    assert r["qoi"]["quantiles"] != res["qoi"]["quantiles"]
+
+
+def test_api_wall_uncertain_flag(client):
+    on = client.post("/api/custom/analyze", json=req(wall_uncertain=True))
+    assert on.status_code == 200, on.text
+    assert on.json()["geometry"]["wall_uncertain"] is True
+    off = client.post("/api/custom/analyze", json=req())
+    assert off.status_code == 200 and off.json()["geometry"]["wall_uncertain"] is False
+
+
+def test_export_reports_uncertain_wall(client):
+    state = client.post("/api/custom/analyze", json=req(wall_uncertain=True)).json()
+    md = client.post("/api/export", json={"state": state}).text
+    assert "Wall thickness treated as uncertain" in md
+    assert "0.25 to 3 times the entered value" in md
 
 
 @pytest.mark.parametrize("kw,msg", [

@@ -430,12 +430,14 @@ Also:
   - σ is floored at 0.142 (`sigma_used` reported, with a warning).
 - **Limitation:** history parameters are often NOT identifiable. A D 10× below the prior is explained by
   in-prior histories, with the forecast still covered but C_exp biased (strict xfail kept).
-- **Structural uncertainty:** `build_structural_ensemble` mixes 6 structures:
+- **Structural uncertainty:** `build_structural_ensemble` mixes 7 default structures:
   - held or batch exposure
   - sink or sealed outer wall
-  - wall ×1.6
+  - wall ×0.6, ×1.0 or ×1.6 (point values)
   - **flowing use between tests** (outside the paper's validated conditions; exact wall propagator with the
     water held at 0)
+  - `CONTINUOUS_WALL_STRUCTURES` adds an 8th member whose wall is log-uniform 0.25–3.0 × nominal
+    (`build_ensemble(..., wall_factor_range=...)`); opt-in, default set unchanged (L17).
 - **Structure diagnostics:** `structure_posterior()` and a `STRUCTURE:` warning.
 - **Measured on identical benchmark truths** (`results/structural_uncertainty.md`):
   - Mismatch-regime coverage rises from 0.34 to 0.64.
@@ -523,13 +525,18 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **280 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **284 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
+- Uncertain-wall option in the app (2026-12-19): single-ensemble opt-in in Custom investigation. Same method as
+  L17 (seed 20261214, 30 truths per wall, n_phys=300): forecast 90% coverage off → on at wall ×0.5 0.50 → 1.00,
+  ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider. The wall itself is not
+  recovered (90% wall interval at ×0.5 averages 0.32–2.01). Not the structural mixture result.
+  `results/wall_uncertainty_option_0.25-3.00.md`.
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
-- Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall thickness not built),
-  L18 (no advantage over the best fixed schedule), L19 (under-coverage under mismatch).
+- Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
+  as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under mismatch).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions
