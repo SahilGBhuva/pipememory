@@ -1,0 +1,333 @@
+{
+ "aggregate": [
+  {
+   "variant": "pre6",
+   "what": "six tests only (before the plan)",
+   "n": 500,
+   "covered90": 0.886,
+   "width90_log": 0.3226096975233239,
+   "err_sd_log": 0.10049313821418654,
+   "implied90_width": 0.33062242472467374,
+   "width_over_implied": 0.9757647195043638,
+   "mean_signed_log_err": -0.0014917129621953385,
+   "mean_abs_err_log": 0.08006847161568666,
+   "mean_ess": 72.675316,
+   "miss_low": 31,
+   "miss_high": 26
+  },
+  {
+   "variant": "flushes",
+   "what": "planned flushes only, no lab results",
+   "n": 500,
+   "covered90": 0.89,
+   "width90_log": 0.33971158714828803,
+   "err_sd_log": 0.10537764532209974,
+   "implied90_width": 0.34669245310970814,
+   "width_over_implied": 0.9798643844167815,
+   "mean_signed_log_err": -0.002944388228388015,
+   "mean_abs_err_log": 0.08404668975409993,
+   "mean_ess": 72.675316,
+   "miss_low": 25,
+   "miss_high": 30
+  },
+  {
+   "variant": "first",
+   "what": "one planned test (greedy first-ranked test only)",
+   "n": 494,
+   "covered90": 0.8947368421052632,
+   "width90_log": 0.2704130986032096,
+   "err_sd_log": 0.08420561117330909,
+   "implied90_width": 0.2770364607601869,
+   "width_over_implied": 0.9760920922148557,
+   "mean_signed_log_err": -0.002679039034731405,
+   "mean_abs_err_log": 0.0672727352135454,
+   "mean_ess": 49.18078542510121,
+   "miss_low": 23,
+   "miss_high": 29
+  },
+  {
+   "variant": "fixed",
+   "what": "fixed pair of extra tests (day 48 / 72 h, day 51 / 24 h), results used",
+   "n": 500,
+   "covered90": 0.86,
+   "width90_log": 0.24883208762043166,
+   "err_sd_log": 0.08124166154127209,
+   "implied90_width": 0.2672850664707852,
+   "width_over_implied": 0.9309614297049758,
+   "mean_signed_log_err": -0.0015256820632457103,
+   "mean_abs_err_log": 0.06475893589164695,
+   "mean_ess": 43.658716,
+   "miss_low": 33,
+   "miss_high": 37
+  },
+  {
+   "variant": "full",
+   "what": "the plan (usually two tests), results used, app path 300x90",
+   "n": 500,
+   "covered90": 0.856,
+   "width90_log": 0.24713264980122482,
+   "err_sd_log": 0.08025286318563246,
+   "implied90_width": 0.2640319198807308,
+   "width_over_implied": 0.9359953520500862,
+   "mean_signed_log_err": -0.002663795192456159,
+   "mean_abs_err_log": 0.06367000447049556,
+   "mean_ess": 43.615554,
+   "miss_low": 32,
+   "miss_high": 40
+  },
+  {
+   "variant": "full_big",
+   "what": "the plan, results used, 900x270 ensemble",
+   "n": 500,
+   "covered90": 0.874,
+   "width90_log": 0.25194703412912783,
+   "err_sd_log": 0.07846587084074812,
+   "implied90_width": 0.2581527150660613,
+   "width_over_implied": 0.9759612021305085,
+   "mean_signed_log_err": -0.002003426955633896,
+   "mean_abs_err_log": 0.06189702240672082,
+   "mean_ess": 140.01699320566075,
+   "miss_low": 31,
+   "miss_high": 32
+  },
+  {
+   "variant": "full_huge",
+   "what": "the plan, results used, 1800x540 ensemble",
+   "n": 500,
+   "covered90": 0.872,
+   "width90_log": 0.25151665989981997,
+   "err_sd_log": 0.07873215708548031,
+   "implied90_width": 0.25902879681123026,
+   "width_over_implied": 0.9709988348635815,
+   "mean_signed_log_err": -0.0025259847866787198,
+   "mean_abs_err_log": 0.06216700288828332,
+   "mean_ess": 279.48783891473545,
+   "miss_low": 32,
+   "miss_high": 32
+  },
+  {
+   "variant": "flush_big",
+   "what": "planned flushes only, 900x270 ensemble",
+   "n": 500,
+   "covered90": 0.896,
+   "width90_log": 0.3438974046593055,
+   "err_sd_log": 0.10424743587760894,
+   "implied90_width": 0.34297406403733344,
+   "width_over_implied": 1.0026921587338207,
+   "mean_signed_log_err": -0.0028339509155680663,
+   "mean_abs_err_log": 0.08324781014226454,
+   "mean_ess": 231.00461269142565,
+   "miss_low": 24,
+   "miss_high": 28
+  }
+ ],
+ "paired": [
+  {
+   "pair": "pre6 -> flushes",
+   "n": 500,
+   "both": 435,
+   "gained_b": 10,
+   "lost_b": 8,
+   "neither": 47,
+   "mcnemar_z": 0.47140452079103173
+  },
+  {
+   "pair": "flushes -> full",
+   "n": 500,
+   "both": 400,
+   "gained_b": 28,
+   "lost_b": 45,
+   "neither": 27,
+   "mcnemar_z": 1.9896995023342199
+  },
+  {
+   "pair": "full -> full_eng",
+   "n": 500,
+   "both": 428,
+   "gained_b": 0,
+   "lost_b": 0,
+   "neither": 72,
+   "mcnemar_z": 0.0
+  },
+  {
+   "pair": "full -> full_big",
+   "n": 500,
+   "both": 423,
+   "gained_b": 14,
+   "lost_b": 5,
+   "neither": 58,
+   "mcnemar_z": 2.0647416048350555
+  },
+  {
+   "pair": "full -> full_huge",
+   "n": 500,
+   "both": 422,
+   "gained_b": 14,
+   "lost_b": 6,
+   "neither": 58,
+   "mcnemar_z": 1.7888543819998317
+  },
+  {
+   "pair": "flushes -> full_big",
+   "n": 500,
+   "both": 407,
+   "gained_b": 30,
+   "lost_b": 38,
+   "neither": 25,
+   "mcnemar_z": 0.9701425001453319
+  },
+  {
+   "pair": "flush_big -> full_huge",
+   "n": 500,
+   "both": 409,
+   "gained_b": 27,
+   "lost_b": 39,
+   "neither": 25,
+   "mcnemar_z": 1.4770978917519928
+  },
+  {
+   "pair": "full -> fixed",
+   "n": 500,
+   "both": 424,
+   "gained_b": 6,
+   "lost_b": 4,
+   "neither": 66,
+   "mcnemar_z": 0.6324555320336759
+  },
+  {
+   "pair": "pre6 -> full",
+   "n": 500,
+   "both": 401,
+   "gained_b": 27,
+   "lost_b": 42,
+   "neither": 30,
+   "mcnemar_z": 1.805787796286538
+  },
+  {
+   "pair": "first -> full",
+   "n": 494,
+   "both": 412,
+   "gained_b": 11,
+   "lost_b": 30,
+   "neither": 41,
+   "mcnemar_z": 2.9673014758835152
+  }
+ ],
+ "by_second_duration": [
+  {
+   "second_h": 8.0,
+   "n": 152,
+   "cov_one_test": 0.9144736842105263,
+   "covered90": 0.8552631578947368,
+   "cov_big": 0.875,
+   "cov_huge": 0.881578947368421,
+   "width_flush": 0.35233280469519296,
+   "width90_log": 0.2387041415390049,
+   "width_big": 0.2465547812176751,
+   "mean_ess": 31.705592105263158,
+   "ess_big": 104.5874006029089,
+   "n_detected": 1.9407894736842106,
+   "miss_low": 11,
+   "miss_high": 11
+  },
+  {
+   "second_h": 24.0,
+   "n": 178,
+   "cov_one_test": 0.8876404494382022,
+   "covered90": 0.8314606741573034,
+   "cov_big": 0.8651685393258427,
+   "cov_huge": 0.8595505617977528,
+   "width_flush": 0.3460727864553645,
+   "width90_log": 0.24894974727045358,
+   "width_big": 0.2504042757252577,
+   "mean_ess": 45.16691011235955,
+   "ess_big": 146.8780678540657,
+   "n_detected": 1.9157303370786516,
+   "miss_low": 13,
+   "miss_high": 17
+  },
+  {
+   "second_h": 48.0,
+   "n": 130,
+   "cov_one_test": 0.8846153846153846,
+   "covered90": 0.9,
+   "cov_big": 0.9076923076923077,
+   "cov_huge": 0.9076923076923077,
+   "width_flush": 0.32419138887679255,
+   "width90_log": 0.2455546668939573,
+   "width_big": 0.24919831706037052,
+   "mean_ess": 57.36336153846154,
+   "ess_big": 185.1967535868636,
+   "n_detected": 1.9230769230769231,
+   "miss_low": 6,
+   "miss_high": 7
+  },
+  {
+   "second_h": 72.0,
+   "n": 33,
+   "cov_one_test": 0.8787878787878788,
+   "covered90": 0.8181818181818182,
+   "cov_big": 0.7878787878787878,
+   "cov_huge": 0.7878787878787878,
+   "width_flush": 0.28647430368532906,
+   "width90_log": 0.24080045395477503,
+   "width_big": 0.24753002273585328,
+   "mean_ess": 35.473636363636366,
+   "ess_big": 92.51248515747369,
+   "n_detected": 1.606060606060606,
+   "miss_low": 2,
+   "miss_high": 4
+  }
+ ],
+ "by_detections": [
+  {
+   "n_det_plan": 0,
+   "n": 12,
+   "covered90": 0.8333333333333334,
+   "cov_big": 0.9166666666666666,
+   "width90_log": 0.38316627746681825,
+   "mean_ess": 50.22833333333333
+  },
+  {
+   "n_det_plan": 1,
+   "n": 37,
+   "covered90": 0.8378378378378378,
+   "cov_big": 0.9459459459459459,
+   "width90_log": 0.2559638831902924,
+   "mean_ess": 41.65405405405406
+  },
+  {
+   "n_det_plan": 2,
+   "n": 451,
+   "covered90": 0.8580931263858093,
+   "cov_big": 0.8669623059866962,
+   "width90_log": 0.2427886161706647,
+   "mean_ess": 43.60052549889135
+  }
+ ],
+ "app_vs_engine_max_width_diff": 0.0007068698221233127,
+ "app_vs_engine_coverage_differences": 0,
+ "benchmark": {
+  "300x90": {
+   "scenarios": 27000,
+   "build_s": 0.21300745000007737,
+   "refit_ms": 8.046144000218192
+  },
+  "900x270": {
+   "scenarios": 243000,
+   "build_s": 0.6270315900001151,
+   "refit_ms": 66.17089599967585
+  },
+  "1800x540": {
+   "scenarios": 972000,
+   "build_s": 1.2904312709997612,
+   "refit_ms": 244.3810040003882
+  }
+ },
+ "verdict": "Control case, 500 truths, flag off: 90% coverage 0.890 with the planned flushes only, 0.856 after the planned results (app 300x90); 0.874 (900x270) and 0.872 (1800x540) on the same data. One planned test only 0.895; fixed extra pair 0.860.",
+ "seed": 20261212,
+ "n_truths": 500,
+ "runtime_s": 332.2506859302521,
+ "runtime_app_s": 158.80023884773254,
+ "runtime_engine_s": 173.45044708251953
+}
