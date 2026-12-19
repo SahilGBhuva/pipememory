@@ -116,7 +116,7 @@ Parameter ranges (K 21–27, D 0.2–6 × 10⁻⁹ cm²/s) and measured pipe geo
 
 The app has three modes: **EPA lab evidence** (real public lab data), **Field scenario** (a labelled simulated site) and **Custom investigation**, where you enter your own pipe and lab results.
 
-- **Inputs:** HDPE or PEX pipe dimensions (inner radius and wall, in cm), one row per flush (day, stagnation hours, result, detection limit, sampled or not) typed in or imported from a CSV ([template](https://pipememory.vercel.app/api/custom/template.csv)), units µg/L or mg/L, a forecast day and a lab budget.
+- **Inputs:** HDPE or PEX pipe dimensions (inner radius and wall, in cm), one row per flush (day, stagnation hours, result, detection limit, sampled or not) typed in or imported from a CSV ([template](https://pipememory.vercel.app/api/custom/template.csv)), units µg/L or mg/L, a forecast day and a lab budget. A checkbox can treat the wall thickness as uncertain: it is then drawn log-uniformly from 0.25× to 3× the entered value (off by default).
 - **Outputs:** competing histories, a rebound forecast with an interval for a 72-h stagnation starting on your forecast day, a budgeted plan of next tests, and a downloadable plan. Your values are labelled as your measurements; everything computed from them is simulated model output.
 - **Guardrails:** the analysis runs only after you confirm the complete flush and sampling history. It rejects non-polyethylene pipe, impossible dimensions, overlapping tests, missing detection limits and concentrations above benzene's solubility; non-detects are censored, never zero. It warns when the pipe is outside the measured lab range, when no modelled history fits (model mismatch) and when the horizon is long.
 - **Not validated in the field.** The diffusivity and partition coefficient are drawn from EPA's lab pipes, not measured for your line, and the physics assumes stagnant water between flushes. Under model mismatch our simulated benchmark's intervals usually miss the truth (see above). Results from your data are a model-based aid to choosing tests, not an assessment of your water.
@@ -127,7 +127,7 @@ The app has three modes: **EPA lab evidence** (real public lab data), **Field sc
 git clone https://github.com/SahilGBhuva/pipememory.git && cd pipememory
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --port 8010      # open http://localhost:8010
-.venv/bin/python -m pytest -q                        # 280 passed, 2 xfailed
+.venv/bin/python -m pytest -q                        # 284 passed, 2 xfailed
 ```
 
 - **Try:** the landing page at `/`, the instrument at `/app` (three modes, including Custom investigation), the guided tour at `/app?tour`, the 115-second walkthrough at `/app?cinema`.

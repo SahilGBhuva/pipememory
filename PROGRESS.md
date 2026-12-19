@@ -29,6 +29,8 @@ Evidence labels used everywhere:
 - App: `app.py` (FastAPI) + `webapp/service.py` + static front end in `web/`, three modes
   (EPA lab evidence, field scenario, custom investigation), CSV template, export.
 - README, limitations register (L1–L21), neglectedness audit, judge Q&A, submission materials, video.
+- App custom mode: optional wall-thickness uncertainty (wall drawn log-uniformly 0.25–3× the entered value; off by
+  default, so the fixed nominal wall is unchanged), with service, API and export tests.
 
 ## Verified results
 
@@ -53,13 +55,14 @@ Evidence labels used everywhere:
   (`results/continuous_wall_0.25-3.00.md`, `scripts/continuous_wall.py`). A narrower span (0.4–2.0) reached only
   0.80 at ×0.5. It is an opt-in set (`CONTINUOUS_WALL_STRUCTURES`); the default keeps point walls so old results
   stay comparable.
-- Tests: **280 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-14).
+- Tests: **284 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
 - **L17 (partly fixed):** with fixed wall members a truth at wall ×0.5 is under-covered (0.67) and mostly
-  unflagged. The new continuous wall member reaches 0.90 at ×0.5 and 0.77 at ×0.35, but very thin walls are
-  still under-covered. The default structure set does not include the continuous member yet.
+  unflagged.   The new continuous wall member reaches 0.90 at ×0.5 and 0.77 at ×0.35, but very thin walls are
+  still under-covered. The app exposes it as an opt-in in Custom investigation ("My wall thickness is uncertain");
+  the default structure set does not include the continuous member yet.
 - **L14:** EPA physics and parameters do not transfer to the independent Huang 2018 dataset.
 - **L18:** the planner does not beat the best fixed schedule chosen in hindsight.
 - **L19:** all strategies under-cover when the model is wrong; the mismatch warning is an imperfect safeguard.
@@ -68,5 +71,5 @@ Evidence labels used everywhere:
 
 ## Next actions (post-competition, not started)
 
-- Decide the direction: engine (L17 continuous wall thickness, L18 design quality), or write-up and release.
-- `CLAUDE.md` §6 still lists Streamlit; the app is FastAPI plus a static front end.
+- Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
+- Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
