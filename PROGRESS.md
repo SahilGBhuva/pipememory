@@ -77,7 +77,16 @@ Evidence labels used everywhere:
   Widths: control 0.354 → 0.377 / 0.408 / 0.427, noise 0.348 → 0.565 / 0.500 / 0.661. Fit time per analysis 12.2 ms →
   19.0 / 25.0 / 45.5 ms (reference: fixed sigma ×2 gives 0.99 / 0.90 / 0.81 with control width 0.654). Mean sigma in
   the noise case 0.259 vs true 0.30 (`results/noise_scale_study.md`, `scripts/noise_scale_study.py`).
-- Tests: **288 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+- **[SYN] Noise-scale checkbox in Custom investigation (2026-12-19):** `adaptive_sigma` wired through the web API
+  (default false), `custom_analyze`, the result note, the export and the Custom investigation checkbox "Estimate the
+  lab noise level from my results"; Student-t stays engine-only. Same method as L19, run through the app's own
+  `custom_analyze` (budget 0 for the forecast; the day-51 evaluation flush passed as an unsampled row), 100 truths
+  per case. 90% coverage, off → on: control 0.88 → 0.89 (1 gained, 0 lost; width 0.354 → 0.377, mean sigma 0.161),
+  2× noise 0.63 → 0.78 (15 gained, 0 lost; width 0.348 → 0.565, sigma 0.259, raised in 83% of truths), flowing use
+  0.27 → 0.70 (43 gained, 0 lost; width 0.225 → 0.610, sigma 0.364, raised in 97%), all five 0.37 → 0.77. No truth
+  lost coverage in any scenario. Clean time per forecast-only call 26.6 → 34.8 ms; with the budget-3 plan
+  218 → 227 ms (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
+- Tests: **293 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
@@ -95,11 +104,12 @@ Evidence labels used everywhere:
   fires in 59% of the all-five case; coverage is 0.39 when it fires and 0.32 when it does not. Options that need a
   decision (not implemented, defaults unchanged): (a) use the existing 7-structure mixture (app default or
   opt-in): control 0.88 → 0.90, flowing use 0.27 → 0.88, all five 0.37 → 0.60; costs 7× draws and +19% interval
-  width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) noise-scale options, experimented
-  (`results/noise_scale_study.md`): `adaptive_sigma=True` raises 90% coverage 0.63 → 0.78 at 2× noise and 0.27 → 0.70 at
-  flowing use while the control stays 0.89 (was 0.88; width +6.5%), at 1.56× the fit time; Student-t (df 4) alone gives
-  0.77 / 0.52; both give 0.83 / 0.75 at 2.4× the time. Recommended candidate: the residual-sigma flag (default off); it
-  needs a decision before any default or app use (the Designer still assumes normal noise); (c) widen
+  width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) noise scale, now an opt-in checkbox in
+  Custom investigation (off by default; `results/adaptive_sigma_option.md`, `results/noise_scale_study.md`): the
+  residual-sigma estimate raises 90% coverage 0.63 → 0.78 at 2× noise and 0.27 → 0.70 at flowing use while the control
+  stays 0.89 (was 0.88; width +6.5%); no truth lost coverage. Student-t (df 4) alone gives 0.77 / 0.52 and the combined
+  version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. The Designer still assumes normal noise. A
+  decision is needed on whether the checkbox stays an experiment or becomes the default; (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
   to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
@@ -109,4 +119,4 @@ Evidence labels used everywhere:
 
 - Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
 - Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
-- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). Recommendation for the noise-scale option: residual-sigma flag.
+- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). The residual-sigma option is implemented as an opt-in checkbox in Custom investigation (off by default); decision: keep it as an experiment or make it the default.
