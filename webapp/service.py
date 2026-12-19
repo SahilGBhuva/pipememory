@@ -207,10 +207,11 @@ def _marginal_hists(ens, bins=24) -> dict:
     return out
 
 
-def _diag(diag, ens, dl):
+def _diag(diag, ens, dl, plan_sigma=None):
     return dict(n_obs=diag.n_obs, ess=_r(diag.ess), ess_grid=_r(diag.ess_grid), n_scenarios=ens.n_scenarios,
                 n_phys=ens.n_phys, best_chi2=_r(diag.best_chi2), chi2_threshold=_r(diag.chi2_threshold),
-                mismatch=diag.mismatch, warnings=list(diag.warnings), sigma=_r(diag.sigma_used), dl=dl)
+                mismatch=diag.mismatch, warnings=list(diag.warnings), sigma=_r(diag.sigma_used),
+                plan_sigma=_r(diag.sigma_used if plan_sigma is None else plan_sigma), dl=dl)
 
 
 def _plan_meta(plan):
@@ -678,7 +679,9 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
     schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
     (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L.
-    adaptive_sigma=True (custom option, L19) estimates sigma from the residuals of a first fit and refits."""
+    adaptive_sigma=True (custom option, L19) estimates sigma from the residuals of a first fit and refits; the
+    estimated sigma is also used to score candidate tests in the sampling plan (the Designer). With the flag off
+    both use SIGMA."""
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     # Every flush must be in the schedule (executed); only sampled tests carry data.
     # Omitting unsampled flushes biases the history and can hide model mismatch.
@@ -687,6 +690,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
         raise ValueError("At least one test must have been sampled (a value or a non-detect).")
     diag = update(ens, [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s], SIGMA,
                   executed=tests_obs, adaptive_sigma=adaptive_sigma)
+    plan_sigma = diag.sigma_used if adaptive_sigma else SIGMA  # the plan scores next tests with the same noise level
     w = ens.weights()
     executed = check_schedule(tests_obs)
     now = max(t.t_sample for t in executed)
@@ -703,7 +707,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
 
     cand = [StagnationTest(float(a), float(b)) for a in starts for b in FIELD_TAUS
             if a >= now - 1e-9 and a + b <= window_end + 1e-9]
-    des = Designer(ens, qoi, SIGMA, dl_future, n_particles=1000, n_futures=150, seed=seed,
+    des = Designer(ens, qoi, plan_sigma, dl_future, n_particles=1000, n_futures=150, seed=seed,
                    objective=objective, threshold=threshold if objective == "exceed" else None)
     plan_out, candidates, strategies, plan_meta = [], [], [], {}
     if cand and budget > 0:
@@ -745,7 +749,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
                  prior_quantiles=_qd(weighted_quantiles(Pq, _uniform(ens), QUANTS)),
                  p_exceed=_r(p_exc), threshold=threshold),
         objective=objective, current_objective=_r(des.expected_objective([])), now=now,
-        diagnostics=_diag(diag, ens, dl_future),
+        diagnostics=_diag(diag, ens, dl_future, plan_sigma=plan_sigma),
         marginals=parameter_marginals(ens), marginal_hists=_marginal_hists(ens),
         histories=_histories(ens, Uobs),
         candidates=candidates, plan=plan_out, plan_meta=plan_meta, budget=budget, strategies=strategies,
@@ -832,7 +836,7 @@ WALL_UNCERTAINTY_ASSUMPTION = ("Pipe wall thickness is treated as uncertain (opt
 ADAPTIVE_SIGMA_ASSUMPTION = ("Lab error scale (sigma) is estimated from the residuals of the entered results (option "
                              "chosen by the user): the fit starts at sigma = 0.15, raises it when the detected results "
                              "scatter more around a first fit (never lowers it; at least 3 detected results needed), and "
-                             "fits again.")
+                             "fits again. The same sigma is used when the plan scores candidate tests.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
