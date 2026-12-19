@@ -1,0 +1,88 @@
+{
+ "aggregate": [
+  {
+   "wall": 0.35,
+   "ensemble": "continuous_wall",
+   "n": 30,
+   "coverage90": 0.7666666666666667,
+   "mean_width90_log": 0.449378089860543,
+   "mean_abs_err_log_qoi": 0.15261445455086553,
+   "any_flag": 0.5,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.36666666666666664,
+   "p_continuous_member": 0.42370238442729946
+  },
+  {
+   "wall": 0.35,
+   "ensemble": "fixed_walls",
+   "n": 30,
+   "coverage90": 0.43333333333333335,
+   "mean_width90_log": 0.35897452419585724,
+   "mean_abs_err_log_qoi": 0.43084678554925954,
+   "any_flag": 0.4666666666666667,
+   "mismatch_flag": 0.16666666666666666,
+   "structure_flag": 0.3333333333333333,
+   "p_continuous_member": NaN
+  },
+  {
+   "wall": 0.5,
+   "ensemble": "continuous_wall",
+   "n": 30,
+   "coverage90": 0.9,
+   "mean_width90_log": 0.5788161048513235,
+   "mean_abs_err_log_qoi": 0.15664227230731206,
+   "any_flag": 0.4,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.26666666666666666,
+   "p_continuous_member": 0.25750679619800726
+  },
+  {
+   "wall": 0.5,
+   "ensemble": "fixed_walls",
+   "n": 30,
+   "coverage90": 0.6666666666666666,
+   "mean_width90_log": 0.4926442232177984,
+   "mean_abs_err_log_qoi": 0.19752154971985847,
+   "any_flag": 0.4,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.26666666666666666,
+   "p_continuous_member": NaN
+  },
+  {
+   "wall": 2.5,
+   "ensemble": "continuous_wall",
+   "n": 30,
+   "coverage90": 0.9,
+   "mean_width90_log": 0.4700457344145692,
+   "mean_abs_err_log_qoi": 0.08824633415512012,
+   "any_flag": 0.1,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.0,
+   "p_continuous_member": 0.13385021308335002
+  },
+  {
+   "wall": 2.5,
+   "ensemble": "fixed_walls",
+   "n": 30,
+   "coverage90": 0.9,
+   "mean_width90_log": 0.4535277029753803,
+   "mean_abs_err_log_qoi": 0.08640119124193069,
+   "any_flag": 0.13333333333333333,
+   "mismatch_flag": 0.0,
+   "structure_flag": 0.0,
+   "p_continuous_member": NaN
+  }
+ ],
+ "runtime_s": 248.79520988464355,
+ "seed": 20261214,
+ "n_truths": 30,
+ "wall_factors": [
+  0.35,
+  0.5,
+  2.5
+ ],
+ "wall_span": [
+  0.25,
+  3.0
+ ]
+}
