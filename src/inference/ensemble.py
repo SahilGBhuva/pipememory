@@ -132,6 +132,8 @@ class Ensemble:
     lamF: np.ndarray = None        # (P, n-1) wall-only eigenvalues with water held at 0 (flowing clean water)
     WF: np.ndarray = None          # (P, n-1, n-1) wall-only eigenvectors, WF^T diag(vol) WF = I
     wall_factor: np.ndarray = None  # (P,) wall thickness relative to the nominal geometry (1.0 when fixed)
+    flow_frac: np.ndarray = None   # (P,) float in [0, 1]: filled fraction of each gap in flowing use (optional)
+    flow_order: str = "first"      # "first" / "last": flowing part at gap start / end (for flow_frac)
 
     @property
     def n_phys(self) -> int:
@@ -157,16 +159,34 @@ class Ensemble:
         fl = None if self.flow is None else np.asarray(self.flow[sel], bool)
         if fl is not None and not fl.any():
             fl = None
+        ff = None if self.flow_frac is None else np.asarray(self.flow_frac[sel], float)
         for x in order:
             if x.t_start > t:
                 dt = x.t_start - t
-                zf = None
-                if fl is not None:  # flowing draws: wall diffuses with the water held at 0
-                    idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
-                    zf = self._flow_gap(idx, z[fl], dt)
-                z = z * np.exp(lam * dt)
-                if zf is not None:
-                    z[fl] = zf
+                if ff is not None:  # fractional flowing use: part of the gap flowing (water at 0), rest stagnant
+                    pos = ff > 0
+                    if draws is None:
+                        f_idx = np.flatnonzero(pos)
+                        f_dt = dt * ff[f_idx]
+                    else:
+                        f_idx = np.asarray(draws)[pos]
+                        f_dt = dt * np.asarray(self.flow_frac)[f_idx]
+                    if self.flow_order == "last":  # stagnant first, then flowing at the end of the gap
+                        z = z * np.exp(lam * (dt * (1.0 - ff))[:, None])
+                        if f_idx.size:
+                            z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                    else:  # flowing first, then stagnant for the rest of the gap
+                        if f_idx.size:
+                            z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                        z = z * np.exp(lam * (dt * (1.0 - ff))[:, None])
+                else:
+                    zf = None
+                    if fl is not None:  # flowing draws: wall diffuses with the water held at 0
+                        idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
+                        zf = self._flow_gap(idx, z[fl], dt)
+                    z = z * np.exp(lam * dt)
+                    if zf is not None:
+                        z[fl] = zf
             z = z - c0 * np.einsum("pn,pn->p", W0, z)[:, None]  # flush: water -> 0
             z = z * np.exp(lam * x.tau)
             out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
@@ -182,7 +202,9 @@ class Ensemble:
         x = np.einsum("pij,pj->pi", W, z)               # physical state [Cw, Cp]
         xw = x[:, 1:]
         zf = np.einsum("pji,pj->pi", WF, Mv[:, 1:] * xw)  # wall eigen-coordinates
-        xw = np.einsum("pij,pj->pi", WF, zf * np.exp(lamF * dt))
+        dt = np.asarray(dt, dtype=float)
+        dec = np.exp(lamF * dt) if dt.ndim == 0 else np.exp(lamF * dt[:, None])
+        xw = np.einsum("pij,pj->pi", WF, zf * dec)
         x = np.concatenate([np.zeros((x.shape[0], 1)), xw], axis=1)
         return np.einsum("pji,pj->pi", W, Mv * x)        # back to stagnation eigen-coordinates
 
@@ -234,16 +256,23 @@ def _draw_operator(m: WallModel, T_exp: float, mode: str):
 
 def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 90,
                    seed: int = 0, n_cells: int = 30, outer_bc: str = "sink", between: str = "stagnant",
-                   wall_factor_range=None) -> Ensemble:
+                   wall_factor_range=None, flow_fraction_range=None, flow_order: str = "first") -> Ensemble:
     """Latin-hypercube physics draws x log-spaced concentration grid.
 
     between: "stagnant" (default; the paper's validated condition: line stands between flushes) or "flow"
     (line in normal use between tests: inner water held at 0; OUTSIDE the paper's validated conditions).
     wall_factor_range: (low, high) wall thickness relative to the nominal geometry, log-uniform, drawn as a
     fourth Latin-hypercube dimension. None (default) keeps the nominal wall. A continuous wall parameter
-    covers pipes thinner or thicker than any fixed structural member (limitation L17)."""
+    covers pipes thinner or thicker than any fixed structural member (limitation L17).
+    flow_fraction_range: optional (low, high) with 0 <= low <= high <= 1. When given (and between stays
+    "stagnant"), each physics draw gets a flowing fraction f of EVERY gap between tests, drawn uniform on the
+    range as an extra Latin-hypercube dimension: the flowing part (water held at 0) comes first when
+    flow_order="first" or last when flow_order="last", and the rest of the gap is stagnant. None (default)
+    keeps every gap fully stagnant (or fully flowing with between="flow")."""
     if between not in ("stagnant", "flow"):
         raise ValueError("between must be 'stagnant' or 'flow'.")
+    if flow_order not in ("first", "last"):
+        raise ValueError("flow_order must be 'first' or 'last'.")
     prior = prior or Prior()
     prior.validate()
     if n_phys < 2 or n_conc < 2:
@@ -252,16 +281,28 @@ def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: i
         lo_w, hi_w = wall_factor_range
         if not (np.isfinite(lo_w) and np.isfinite(hi_w) and 0 < lo_w <= hi_w):
             raise ValueError("wall_factor_range must satisfy 0 < low <= high.")
-    lhs = qmc.LatinHypercube(d=4 if wall_factor_range else 3, seed=seed).random(n_phys)
+    if flow_fraction_range is not None:
+        if between == "flow":
+            raise ValueError("flow_fraction_range cannot be combined with between='flow'.")
+        lo_f, hi_f = flow_fraction_range
+        if not (np.isfinite(lo_f) and np.isfinite(hi_f) and 0 <= lo_f <= hi_f <= 1):
+            raise ValueError("flow_fraction_range must satisfy 0 <= low <= high <= 1.")
+        d_lhs = 3 + (1 if wall_factor_range else 0) + 1
+    else:
+        d_lhs = 3 + (1 if wall_factor_range else 0)
+    lhs = qmc.LatinHypercube(d=d_lhs, seed=seed).random(n_phys)
     lD, hD = np.log(prior.D_cm2_s)
     lT, hT = np.log(prior.T_exp_days)
     D = np.exp(lD + lhs[:, 0] * (hD - lD))
     K = prior.K[0] + lhs[:, 1] * (prior.K[1] - prior.K[0])
     T = np.exp(lT + lhs[:, 2] * (hT - lT))
+    col = 3
     if wall_factor_range:
-        wf = np.exp(np.log(lo_w) + lhs[:, 3] * (np.log(hi_w) - np.log(lo_w)))
+        wf = np.exp(np.log(lo_w) + lhs[:, col] * (np.log(hi_w) - np.log(lo_w)))
+        col += 1
     else:
         wf = np.ones(n_phys)
+    ff = lo_f + lhs[:, col] * (hi_f - lo_f) if flow_fraction_range is not None else None
     conc = np.exp(np.linspace(np.log(prior.C_exp[0]), np.log(prior.C_exp[1]), n_conc))
     ops = [_draw_operator(WallModel(PipeGeometry(geometry.inner_radius_cm, geometry.wall_thickness_cm * wf[i]),
                                     cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5,
@@ -269,7 +310,8 @@ def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: i
     lam, W, W0, c0, z0, soak, Mv, lamF, WF = (np.array(x) for x in zip(*ops))
     ens = Ensemble(np.column_stack([D, K, T]), conc, geometry, prior, lam, W, W0, c0, z0, soak)
     ens.Mv, ens.lamF, ens.WF = Mv, lamF, WF
-    ens.flow = np.full(n_phys, bool(between == "flow"))
+    ens.flow = None if ff is not None else np.full(n_phys, bool(between == "flow"))
+    ens.flow_frac, ens.flow_order = ff, flow_order
     ens.log_w = np.zeros((n_phys, n_conc))
     ens.wall_factor = wf
     return ens
@@ -315,11 +357,20 @@ def build_structural_ensemble(geometry: PipeGeometry, prior: Prior | None = None
         parts.append(build_ensemble(g, pr, n_phys=n_phys_per, n_conc=n_conc, seed=seed + 7919 * i,
                                     n_cells=n_cells, outer_bc=st.get("outer_bc", "sink"),
                                     between=st.get("between", "stagnant"),
-                                    wall_factor_range=st.get("wall_span")))
+                                    wall_factor_range=st.get("wall_span"),
+                                    flow_fraction_range=st.get("flow_fraction_range"),
+                                    flow_order=st.get("flow_order", "first")))
     cat = lambda k: np.concatenate([getattr(e, k) for e in parts])
     ens = Ensemble(cat("phys"), parts[0].conc, geometry, prior, cat("lam"), cat("W"), cat("W0"), cat("c0"),
                    cat("z0"), cat("soak_unit"))
-    ens.Mv, ens.lamF, ens.WF, ens.flow = cat("Mv"), cat("lamF"), cat("WF"), cat("flow")
+    ens.Mv, ens.lamF, ens.WF = cat("Mv"), cat("lamF"), cat("WF")
+    if any(e.flow_frac is not None for e in parts):
+        ens.flow = None
+        ens.flow_frac = np.concatenate([e.flow_frac if e.flow_frac is not None else np.where(e.flow, 1.0, 0.0)
+                                        for e in parts])
+        ens.flow_order = next(e.flow_order for e in parts if e.flow_frac is not None)
+    else:
+        ens.flow, ens.flow_frac = cat("flow"), None
     ens.wall_factor = cat("wall_factor")
     ens.log_w = np.zeros((ens.n_phys, ens.conc.size))
     ens.struct = np.repeat(np.arange(len(structures)), n_phys_per)

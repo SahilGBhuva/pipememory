@@ -388,3 +388,80 @@ def test_continuous_wall_structure_member():
     assert e.wall_factor.size == e.n_phys
     assert np.allclose(e.wall_factor[e.struct == 0], 1.0)  # the fixed members still use the nominal wall
     assert np.ptp(e.wall_factor[e.struct == len(CONTINUOUS_WALL_STRUCTURES) - 1]) > 1.0
+
+
+def test_flow_fraction_endpoints_match_stagnant_and_flow():
+    """Optional fractional flowing use: f=0 is exactly stagnant and f=1 is exactly full-gap flow."""
+    from copy import copy
+    sched = [StagnationTest(0, 3), StagnationTest(10, 1), StagnationTest(30, 3)]
+    stag = build_ensemble(GEOM, Prior(), n_phys=4, n_conc=3, seed=4)
+    flow = build_ensemble(GEOM, Prior(), n_phys=4, n_conc=3, seed=4, between="flow")
+    assert stag.flow_frac is None and stag.flow_order == "first"  # defaults unchanged
+
+    def with_frac(ens, f, order):
+        e = copy(ens)
+        e.flow = None
+        e.flow_frac = np.full(e.n_phys, float(f))
+        e.flow_order = order
+        return e
+
+    p_stag = stag.unit_predict(sched)
+    p_flow = flow.unit_predict(sched)
+    for order in ("first", "last"):
+        np.testing.assert_allclose(with_frac(stag, 0.0, order).unit_predict(sched), p_stag, rtol=1e-12)
+        np.testing.assert_allclose(with_frac(flow, 1.0, order).unit_predict(sched), p_flow, rtol=1e-12)
+    # a half-flowing gap depends on whether flow is first or last
+    a = with_frac(stag, 0.5, "first").unit_predict(sched)
+    b = with_frac(stag, 0.5, "last").unit_predict(sched)
+    assert np.max(np.abs(a - b) / np.maximum(p_stag, 1e-30)) > 0.01
+
+
+def test_flow_fraction_matches_independent_simulator():
+    """The fractional-flow draw f is applied at the end of each gap: stagnant (1-f)dt, then flow f*dt."""
+    from src.inference.ensemble import build_ensemble as be
+    e = be(GEOM, Prior(), n_phys=4, n_conc=3, seed=4, flow_fraction_range=(0.0, 1.0), flow_order="last")
+    assert e.flow is None and e.flow_frac is not None and e.flow_frac.size == 4
+    assert 0 <= e.flow_frac.min() < e.flow_frac.max() <= 1
+    sched = [StagnationTest(0, 3), StagnationTest(10, 1), StagnationTest(30, 3)]
+    U = e.unit_predict(sched)
+    D, K, T = e.phys[0]
+    f = float(e.flow_frac[0])
+    m = WallModel(GEOM, cm2s_to_cm2day(D), K, n_cells=30, grid_stretch=1.5, outer_bc="sink")
+    s = PipeState(m)
+    s.expose(1.0, T)
+    s.flush()
+    t, ref = 0.0, []
+    for x in sched:
+        if x.t_start > t:
+            gap = x.t_start - t
+            if gap * (1 - f) > 0:
+                s.stagnate(gap * (1 - f))
+            if gap * f > 0:
+                s.expose(0.0, gap * f)
+        s.flush()
+        s.stagnate(x.tau)
+        ref.append(s.Cw)
+        t = x.t_sample
+    np.testing.assert_allclose(U[0], ref, rtol=1e-4)
+
+
+def test_flow_fraction_validation_and_structural_mixture():
+    for bad in ((-0.1, 0.5), (0.2, 0.1), (0.0, 1.1), (float("nan"), 1.0)):
+        with pytest.raises(ValueError, match="flow_fraction_range"):
+            build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, flow_fraction_range=bad)
+    with pytest.raises(ValueError, match="cannot be combined"):
+        build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, between="flow", flow_fraction_range=(0.0, 1.0))
+    with pytest.raises(ValueError, match="flow_order"):
+        build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, flow_order="middle")
+    stag = dict(name="stagnant gaps", mode="held", outer_bc="sink", wall_factor=1.0)
+    full = dict(name="full-gap flow", mode="held", outer_bc="sink", wall_factor=1.0, between="flow")
+    part = dict(name="partial flow fraction", mode="held", outer_bc="sink", wall_factor=1.0,
+                flow_fraction_range=(0.0, 1.0), flow_order="last")
+    e = build_structural_ensemble(GEOM, Prior(), structures=[stag, full, part], n_phys_per=8, n_conc=6, seed=3)
+    assert e.n_phys == 24 and e.struct is not None and len(structure_posterior(e)) == 3
+    assert e.flow is None and e.flow_frac is not None and e.flow_order == "last"
+    assert np.all(e.flow_frac[e.struct == 0] == 0.0) and np.all(e.flow_frac[e.struct == 1] == 1.0)
+    fp = e.flow_frac[e.struct == 2]
+    assert fp.min() >= 0 and fp.max() <= 1 and np.ptp(fp) > 0.2
+    pred = e.unit_predict([StagnationTest(0, 3), StagnationTest(10, 3)])
+    assert np.all(np.isfinite(pred)) and pred.shape == (24, 2)

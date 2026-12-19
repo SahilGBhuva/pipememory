@@ -117,7 +117,26 @@ Evidence labels used everywhere:
   (flowing), 0.77 → 0.77 (all five), 11 gained and 2 lost overall; the sigma estimate runs on the same 900×270
   ensemble and the plan uses the fitted sigma with it. Time per 2× noise call: forecast only 32.8 → 243.2 ms,
   budget-3 285 → 510 ms (`results/large_ensemble_option.md`, `scripts/large_ensemble_option.py`).
-- Tests: **300 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+- **[SYN] Flowing-use case: cause and opt-in fix (L19 flow follow-up, 2026-12-19):** on the L19 flowing-use truth
+  (`flow_between`: clean water flows in every gap between tests; tests themselves stagnant 72-h draws), the
+  default model's 90% coverage is 0.27 (300×90; 0.38 with 900×270) with width 0.225 vs 0.80 implied, abs error
+  0.204, mismatch flag 55%. Cause: wrong profile shape (stagnant gaps assumed). Errors are both off-centre
+  (re-centred coverage 0.23) and too narrow (width-only coverage 0.28), misses on both sides. A full-gap flow oracle
+  restores coverage 0.91, width 0.435, abs error 0.091, mismatch 0%. Shape variants: default covers 0.54 when flow
+  stops part-way through each gap, 0.45 when it starts part-way and 0.34 for a rising ramp. Four candidate fixes
+  (100 truths, seed 20261212, option off/on; order small off, small on, large off, large on): flow_mix
+  (stagnant+full flow) flow 0.90/0.90/0.91/0.91, control 0.85/0.87/0.90/0.90; flow_frac_only (uniform f, no
+  stagnant point) flow 0.86/0.86/0.89/0.89, control 0.69/0.71/0.75/0.76; flow_stag_frac (stagnant+fraction) flow
+  0.80/0.81/0.87/0.87, control 0.86/0.88/0.89/0.90; flow_mix3 (stagnant+full flow+unknown fraction f~U(0,1) of each
+  gap) flow 0.90/0.90/0.91/0.91, control 0.90/0.90/0.91/0.91. Kept flow_mix3: flow stop/start 0.86/0.93; a ramp
+  still fails (0.46 vs 0.34 default; best candidate 0.51) because the flow fraction is constant across gaps. Wired
+  as opt-in `flow_uncertain` (default false; checkbox "Water may have flowed between tests (normal use)"; API
+  field, assumption text, status/detail notes, export, diagnostics `structures` and `mean_flow_fraction`). Engine
+  support is opt-in (`build_ensemble(..., flow_fraction_range=(lo,hi), flow_order='first'|'last')`; default None
+  unchanged, f=0 equals stagnant and f=1 equals full-gap flow). Old numeric fields unchanged when off; combines with
+  `adaptive_sigma`, `large_ensemble` and `wall_uncertain` (wall span inside each structure).
+  (`results/flow_case_study.md`, `scripts/flow_case_study.py`; 700 jobs, 100 truths, 7,700 rows, 382 s).
+- Tests: **308 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
@@ -143,7 +162,12 @@ Evidence labels used everywhere:
   tests with the fitted sigma; off keeps 0.15. A decision is needed on whether the checkbox stays an experiment or
   becomes the default. A second opt-in checkbox (larger history ensemble 900×270, off by default;
   `results/large_ensemble_option.md`) raises control 0.88 → 0.91 and flowing 0.27 → 0.38, and with the noise
-  option on adds 11 gained / 2 lost across the 7 cases; a decision is also needed on whether it stays opt-in. The
+  option on adds 11 gained / 2 lost across the 7 cases; a decision is also needed on whether it stays opt-in. A
+  third opt-in checkbox (flowing use between tests, off by default; `results/flow_case_study.md`) mixes stagnant
+  gaps, full-gap flow and an unknown flowing fraction f~U(0,1) estimated from the data: flow 0.27 → 0.90 and
+  control 0.88 → 0.90 at 300×90 (0.38 → 0.91 and 0.91 → 0.91 at 900×270), unchanged with adaptive sigma on; flow
+  stop/start 0.86/0.93, but a flow that ramps over time still under-covers (0.46) and needs a time-varying flow
+  model; decision needed on whether it stays opt-in. The
   small control drop after the plan is mostly the resolution of the fixed 300x90 ensemble, not the plan
   (`results/plan_control_drop.md`); (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
@@ -155,4 +179,4 @@ Evidence labels used everywhere:
 
 - Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
 - Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
-- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). The residual-sigma option and the larger-ensemble option are implemented as opt-in checkboxes in Custom investigation (off by default); decision: keep them as experiments or make them the default.
+- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). The residual-sigma option, the larger-ensemble option and the flowing-use option are implemented as opt-in checkboxes in Custom investigation (off by default); decision: keep them as experiments or make them the default, and whether to add a time-varying flow model for ramps.

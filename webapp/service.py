@@ -28,8 +28,9 @@ import csv
 
 import numpy as np
 
-from src.inference.ensemble import (SOAK, WALL_SPAN, Prior, StagnationTest, build_ensemble, check_schedule,
-                                    lab_chain_tests, parameter_marginals, update, weighted_quantiles)
+from src.inference.ensemble import (SOAK, WALL_SPAN, Prior, StagnationTest, build_ensemble,
+                                    build_structural_ensemble, check_schedule, lab_chain_tests,
+                                    parameter_marginals, structure_posterior, update, weighted_quantiles)
 from src.optimization import design as D_
 from src.optimization.design import Designer
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day
@@ -211,11 +212,19 @@ def _marginal_hists(ens, bins=24) -> dict:
 
 def _diag(diag, ens, dl, plan_sigma=None):
     n_conc = len(ens.conc)
-    return dict(n_obs=diag.n_obs, ess=_r(diag.ess), ess_grid=_r(diag.ess_grid), n_scenarios=ens.n_scenarios,
-                n_phys=ens.n_phys, n_conc=n_conc, ensemble=f"{ens.n_phys}x{n_conc}",
-                best_chi2=_r(diag.best_chi2), chi2_threshold=_r(diag.chi2_threshold),
-                mismatch=diag.mismatch, warnings=list(diag.warnings), sigma=_r(diag.sigma_used),
-                plan_sigma=_r(diag.sigma_used if plan_sigma is None else plan_sigma), dl=dl)
+    out = dict(n_obs=diag.n_obs, ess=_r(diag.ess), ess_grid=_r(diag.ess_grid), n_scenarios=ens.n_scenarios,
+               n_phys=ens.n_phys, n_conc=n_conc, ensemble=f"{ens.n_phys}x{n_conc}",
+               best_chi2=_r(diag.best_chi2), chi2_threshold=_r(diag.chi2_threshold),
+               mismatch=diag.mismatch, warnings=list(diag.warnings), sigma=_r(diag.sigma_used),
+               plan_sigma=_r(diag.sigma_used if plan_sigma is None else plan_sigma), dl=dl)
+    if ens.struct is not None:
+        sp = structure_posterior(ens)
+        wp = ens.weights().sum(axis=1)
+        f_eff = (np.asarray(ens.flow_frac, float) if ens.flow_frac is not None
+                 else np.where(np.asarray(ens.flow, bool), 1.0, 0.0))
+        out["structures"] = {nm: _r(v) for nm, v in sp.items()}
+        out["mean_flow_fraction"] = _r(float(wp @ f_eff))
+    return out
 
 
 def _plan_meta(plan):
@@ -848,6 +857,15 @@ LARGE_ENSEMBLE_ASSUMPTION = ("Options chosen by the user: the forecast and the s
                              "default is 300 x 90 = 27,000). It takes longer to build and to refit and gives a better "
                              "calibrated 90% interval (about 1.6% wider in the control case and more in the simulated "
                              "mismatch cases).")
+# Opt-in (L19 flow follow-up): the line may have been used (clean-water flow) between tests. Equal prior weight over
+# three structures: stagnant gaps (default), full-gap flow (existing engine structure), and partial flow with an
+# unknown fraction f ~ U(0,1) of each gap (at the end of the gap), estimated from the entered results.
+FLOW_UNCERTAINTY_ASSUMPTION = (
+    "Water may have been used between tests (option chosen by the user): the model averages over three equal-weight "
+    "alternatives: (1) stagnant gaps (the default assumption), (2) clean-water flowing use for the whole gap, and "
+    "(3) stagnant first then flowing for an unknown fraction of each gap (drawn uniformly from 0 to 1 and estimated "
+    "from the entered results). Flowing use is outside the conditions the EPA physics was validated for, and a flow "
+    "that changes over time is not modelled.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
@@ -894,16 +912,28 @@ def _check_no_overlap(observations):
 
 @lru_cache(maxsize=8)
 def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncertain: bool = False,
-                     n_conc: int = N_CONC):
-    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=n_conc, seed=seed, n_cells=N_CELLS,
+                     n_conc: int = N_CONC, flow_uncertain: bool = False):
+    geom = PipeGeometry(ra, wall)
+    if flow_uncertain:
+        span = {"wall_span": WALL_SPAN} if wall_uncertain else {}
+        base = dict(mode="held", outer_bc="sink", wall_factor=1.0)
+        structures = [
+            dict(name="stagnant gaps (default)", **base, **span),
+            dict(name="full-gap flowing use", between="flow", **base, **span),
+            dict(name="partial flowing use (fraction of each gap)", flow_fraction_range=(0.0, 1.0), flow_order="last",
+                 **base, **span),
+        ]
+        return build_structural_ensemble(geom, FIELD_PRIOR, structures=structures, n_phys_per=int(n_phys) // 3,
+                                         n_conc=n_conc, seed=seed, n_cells=N_CELLS)
+    return build_ensemble(geom, FIELD_PRIOR, n_phys=n_phys, n_conc=n_conc, seed=seed, n_cells=N_CELLS,
                           wall_factor_range=WALL_SPAN if wall_uncertain else None)
 
 
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
-                   adaptive_sigma: bool = False, large_ensemble: bool = False, n_phys: int = 300,
-                   seed: int = 0) -> dict:
+                   adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
+                   n_phys: int = 300, seed: int = 0) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
@@ -916,11 +946,17 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     large_ensemble=False (default) keeps the 300x90 scenario ensemble (27,000 scenarios). True uses the larger
     900x270 ensemble (243,000 scenarios) for the forecast, the sampling plan and the diagnostics. It is slower and
     gives a better calibrated 90% interval. It combines with adaptive_sigma: sigma is estimated and fitted on the
-    same larger ensemble, and the plan uses the fitted sigma with that ensemble."""
+    same larger ensemble, and the plan uses the fitted sigma with that ensemble.
+
+    flow_uncertain=False (default) keeps the line stagnant between tests. True mixes three equal-weight structures:
+    stagnant gaps, full-gap flowing use, and flowing use for an unknown fraction of each gap (uniform 0..1, applied
+    at the end of the gap), estimated from the data. It combines with wall_uncertain (the wall span is drawn inside
+    every structure), adaptive_sigma and large_ensemble (the mixture uses the same total physics draws)."""
     t0 = time.perf_counter()
     wall_uncertain = bool(wall_uncertain)
     adaptive_sigma = bool(adaptive_sigma)
     large_ensemble = bool(large_ensemble)
+    flow_uncertain = bool(flow_uncertain)
     if not flush_log_confirmed:
         raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
                          "the analysis can run.")
@@ -959,11 +995,16 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     n_conc = N_CONC
     if large_ensemble:
         n_phys, n_conc = LARGE_ENSEMBLE
-    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain, n_conc))
+    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain, n_conc,
+                                     flow_uncertain=flow_uncertain))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0, adaptive_sigma=adaptive_sigma)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
-    assumptions = CUSTOM_ASSUMPTIONS + ([WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else [])
+    assumptions = list(CUSTOM_ASSUMPTIONS)
+    if flow_uncertain:
+        assumptions = [a for a in assumptions if not a.startswith("Between tests the line is assumed stagnant")]
+        assumptions.append(FLOW_UNCERTAINTY_ASSUMPTION)
+    assumptions += [WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else []
     assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma else []
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble else []
     out.update(mode="custom", evidence="USER",
@@ -974,7 +1015,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                              measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
                forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma,
-               large_ensemble=large_ensemble, assumptions=assumptions,
+               large_ensemble=large_ensemble, flow_uncertain=flow_uncertain, assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
 
@@ -1163,8 +1204,12 @@ def export_markdown(state: dict) -> str:
            if state.get("adaptive_sigma") else "")
     ens_txt = (f" (larger history ensemble, option chosen by the user: {d['n_phys']} physics draws x "
                f"{d.get('n_conc', N_CONC)} concentration levels)" if state.get("large_ensemble") else "")
+    flow_txt = (" (flowing use between tests allowed, option chosen by the user: equal-weight mixture of stagnant "
+                "gaps, full-gap flowing use, and an unknown flowing fraction of each gap estimated from the results)"
+                if state.get("flow_uncertain") else "")
     L += ["\n## Inference\n",
-          f"- Scenarios evaluated: {d['n_scenarios']}{ens_txt}; effective physics scenarios retained: {d['ess']}.",
+          f"- Scenarios evaluated: {d['n_scenarios']}{ens_txt}{flow_txt}; effective physics scenarios retained: "
+          f"{d['ess']}.",
           f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.",
           f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']}: "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
