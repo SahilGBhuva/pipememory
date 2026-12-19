@@ -62,6 +62,14 @@ Evidence labels used everywhere:
   The posterior does **not** pin down the wall: at ×0.5 the 90% wall interval averages 0.32–2.01 (median 0.61).
   This is the single-ensemble option, **not** the structural mixture result above
   (`results/wall_uncertainty_option_0.25-3.00.md`, `scripts/wall_uncertainty_option.py`).
+- **[SYN] Where the intervals under-cover when the model is wrong (L19, 2026-12-19):** one mismatch change at a
+  time on the same in-prior truths, data and seed as the structural study (`scripts/mismatch_coverage.py`, 100
+  truths per scenario; default ensemble = what the app uses). 90% coverage: well specified 0.88; batch exposure
+  0.86; thicker wall 0.83; sealed outer wall 0.80; **2× lab noise 0.63**; **flowing use between tests 0.27**;
+  all five together 0.37. At the stated 50% level the intervals cover 0.09 (flowing) and 0.08 (all five) instead
+  of 0.50. The 7-structure mixture (engine option, not the app default) gives well specified 0.90 (width +19%),
+  flowing use 0.88, thicker wall 0.89, sealed 0.86, batch 0.92, but not 2× noise (0.63) and still only 0.60 for
+  all five (`results/mismatch_coverage.md`).
 - Tests: **284 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
@@ -75,6 +83,15 @@ Evidence labels used everywhere:
 - **L14:** EPA physics and parameters do not transfer to the independent Huang 2018 dataset.
 - **L18:** the planner does not beat the best fixed schedule chosen in hindsight.
 - **L19:** all strategies under-cover when the model is wrong; the mismatch warning is an imperfect safeguard.
+  Decomposed (`results/mismatch_coverage.md`): flowing use between tests is the dominant single cause (90% coverage
+  0.88 → 0.27), then 2× lab noise (→ 0.63); batch, sealed outer wall and a thicker wall cost 0.02–0.08. The warning
+  fires in 59% of the all-five case; coverage is 0.39 when it fires and 0.32 when it does not. Options that need a
+  decision (not implemented, defaults unchanged): (a) use the existing 7-structure mixture (app default or
+  opt-in): control 0.88 → 0.90, flowing use 0.27 → 0.88, all five 0.37 → 0.60; costs 7× draws and +19% interval
+  width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) model the noise scale (estimate σ or
+  heavier tails): targets the 0.63 noise case, needs research and could hurt the well-specified case; (c) widen
+  intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
+  to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
   non-identifiability) and the thin-wall under-coverage case (L17).
 
@@ -82,3 +99,4 @@ Evidence labels used everywhere:
 
 - Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
 - Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
+- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening).

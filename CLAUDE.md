@@ -534,9 +534,15 @@ Also:
   ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider. The wall itself is not
   recovered (90% wall interval at ×0.5 averages 0.32–2.01). Not the structural mixture result.
   `results/wall_uncertainty_option_0.25-3.00.md`.
+- L19 decomposition (2026-12-19): one mismatch change at a time, default ensemble, 100 truths per scenario:
+  90% coverage well specified 0.88, batch 0.86, thicker wall 0.83, sealed outer 0.80, 2× noise 0.63, flowing use
+  0.27, all five 0.37. The 7-structure mixture gives 0.90 control, 0.88 flowing and 0.60 all five, but not the
+  noise case (0.63). No fix applied; the options need a decision (`results/mismatch_coverage.md`,
+  `scripts/mismatch_coverage.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
-  as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under mismatch).
+  as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
+  mismatch; decomposed, fix options need a decision).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions
