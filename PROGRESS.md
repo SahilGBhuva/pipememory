@@ -104,9 +104,20 @@ Evidence labels used everywhere:
   posterior narrows (ESS 72.7 → 43.6; interval 6.4% narrower than the realised errors justify); 900x270 /
   1800x540 on the same data give 0.874 / 0.872 (width/implied 0.98 / 0.97). Not the target, the
   expected-variance objective, one-test plans or the 8-h tests (8 h second test 0.855 vs 24 h 0.831, 48 h 0.900,
-  72 h 0.818). Safe fix (tested, not applied): larger ensemble for the forecast; no plan or default change
-  (`results/plan_control_drop.md`, `scripts/plan_control_drop.py`).
-- Tests: **295 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+  72 h 0.818). The safe fix (larger ensemble for the forecast) is now an opt-in checkbox in Custom investigation,
+  off by default (`results/large_ensemble_option.md`).
+- **[SYN] Larger-ensemble option in Custom investigation (2026-12-19):** `large_ensemble` wired through the web API
+  (default false), `custom_analyze`, the result note, the export and the checkbox "Use a larger history ensemble
+  (900×270 instead of 300×90)". When on, the forecast, the plan and the diagnostics all use the same 900×270
+  ensemble (243,000 scenarios); diagnostics report `n_phys`, `n_conc`, `n_scenarios` and `ensemble`. Default stays
+  300×90 (27,000 scenarios); all old numeric fields are unchanged when off. 7 L19 cases, 100 truths per case, seed
+  20261212, 90% coverage base → large: control 0.88 → 0.91, batch 0.86 → 0.90, wall 0.83 → 0.86, sealed 0.80 → 0.81,
+  2× noise 0.63 → 0.63, flowing 0.27 → 0.38, all five 0.37 → 0.38 (32 gained, 9 lost overall); intervals 1.3–13.9%
+  wider. With `adaptive_sigma` also on: sigma → both 0.89 → 0.91 (control), 0.78 → 0.79 (2× noise), 0.70 → 0.72
+  (flowing), 0.77 → 0.77 (all five), 11 gained and 2 lost overall; the sigma estimate runs on the same 900×270
+  ensemble and the plan uses the fitted sigma with it. Time per 2× noise call: forecast only 32.8 → 243.2 ms,
+  budget-3 285 → 510 ms (`results/large_ensemble_option.md`, `scripts/large_ensemble_option.py`).
+- Tests: **300 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
@@ -130,8 +141,11 @@ Evidence labels used everywhere:
   stays 0.89 (was 0.88; width +6.5%); no truth lost coverage. Student-t (df 4) alone gives 0.77 / 0.52 and the combined
   version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. With the flag on the plan scores candidate
   tests with the fitted sigma; off keeps 0.15. A decision is needed on whether the checkbox stays an experiment or
-  becomes the default. The small control drop after the plan is mostly the resolution of the fixed 300x90
-  ensemble, not the plan (`results/plan_control_drop.md`); (c) widen
+  becomes the default. A second opt-in checkbox (larger history ensemble 900×270, off by default;
+  `results/large_ensemble_option.md`) raises control 0.88 → 0.91 and flowing 0.27 → 0.38, and with the noise
+  option on adds 11 gained / 2 lost across the 7 cases; a decision is also needed on whether it stays opt-in. The
+  small control drop after the plan is mostly the resolution of the fixed 300x90 ensemble, not the plan
+  (`results/plan_control_drop.md`); (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
   to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
@@ -141,4 +155,4 @@ Evidence labels used everywhere:
 
 - Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
 - Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
-- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). The residual-sigma option is implemented as an opt-in checkbox in Custom investigation (off by default); decision: keep it as an experiment or make it the default.
+- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). The residual-sigma option and the larger-ensemble option are implemented as opt-in checkboxes in Custom investigation (off by default); decision: keep them as experiments or make them the default.
