@@ -165,13 +165,15 @@ SCATTER = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, va
 
 
 def test_adaptive_sigma_is_off_by_default(res):
-    """Default keeps sigma = 0.15; the option is reported off and adds no noise-scale assumption or warning."""
+    """Default keeps sigma = 0.15 for the fit and the plan; the option is reported off with no extra warning."""
     assert res["adaptive_sigma"] is False
     assert res["diagnostics"]["sigma"] == S.SIGMA
+    assert res["diagnostics"]["plan_sigma"] == S.SIGMA
     assert not any("Noise level estimated" in w for w in res["diagnostics"]["warnings"])
     assert not any("Lab error scale" in a for a in res["assumptions"])
     explicit = S.custom_analyze(OBS, **BASE, adaptive_sigma=False)
     assert explicit["adaptive_sigma"] is False and explicit["diagnostics"]["sigma"] == S.SIGMA
+    assert explicit["diagnostics"]["plan_sigma"] == S.SIGMA
     assert explicit["qoi"]["quantiles"] == res["qoi"]["quantiles"]
 
 
@@ -185,24 +187,53 @@ def test_adaptive_sigma_option_raises_sigma_and_widens_the_interval():
     assert any("Lab error scale" in a for a in on["assumptions"])
     q0, q1 = off["qoi"]["quantiles"], on["qoi"]["quantiles"]
     assert np.log(q1["q95"] / q1["q05"]) > np.log(q0["q95"] / q0["q05"])
+    # the plan is scored with the fitted sigma, not the fixed 0.15
+    assert off["diagnostics"]["plan_sigma"] == S.SIGMA
+    assert on["diagnostics"]["plan_sigma"] == on["diagnostics"]["sigma"] > S.SIGMA
+
+
+def test_adaptive_sigma_plan_uses_the_estimated_sigma():
+    """Option on with raised sigma: the picked tests and the plan's expected objective change."""
+    off = S.custom_analyze(SCATTER, **BASE)
+    on = S.custom_analyze(SCATTER, **BASE, adaptive_sigma=True)
+    picked = lambda r: [(p["t_start"], p["tau"]) for p in r["plan"]]  # noqa: E731
+    assert picked(off) and picked(on)
+    assert picked(on) != picked(off)
+    assert on["current_objective"] > off["current_objective"]
+    assert on["strategies"][0]["expected_objective"] != off["strategies"][0]["expected_objective"]
+
+
+def test_plan_sigma_is_fixed_when_option_off():
+    """Default and explicit off score the plan with sigma = 0.15 and give the same plan."""
+    a = S.custom_analyze(SCATTER, **BASE)
+    b = S.custom_analyze(SCATTER, **BASE, adaptive_sigma=False)
+    assert a["plan"] and a["plan"] == b["plan"]
+    assert a["strategies"] == b["strategies"]
+    assert a["current_objective"] == b["current_objective"]
+    assert a["diagnostics"]["plan_sigma"] == a["diagnostics"]["sigma"] == S.SIGMA
 
 
 def test_adaptive_sigma_needs_three_detected_results():
-    """With two detected results (one non-detect) the assumed sigma is kept and nothing changes."""
+    """With two detected results (one non-detect) the assumed sigma and the plan stay unchanged."""
     off = S.custom_analyze(OBS, **BASE)
     on = S.custom_analyze(OBS, **BASE, adaptive_sigma=True)
     assert on["adaptive_sigma"] is True and on["diagnostics"]["sigma"] == S.SIGMA
+    assert on["diagnostics"]["plan_sigma"] == S.SIGMA
     assert on["qoi"]["quantiles"] == off["qoi"]["quantiles"]
+    assert [(p["t_start"], p["tau"]) for p in on["plan"]] == [(p["t_start"], p["tau"]) for p in off["plan"]]
     assert not any("Noise level estimated" in w for w in on["diagnostics"]["warnings"])
 
 
 def test_api_adaptive_sigma_flag(client):
     on = client.post("/api/custom/analyze", json=req(observations=SCATTER, adaptive_sigma=True))
     assert on.status_code == 200, on.text
-    assert on.json()["adaptive_sigma"] is True and on.json()["diagnostics"]["sigma"] > S.SIGMA
+    body = on.json()
+    assert body["adaptive_sigma"] is True and body["diagnostics"]["sigma"] > S.SIGMA
+    assert body["diagnostics"]["plan_sigma"] == body["diagnostics"]["sigma"]
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER))
     assert off.status_code == 200 and off.json()["adaptive_sigma"] is False
     assert off.json()["diagnostics"]["sigma"] == S.SIGMA
+    assert off.json()["diagnostics"]["plan_sigma"] == S.SIGMA
 
 
 def test_export_reports_adaptive_sigma(client):
@@ -210,6 +241,7 @@ def test_export_reports_adaptive_sigma(client):
     md = client.post("/api/export", json={"state": state}).text
     assert "estimated from the residuals of the entered results" in md
     assert "Lab error scale (sigma) is estimated from the residuals" in md
+    assert "The same sigma is used when the plan scores candidate tests." in md
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
     md_off = client.post("/api/export", json={"state": off}).text
     assert "estimated from the residuals" not in md_off

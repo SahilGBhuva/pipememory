@@ -433,7 +433,7 @@ function customStatusHtml() {
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
-      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma}).` : ""}
+      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).` : ""}
       Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
   }
