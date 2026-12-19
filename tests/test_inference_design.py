@@ -4,8 +4,8 @@ import pytest
 
 from src.inference.ensemble import (CONTINUOUS_WALL_STRUCTURES, SOAK, Prior, StagnationTest, build_ensemble,
                                     build_structural_ensemble, check_schedule, forecast, lab_chain_tests,
-                                    normalise_obs, parameter_marginals, predictive_summary, structure_posterior,
-                                    update)
+                                    normalise_obs, obs_loglik, parameter_marginals, predictive_summary,
+                                    structure_posterior, update)
 from src.optimization.design import (Designer, baseline_conventional, baseline_max_concentration,
                                      baseline_max_variance, baseline_random, baseline_uniform, feasible)
 from src.physics.pipe_wall import (PipeGeometry, PipeState, WallModel, cm2s_to_cm2day, extraction_history,
@@ -144,6 +144,77 @@ def test_model_mismatch_flagged(ens):
 def test_sigma_must_be_positive(ens):
     with pytest.raises(ValueError):
         update(ens, [], 0.0)
+
+
+# ------------------------------------------------------------------ noise-scale flags (L19 experiment)
+def _noise_ensemble():
+    return build_ensemble(GEOM, Prior(), n_phys=120, n_conc=40, seed=3)
+
+
+def _scattered_obs(ens, factor=0.3, seed=0):
+    """Six 72-h tests for one history: half the results above the model, half below, by factor exp(factor)."""
+    tests = [StagnationTest(float(t), 3) for t in (0, 9, 18, 27, 36, 45)]
+    U = ens.unit_predict(tests)[10] * ens.conc[25]
+    sign = np.where(np.arange(len(tests)) % 2 == 0, 1.0, -1.0)
+    vals = U * np.exp(sign * factor)
+    return [(t, float(v), DL) for t, v in zip(tests, vals)]
+
+
+def test_noise_flags_are_off_by_default():
+    """The default call and the explicit normal/fixed call follow the same path and give the same weights."""
+    e1, e2 = _noise_ensemble(), _noise_ensemble()
+    obs = _scattered_obs(e1)
+    d1 = update(e1, obs, SIGMA)
+    d2 = update(e2, obs, SIGMA, likelihood="normal", df=4.0, adaptive_sigma=False)
+    np.testing.assert_array_equal(e1.log_w, e2.log_w)
+    assert d1.sigma_used == SIGMA and d2.sigma_used == SIGMA
+    assert d1.warnings == d2.warnings
+    assert not any("Noise level estimated" in w for w in d1.warnings)
+
+
+def test_student_t_likelihood_is_heavier_tailed_and_handles_censoring():
+    z = 4.0 * SIGMA
+    p = np.array([1.0])
+    assert obs_loglik(p, float(np.exp(z)), DL, SIGMA, "student_t", 4.0)[0] > obs_loglik(p, float(np.exp(z)), DL, SIGMA)[0]
+    assert obs_loglik(p, 0.05, DL, SIGMA, "student_t", 4.0)[0] < obs_loglik(p, 0.4, DL, SIGMA, "student_t", 4.0)[0]
+    e = _noise_ensemble()
+    obs = _scattered_obs(e)
+    obs[-1] = (obs[-1][0], None, DL)  # a censored result must work too
+    d = update(e, obs, SIGMA, likelihood="student_t", df=4.0)
+    assert np.all(np.isfinite(e.log_w)) and d.sigma_used == SIGMA
+    e2 = _noise_ensemble()
+    update(e2, obs, SIGMA)
+    assert not np.allclose(e.log_w, e2.log_w)  # the t weighting differs from the normal one
+    with pytest.raises(ValueError):
+        update(e, obs, SIGMA, likelihood="cauchy")
+    with pytest.raises(ValueError):
+        update(e, obs, SIGMA, likelihood="student_t", df=2.0)
+
+
+def test_adaptive_sigma_raises_sigma_and_widens_the_interval_on_scattered_data():
+    e1, e2 = _noise_ensemble(), _noise_ensemble()
+    obs = _scattered_obs(e1, factor=0.3)
+    d1 = update(e1, obs, SIGMA)
+    d2 = update(e2, obs, SIGMA, adaptive_sigma=True)
+    assert d2.sigma_used > SIGMA
+    assert d1.sigma_used == SIGMA
+    assert any("Noise level estimated from the residuals" in w for w in d2.warnings)
+    q = StagnationTest(57, 3)
+    w1 = predictive_summary(e1, q)["quantiles"]
+    w2 = predictive_summary(e2, q)["quantiles"]
+    assert np.log(w2[0.95] / w2[0.05]) > np.log(w1[0.95] / w1[0.05])
+
+
+def test_adaptive_sigma_never_shrinks_and_needs_three_detections():
+    e = _noise_ensemble()
+    tests = [StagnationTest(float(t), 3) for t in (0, 9, 18, 27)]
+    U = e.unit_predict(tests)[10] * e.conc[25]
+    exact = [(t, float(v), DL) for t, v in zip(tests, U)]
+    d = update(e, exact, SIGMA, adaptive_sigma=True)
+    assert d.sigma_used == SIGMA  # never below the assumed sigma, even with a perfect fit
+    censored = [(tests[0], float(U[0]), DL), (tests[1], float(U[1]), DL)] + [(t, None, DL) for t in tests[2:]]
+    d2 = update(e, censored, SIGMA, adaptive_sigma=True)
+    assert d2.sigma_used == SIGMA  # only two detections: keep the assumed sigma
 
 
 # ------------------------------------------------------------------ designer
