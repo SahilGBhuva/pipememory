@@ -329,6 +329,93 @@ def test_api_large_ensemble_flag(client):
     assert off.json()["diagnostics"]["ensemble"] == "300x90"
 
 
+# ---------------------------------------------------------------- flowing use between tests (opt-in)
+def test_flow_uncertain_is_off_by_default(res):
+    """Default keeps stagnant gaps and the old diagnostics; explicit off equals the default (timing aside)."""
+    assert res["flow_uncertain"] is False
+    assert "structures" not in res["diagnostics"] and "mean_flow_fraction" not in res["diagnostics"]
+    assert not any("Water may have been used between tests" in a for a in res["assumptions"])
+    assert any("Between tests the line is assumed stagnant" in a for a in res["assumptions"])
+    explicit = S.custom_analyze(OBS, **BASE, flow_uncertain=False)
+    assert json.dumps(_no_timing(explicit), sort_keys=True) == json.dumps(_no_timing(res), sort_keys=True)
+    assert explicit["qoi"]["quantiles"] == res["qoi"]["quantiles"]
+    assert explicit["plan"] == res["plan"] and explicit["strategies"] == res["strategies"]
+    ens = S._custom_ensemble(0.95, 0.22, 300, 0, False, 90)
+    assert ens.struct is None and ens.flow_frac is None
+
+
+def test_flow_uncertain_mixture_forecast_diagnostics_match_engine():
+    """Option on: three equal structures, forecast comes from that mixture, diagnostics report weights and fraction."""
+    off = S.custom_analyze(SCATTER, **BASE)
+    on = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True)
+    assert on["flow_uncertain"] is True and on["adaptive_sigma"] is False and on["large_ensemble"] is False
+    d = on["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
+    assert set(d["structures"]) == {"stagnant gaps (default)", "full-gap flowing use",
+                                    "partial flowing use (fraction of each gap)"}
+    assert sum(d["structures"].values()) == pytest.approx(1.0, abs=1e-3)
+    assert 0 <= d["mean_flow_fraction"] <= 1
+    assert any("Water may have been used between tests" in a for a in on["assumptions"])
+    assert not any("Between tests the line is assumed stagnant" in a for a in on["assumptions"])
+    assert on["qoi"]["quantiles"] != off["qoi"]["quantiles"]
+    ens0 = S._custom_ensemble(0.95, 0.22, 300, 0, False, 90, True)
+    assert ens0.struct is not None and ens0.struct_names == ["stagnant gaps (default)", "full-gap flowing use",
+                                                             "partial flowing use (fraction of each gap)"]
+    assert len(set(ens0.struct.tolist())) == 3 and ens0.flow_frac is not None
+    assert np.all(ens0.flow_frac[ens0.struct == 0] == 0.0) and np.all(ens0.flow_frac[ens0.struct == 1] == 1.0)
+    assert np.ptp(ens0.flow_frac[ens0.struct == 2]) > 0.2
+    # forecast: matches a direct engine refit on the same three-structure posterior
+    ens = S._copy_ens(ens0)
+    tests = [StagnationTest(o["t_start"], o["tau"]) for o in SCATTER]
+    update(ens, [(t, o["value"], o["dl"]) for t, o in zip(tests, SCATTER)], S.SIGMA, executed=tests)
+    qoi = StagnationTest(float(on["qoi"]["t_start"]), float(on["qoi"]["tau"]))
+    Pq = ens.unit_predict(tests + [qoi])[:, -1][:, None] * ens.conc[None, :]
+    q = weighted_quantiles(Pq, ens.weights(), S.QUANTS)
+    assert [on["qoi"]["quantiles"][k] for k in S.QKEYS] == pytest.approx(list(q), rel=2e-3)
+
+
+def test_flow_uncertain_combines_with_large_wall_and_estimated_sigma():
+    r = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True, wall_uncertain=True, adaptive_sigma=True,
+                         large_ensemble=True, budget=0)
+    assert r["flow_uncertain"] is True and r["geometry"]["wall_uncertain"] is True
+    assert r["adaptive_sigma"] is True and r["large_ensemble"] is True
+    d = r["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (900, 270, 243000, "900x270")
+    assert len(d["structures"]) == 3 and abs(sum(d["structures"].values()) - 1) < 1e-2
+    assert d["sigma"] > S.SIGMA and d["plan_sigma"] == d["sigma"]
+    assert 0 <= d["mean_flow_fraction"] <= 1
+    for txt in ("Water may have been used between tests", "wall thickness is treated as uncertain",
+                "Lab error scale", "larger history ensemble"):
+        assert any(txt.lower() in a.lower() for a in r["assumptions"])
+    ens = S._custom_ensemble(0.95, 0.22, 900, 0, True, 270, True)
+    assert ens.n_phys == 900 and ens.flow_frac is not None
+    assert ens.wall_factor.min() >= 0.25 and ens.wall_factor.max() <= 3.0
+    assert np.ptp(ens.wall_factor[ens.struct == 0]) > 0.1  # wall uncertainty inside each structure
+
+
+def test_api_flow_uncertain_flag(client):
+    on = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_uncertain=True, budget=0))
+    assert on.status_code == 200, on.text
+    body = on.json()
+    assert body["flow_uncertain"] is True and len(body["diagnostics"]["structures"]) == 3
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER, budget=0))
+    assert off.status_code == 200 and off.json()["flow_uncertain"] is False
+    assert "structures" not in off.json()["diagnostics"]
+
+
+def test_export_reports_flow_uncertain(client):
+    state = client.post("/api/custom/analyze",
+                        json=req(observations=SCATTER, flow_uncertain=True, budget=0)).json()
+    md = client.post("/api/export", json={"state": state}).text
+    assert "flowing use between tests allowed" in md
+    assert "unknown flowing fraction" in md
+    assert "Water may have been used between tests" in md
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER, budget=0)).json()
+    md_off = client.post("/api/export", json={"state": off}).text
+    assert "flowing use between tests allowed" not in md_off
+    assert "Water may have been used between tests" not in md_off
+
+
 def test_export_reports_large_ensemble(client):
     state = client.post("/api/custom/analyze", json=req(observations=SCATTER, large_ensemble=True)).json()
     md = client.post("/api/export", json={"state": state}).text

@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **300 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **308 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
@@ -571,11 +571,23 @@ Also:
   0.70 → 0.72, all five 0.77 → 0.77 (11 gained, 2 lost); sigma is estimated on the 900×270 ensemble and the plan
   uses it with that ensemble. Forecast only 32.8 → 243.2 ms, budget-3 285 → 510 ms
   (`results/large_ensemble_option.md`, `scripts/large_ensemble_option.py`).
+- Flowing-use case fixed in the study path and as an opt-in (L19 flow follow-up, 2026-12-19): default model fails
+  on `flow_between` (90% coverage 0.27, width 0.225, abs error 0.204, mismatch flag 55%) because the assumed
+  profile is wrong (stagnant gaps while the truth flows between tests); errors are both off-centre and too narrow.
+  The correct-shape oracle gives 0.91 coverage (width 0.435). Candidates (100 truths, options off/on): 2-structure
+  stagnant+full-flow mixture, uniform flow fraction without a stagnant point (control 0.69), stagnant + uniform
+  fraction, and the kept 3-structure mixture (stagnant gaps, full-gap flow, unknown fraction f~U(0,1) of each gap).
+  Kept mixture: flow 0.90/0.91 and control 0.90/0.91 at 300x90/900x270, unchanged with adaptive sigma on; flow
+  stop/start 0.86/0.93; a flow ramp still fails (0.46). Wired as opt-in `flow_uncertain` (default false; checkbox
+  "Water may have flowed between tests (normal use)") with engine fractional-flow support
+  (`build_ensemble(..., flow_fraction_range=..., flow_order=...)`, default None unchanged) and diagnostics
+  `structures`/`mean_flow_fraction` (`results/flow_case_study.md`, `scripts/flow_case_study.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
-  mismatch; decomposed; the noise-scale option and the larger-ensemble option are opt-in checkboxes in Custom
-  investigation, default off; the other fix options and whether to change a default need a decision).
+  mismatch; decomposed; the noise-scale option, the larger-ensemble option and the flowing-use option are opt-in
+  checkboxes in Custom investigation, default off; the other fix options and whether to change a default need a
+  decision; a flow that ramps over time still under-covers and needs a time-varying flow model).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions

@@ -13,7 +13,7 @@ const S = {
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, res: null, stale: false, err: null, notes: [] },
+    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, res: null, stale: false, err: null, notes: [] },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -417,7 +417,7 @@ function buildCustomRequest() {
     return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
   });
   return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
-    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns };
+    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -433,7 +433,7 @@ function customStatusHtml() {
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
-      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).` : ""}${r.large_ensemble ? ` Larger history ensemble used (${d.n_phys}×${d.n_conc} = ${d.n_scenarios.toLocaleString()} histories) for the forecast and the plan.` : ""}
+      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).` : ""}${r.large_ensemble ? ` Larger history ensemble used (${d.n_phys}×${d.n_conc} = ${d.n_scenarios.toLocaleString()} histories) for the forecast and the plan.` : ""}${r.flow_uncertain ? " Flowing use between tests allowed: mixture of stagnant gaps, full-gap flow and an unknown flowing fraction estimated from your results (mean fraction " + fmt(d.mean_flow_fraction, 2) + ")." : ""}
       Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
   }
@@ -468,7 +468,7 @@ function renderCustomCh2(body) {
     <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
     <div class="callout warn cu-apply"><b>Use only within the model's scope.</b><ul>
       <li>Benzene in polyethylene pipe (HDPE or PEX) only. Not copper, PVC or other contaminants.</li>
-      <li>The line stood stagnant (unused) between flushes. The physics was validated on stagnant lab pipe at 19–22 °C, not on flowing, heated or fire-damaged pipe.</li>
+      <li>The line stood stagnant (unused) between flushes unless you tick the flowing-use option. The physics was validated on stagnant lab pipe at 19–22 °C, not on flowing, heated or fire-damaged pipe.</li>
       <li>When a pipe behaves differently from the model, our benchmark shows the forecast intervals miss the truth in most cases. If the analysis reports <b>model mismatch</b>, do not use its forecasts.</li>
       <li>Decision support only. It does not certify water as safe and does not replace required sampling or the judgement of engineers, laboratories and regulators.</li></ul></div>
 
@@ -482,6 +482,7 @@ function renderCustomCh2(body) {
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Draw it log-uniformly from 0.25× to 3× the value entered (simulated). Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions.</span></label>
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Fit once with the assumed noise (sigma = 0.15), raise sigma if your detected results scatter more around that fit, and fit again (simulated, experimental). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate.</span></label>
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble (900×270 instead of 300×90).</b> Slower: about 0.6 s to build and 66 ms per refit (default: about 0.2 s and 8 ms). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default.</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flowunc" ${C.flowUnc ? "checked" : ""}><span><b>Water may have flowed between tests (normal use).</b> Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered (0.46). The forecast and the plan use the mixture.</span></label>
     ${outR || outW ? `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>` : ""}
 
     <h3 class="cu-h"><span>2</span>Flushes and laboratory results</h3>
@@ -514,7 +515,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-obj">Decision focus</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} 72-h rebound forecast`], ["exceed", `Would the day-${q} 72-h first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="ctl"><label for="cu-thr">Threshold</label><select id="cu-thr"><option value="5" ${C.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${C.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
 
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled, and the line was not in normal use between them.</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless the flowing-use option is ticked.</span></label>
     <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" aria-live="polite"></span></div>
     <div id="cu-status"></div>`;
 
@@ -529,6 +530,7 @@ function renderCustomCh2(body) {
   $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
   $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); };
   $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); };
+  $("#cu-flowunc").onchange = (e) => { C.flowUnc = e.target.checked; markStale(); };
   $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
@@ -583,7 +585,7 @@ async function loadCustomExample() {
   const C = S.custom;
   if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the example?`)) return;
   const g = S.meta.geometry_presets["HDPE A 3/4in"];
-  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L"; C.wallUnc = false; C.sigmaEst = false; C.largeEns = false;
+  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L"; C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
@@ -648,7 +650,7 @@ async function renderHistList() {
     <div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">possible pasts simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
     <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
-    <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma ? " (estimated from the residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble ? " (larger ensemble option on)" : ""}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.</p></details>
+    <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma ? " (estimated from the residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_uncertain ? " (flowing-use mixture option on)" : ""}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && r.flow_uncertain && d.structures ? ` Flowing-use mixture: mean estimated flowing fraction ${fmt(d.mean_flow_fraction, 2)}; structure weights ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join(", ")}.` : ""}</p></details>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
