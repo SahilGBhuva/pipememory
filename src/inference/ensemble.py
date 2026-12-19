@@ -131,6 +131,7 @@ class Ensemble:
     Mv: np.ndarray = None          # (P, n) mass-matrix diagonal (needed for flowing gaps)
     lamF: np.ndarray = None        # (P, n-1) wall-only eigenvalues with water held at 0 (flowing clean water)
     WF: np.ndarray = None          # (P, n-1, n-1) wall-only eigenvectors, WF^T diag(vol) WF = I
+    wall_factor: np.ndarray = None  # (P,) wall thickness relative to the nominal geometry (1.0 when fixed)
 
     @property
     def n_phys(self) -> int:
@@ -232,31 +233,45 @@ def _draw_operator(m: WallModel, T_exp: float, mode: str):
 
 
 def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: int = 300, n_conc: int = 90,
-                   seed: int = 0, n_cells: int = 30, outer_bc: str = "sink", between: str = "stagnant") -> Ensemble:
+                   seed: int = 0, n_cells: int = 30, outer_bc: str = "sink", between: str = "stagnant",
+                   wall_factor_range=None) -> Ensemble:
     """Latin-hypercube physics draws x log-spaced concentration grid.
 
     between: "stagnant" (default; the paper's validated condition: line stands between flushes) or "flow"
-    (line in normal use between tests: inner water held at 0; OUTSIDE the paper's validated conditions)."""
+    (line in normal use between tests: inner water held at 0; OUTSIDE the paper's validated conditions).
+    wall_factor_range: (low, high) wall thickness relative to the nominal geometry, log-uniform, drawn as a
+    fourth Latin-hypercube dimension. None (default) keeps the nominal wall. A continuous wall parameter
+    covers pipes thinner or thicker than any fixed structural member (limitation L17)."""
     if between not in ("stagnant", "flow"):
         raise ValueError("between must be 'stagnant' or 'flow'.")
     prior = prior or Prior()
     prior.validate()
     if n_phys < 2 or n_conc < 2:
         raise ValueError("Need at least 2 physics draws and 2 concentration levels.")
-    lhs = qmc.LatinHypercube(d=3, seed=seed).random(n_phys)
+    if wall_factor_range is not None:
+        lo_w, hi_w = wall_factor_range
+        if not (np.isfinite(lo_w) and np.isfinite(hi_w) and 0 < lo_w <= hi_w):
+            raise ValueError("wall_factor_range must satisfy 0 < low <= high.")
+    lhs = qmc.LatinHypercube(d=4 if wall_factor_range else 3, seed=seed).random(n_phys)
     lD, hD = np.log(prior.D_cm2_s)
     lT, hT = np.log(prior.T_exp_days)
     D = np.exp(lD + lhs[:, 0] * (hD - lD))
     K = prior.K[0] + lhs[:, 1] * (prior.K[1] - prior.K[0])
     T = np.exp(lT + lhs[:, 2] * (hT - lT))
+    if wall_factor_range:
+        wf = np.exp(np.log(lo_w) + lhs[:, 3] * (np.log(hi_w) - np.log(lo_w)))
+    else:
+        wf = np.ones(n_phys)
     conc = np.exp(np.linspace(np.log(prior.C_exp[0]), np.log(prior.C_exp[1]), n_conc))
-    ops = [_draw_operator(WallModel(geometry, cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5,
+    ops = [_draw_operator(WallModel(PipeGeometry(geometry.inner_radius_cm, geometry.wall_thickness_cm * wf[i]),
+                                    cm2s_to_cm2day(D[i]), K[i], n_cells=n_cells, grid_stretch=1.5,
                                     outer_bc=outer_bc), T[i], prior.exposure_mode) for i in range(n_phys)]
     lam, W, W0, c0, z0, soak, Mv, lamF, WF = (np.array(x) for x in zip(*ops))
     ens = Ensemble(np.column_stack([D, K, T]), conc, geometry, prior, lam, W, W0, c0, z0, soak)
     ens.Mv, ens.lamF, ens.WF = Mv, lamF, WF
     ens.flow = np.full(n_phys, bool(between == "flow"))
     ens.log_w = np.zeros((n_phys, n_conc))
+    ens.wall_factor = wf
     return ens
 
 
@@ -269,6 +284,18 @@ DEFAULT_STRUCTURES = [
     dict(name="batch exposure, sealed outer wall, wall x1.6", mode="batch", outer_bc="noflux", wall_factor=1.6),
     dict(name="flowing use between tests (outside validated conditions)", mode="held", outer_bc="sink",
          wall_factor=1.0, between="flow"),
+]
+
+# Continuous wall thickness (limitation L17): the fixed members x0.6 and x1.6 cannot cover a pipe wall that is
+# thinner or thicker than either, so the structural mixture under-covers such pipes. This set adds one member
+# whose wall thickness is a log-uniform continuum instead of a point value.
+# Measured (results/continuous_wall_0.25-3.00.md, 30 simulated truths per wall): at wall x0.5 coverage rises
+# 0.67 -> 0.90, at x0.35 0.43 -> 0.77, at x2.5 unchanged at 0.90, with intervals about 20% wider. A narrower
+# span (0.4-2.0) reached only 0.80 at x0.5 and gave no gain at x0.35.
+WALL_SPAN = (0.25, 3.0)
+CONTINUOUS_WALL_STRUCTURES = DEFAULT_STRUCTURES + [
+    dict(name="held exposure, outer sink, continuous wall thickness (0.25-3.0 x nominal)", mode="held",
+         outer_bc="sink", wall_factor=1.0, wall_span=WALL_SPAN),
 ]
 
 
@@ -287,11 +314,13 @@ def build_structural_ensemble(geometry: PipeGeometry, prior: Prior | None = None
         pr = Prior(prior.D_cm2_s, prior.K, prior.T_exp_days, prior.C_exp, st.get("mode", prior.exposure_mode))
         parts.append(build_ensemble(g, pr, n_phys=n_phys_per, n_conc=n_conc, seed=seed + 7919 * i,
                                     n_cells=n_cells, outer_bc=st.get("outer_bc", "sink"),
-                                    between=st.get("between", "stagnant")))
+                                    between=st.get("between", "stagnant"),
+                                    wall_factor_range=st.get("wall_span")))
     cat = lambda k: np.concatenate([getattr(e, k) for e in parts])
     ens = Ensemble(cat("phys"), parts[0].conc, geometry, prior, cat("lam"), cat("W"), cat("W0"), cat("c0"),
                    cat("z0"), cat("soak_unit"))
     ens.Mv, ens.lamF, ens.WF, ens.flow = cat("Mv"), cat("lamF"), cat("WF"), cat("flow")
+    ens.wall_factor = cat("wall_factor")
     ens.log_w = np.zeros((ens.n_phys, ens.conc.size))
     ens.struct = np.repeat(np.arange(len(structures)), n_phys_per)
     ens.struct_names = [st["name"] for st in structures]

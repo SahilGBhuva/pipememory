@@ -2,8 +2,9 @@
 import numpy as np
 import pytest
 
-from src.inference.ensemble import (SOAK, Prior, StagnationTest, build_ensemble, check_schedule, forecast,
-                                    lab_chain_tests, normalise_obs, parameter_marginals, predictive_summary,
+from src.inference.ensemble import (CONTINUOUS_WALL_STRUCTURES, SOAK, Prior, StagnationTest, build_ensemble,
+                                    build_structural_ensemble, check_schedule, forecast, lab_chain_tests,
+                                    normalise_obs, parameter_marginals, predictive_summary, structure_posterior,
                                     update)
 from src.optimization.design import (Designer, baseline_conventional, baseline_max_concentration,
                                      baseline_max_variance, baseline_random, baseline_uniform, feasible)
@@ -281,3 +282,38 @@ def test_designer_applies_sigma_floor_and_qoi_floor(ens):
 def test_few_detects_warn_model_check_not_possible(ens):
     d = update(ens, [(StagnationTest(0, 3), 50.0, DL), (StagnationTest(4, 3), 20.0, DL)], SIGMA)
     assert any("cannot be detected" in w for w in d.warnings)
+
+
+def test_continuous_wall_factor_drawn_and_nominal_by_default():
+    e = build_ensemble(GEOM, Prior(), n_phys=40, n_conc=8, seed=5, wall_factor_range=(0.25, 3.0))
+    assert e.wall_factor.shape == (40,)
+    assert e.wall_factor.min() >= 0.25 and e.wall_factor.max() <= 3.0
+    assert np.ptp(e.wall_factor) > 1.0  # a continuum, not a point value
+    assert np.allclose(build_ensemble(GEOM, Prior(), n_phys=10, n_conc=4, seed=5).wall_factor, 1.0)
+
+
+def test_continuous_wall_factor_rejects_bad_range():
+    for bad in ((0.0, 1.0), (2.0, 1.0), (float("nan"), 1.0)):
+        with pytest.raises(ValueError):
+            build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, wall_factor_range=bad)
+
+
+def test_wall_thickness_changes_the_forecast():
+    """The drawn wall must reach the physics: a thin and a thick wall cannot give the same forecast."""
+    q, obs = StagnationTest(57.0, 3.0), [(StagnationTest(0.0, 3.0), 5.0, DL)]
+    med = {}
+    for factor in (0.4, 2.5):
+        e = build_ensemble(GEOM, Prior(), n_phys=60, n_conc=30, seed=7, wall_factor_range=(factor, factor))
+        update(e, obs, SIGMA)
+        med[factor] = predictive_summary(e, q, qs=(0.5,))["quantiles"][0.5]
+    assert abs(np.log(med[2.5] / med[0.4])) > 0.02
+
+
+def test_continuous_wall_structure_member():
+    e = build_structural_ensemble(GEOM, Prior(), structures=CONTINUOUS_WALL_STRUCTURES, n_phys_per=8, n_conc=6,
+                                  seed=0)
+    sp = structure_posterior(e)
+    assert len(sp) == len(CONTINUOUS_WALL_STRUCTURES)
+    assert e.wall_factor.size == e.n_phys
+    assert np.allclose(e.wall_factor[e.struct == 0], 1.0)  # the fixed members still use the nominal wall
+    assert np.ptp(e.wall_factor[e.struct == len(CONTINUOUS_WALL_STRUCTURES) - 1]) > 1.0
