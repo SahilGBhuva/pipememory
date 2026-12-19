@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **288 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **293 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
@@ -544,10 +544,17 @@ Also:
   sigma → Student-t → both: control 0.88 → 0.89 / 0.89 / 0.89; 2× noise 0.63 → 0.78 / 0.77 / 0.83; flowing use
   0.27 → 0.70 / 0.52 / 0.75. Recommendation: residual-sigma flag as candidate; default unchanged
   (`results/noise_scale_study.md`, `scripts/noise_scale_study.py`).
+- Noise-scale option wired (2026-12-19): `adaptive_sigma` in the Custom API (default false), `custom_analyze`, the
+  result note and the export; checkbox "Estimate the lab noise level from my results" in Custom investigation.
+  Student-t stays engine-only. Same method as L19, run through `custom_analyze` (budget 0; day-51 evaluation flush
+  passed as an unsampled row): 90% coverage off → on: control 0.88 → 0.89, 2× noise 0.63 → 0.78, flowing 0.27 → 0.70,
+  all five 0.37 → 0.77; no truth lost coverage; forecast-only call 26.6 → 34.8 ms, budget-3 call 218 → 227 ms
+  (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
-  mismatch; decomposed, fix options need a decision).
+  mismatch; decomposed; the noise-scale option is an opt-in checkbox in Custom investigation, default off; the
+  other fix options and whether to change the default need a decision).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions
