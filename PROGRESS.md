@@ -96,6 +96,16 @@ Evidence labels used everywhere:
   the same truths): control 90% coverage 0.84 (off) / 0.85 (on) vs stated 0.90 (flushes only: 0.90 / 0.90), gained 1,
   lost 0; 2× noise 0.56 → 0.76; flowing 0.37 → 0.74; all five 0.28 → 0.73
   (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
+- **[SYN] Why the control coverage drops after the plan (2026-12-19):** control case, flag off, 500 truths
+  (seed 20261212): 90% coverage 0.886 with six tests, 0.890 with the planned flushes only, 0.895 with one
+  planned test only, 0.856 with the two planned results (app 300x90; paired 45 lost, 28 gained, z 1.99), 0.860
+  with a fixed extra test pair not chosen by the plan. The app path and a direct engine refit on the same data
+  and target agree (0 of 500 coverage differences). Cause: the fixed 300x90 ensemble loses resolution as the
+  posterior narrows (ESS 72.7 → 43.6; interval 6.4% narrower than the realised errors justify); 900x270 /
+  1800x540 on the same data give 0.874 / 0.872 (width/implied 0.98 / 0.97). Not the target, the
+  expected-variance objective, one-test plans or the 8-h tests (8 h second test 0.855 vs 24 h 0.831, 48 h 0.900,
+  72 h 0.818). Safe fix (tested, not applied): larger ensemble for the forecast; no plan or default change
+  (`results/plan_control_drop.md`, `scripts/plan_control_drop.py`).
 - Tests: **295 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
@@ -120,7 +130,8 @@ Evidence labels used everywhere:
   stays 0.89 (was 0.88; width +6.5%); no truth lost coverage. Student-t (df 4) alone gives 0.77 / 0.52 and the combined
   version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. With the flag on the plan scores candidate
   tests with the fitted sigma; off keeps 0.15. A decision is needed on whether the checkbox stays an experiment or
-  becomes the default; (c) widen
+  becomes the default. The small control drop after the plan is mostly the resolution of the fixed 300x90
+  ensemble, not the plan (`results/plan_control_drop.md`); (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
   to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
