@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **284 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **288 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
@@ -539,6 +539,11 @@ Also:
   0.27, all five 0.37. The 7-structure mixture gives 0.90 control, 0.88 flowing and 0.60 all five, but not the
   noise case (0.63). No fix applied; the options need a decision (`results/mismatch_coverage.md`,
   `scripts/mismatch_coverage.py`).
+- L19 option 2 experiment (2026-12-19): opt-in flags in `update` (`adaptive_sigma=True` estimates sigma from the
+  residuals of a first fit; `likelihood="student_t"`, df=4; both default off). 90% coverage default → residual
+  sigma → Student-t → both: control 0.88 → 0.89 / 0.89 / 0.89; 2× noise 0.63 → 0.78 / 0.77 / 0.83; flowing use
+  0.27 → 0.70 / 0.52 / 0.75. Recommendation: residual-sigma flag as candidate; default unchanged
+  (`results/noise_scale_study.md`, `scripts/noise_scale_study.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under

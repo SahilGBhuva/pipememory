@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.linalg import eigh
 from scipy.special import log_ndtr
-from scipy.stats import chi2, qmc
+from scipy.stats import chi2, qmc, t as student_t
 
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, _disc_cached, cm2s_to_cm2day
 
@@ -335,13 +335,44 @@ def structure_posterior(ens: Ensemble) -> dict:
     return {nm: float(wp[ens.struct == i].sum()) for i, nm in enumerate(ens.struct_names)}
 
 
-def obs_loglik(pred: np.ndarray, value, dl: float, sigma: float) -> np.ndarray:
-    """Log-likelihood of one observation (value None = non-detect below dl)."""
+def obs_loglik(pred: np.ndarray, value, dl: float, sigma: float, likelihood: str = "normal",
+               df: float = 4.0) -> np.ndarray:
+    """Log-likelihood of one observation (value None = non-detect below dl).
+
+    likelihood="normal" (default): log-normal error with SD sigma (the engine's model).
+    likelihood="student_t": Student-t log error with df degrees of freedom and scale sigma (heavier tails;
+    experimental, limitation L19). Nothing changes unless a caller asks for it.
+    """
+    if likelihood not in ("normal", "student_t"):
+        raise ValueError("likelihood must be 'normal' or 'student_t'.")
     lp = np.log(np.maximum(pred, PRED_FLOOR))
+    if likelihood == "student_t":
+        if value is None:
+            return student_t.logcdf((np.log(dl) - lp) / sigma, df)
+        z = (np.log(value) - lp) / sigma
+        return student_t.logpdf(z, df) - np.log(sigma) - np.log(value)
     if value is None:
         return log_ndtr((np.log(dl) - lp) / sigma)
     z = (np.log(value) - lp) / sigma
     return -0.5 * z ** 2 - np.log(sigma * np.sqrt(2 * np.pi)) - np.log(value)
+
+
+def _residual_sigma(P, obs, w, sigma: float, min_detections: int = 3) -> float:
+    """Log-noise SD estimated from the residuals of the current fit (experimental, limitation L19).
+
+    P: predictions at the observed tests (P, C, n_obs); w: posterior weights (P, C). For each detected
+    observation the residual is log(value) - log(posterior median prediction). The estimate is the sample SD
+    of those residuals and is never taken below `sigma` (it cannot shrink the assumed noise). Fewer than
+    `min_detections` detected results keep the assumed sigma.
+    """
+    det = [(k, v) for k, (_, v, _) in enumerate(obs) if v is not None]
+    if len(det) < min_detections:
+        return sigma
+    r = [np.log(v) - np.log(max(float(weighted_quantiles(P[:, :, k], w, [0.5])[0]), PRED_FLOOR))
+         for k, v in det]
+    r = np.asarray(r, dtype=float)
+    est = float(np.sqrt(np.sum(r ** 2) / (len(r) - 1)))
+    return max(sigma, est) if np.isfinite(est) else sigma
 
 
 def normalise_obs(obs):
@@ -395,15 +426,24 @@ def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
     return out
 
 
-def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR) -> FitDiagnostics:
+def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR,
+           likelihood: str = "normal", df: float = 4.0, adaptive_sigma: bool = False) -> FitDiagnostics:
     """Set weights from observations [(test|SOAK, value|None, DL)].
 
     executed: optional list of additional tests that were RUN (flushed) but not
     analysed; they still change the physics of later tests.
     sigma_floor: the log-error SD actually used is max(sigma, sigma_floor) (pass 0 to disable).
+    likelihood: "normal" (default, the log-normal error model) or "student_t" (heavy-tailed log error
+    with df degrees of freedom and scale sigma; experimental, limitation L19).
+    adaptive_sigma: if True, estimate the log-noise SD from the residuals of a first normal fit and refit
+    with the larger value (experimental, limitation L19). Never shrinks sigma below the value given.
     """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
+    if likelihood not in ("normal", "student_t"):
+        raise ValueError("likelihood must be 'normal' or 'student_t'.")
+    if likelihood == "student_t" and not (np.isfinite(df) and df > 2):
+        raise ValueError("Student-t df must be > 2.")
     obs = normalise_obs(obs)
     warns = []
     if sigma < sigma_floor:
@@ -416,9 +456,18 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     chi = np.zeros_like(lw)
     if obs:
         P = ens.predict(sched)
+        if adaptive_sigma:
+            lw0 = np.zeros_like(lw)
+            for k, (t, v, dl) in enumerate(obs):
+                lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
+            ens.log_w = lw0
+            est = _residual_sigma(P, obs, ens.weights(), sigma)
+            if est > sigma * (1 + 1e-9):
+                warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}.")
+                sigma = est
         for k, (t, v, dl) in enumerate(obs):
             p = P[:, :, k]
-            lw += obs_loglik(p, v, dl, sigma)
+            lw += obs_loglik(p, v, dl, sigma, likelihood, df)
             lp = np.log(np.maximum(p, PRED_FLOOR))
             if v is not None:
                 chi += ((np.log(v) - lp) / sigma) ** 2

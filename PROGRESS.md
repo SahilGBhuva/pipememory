@@ -70,7 +70,14 @@ Evidence labels used everywhere:
   of 0.50. The 7-structure mixture (engine option, not the app default) gives well specified 0.90 (width +19%),
   flowing use 0.88, thicker wall 0.89, sealed 0.86, batch 0.92, but not 2× noise (0.63) and still only 0.60 for
   all five (`results/mismatch_coverage.md`).
-- Tests: **284 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+- **[SYN] Noise-scale options (L19 option 2, 2026-12-19):** new opt-in flags in `update` (`adaptive_sigma=True`: sigma
+  from the residuals of a first fit; `likelihood="student_t"`, df 4; both default off). Same cases, truths and data
+  as the L19 study (100 truths per case), default ensemble. 90% coverage, default → residual sigma → Student-t → both:
+  control 0.88 → 0.89 / 0.89 / 0.89; 2× noise 0.63 → 0.78 / 0.77 / 0.83; flowing use 0.27 → 0.70 / 0.52 / 0.75.
+  Widths: control 0.354 → 0.377 / 0.408 / 0.427, noise 0.348 → 0.565 / 0.500 / 0.661. Fit time per analysis 12.2 ms →
+  19.0 / 25.0 / 45.5 ms (reference: fixed sigma ×2 gives 0.99 / 0.90 / 0.81 with control width 0.654). Mean sigma in
+  the noise case 0.259 vs true 0.30 (`results/noise_scale_study.md`, `scripts/noise_scale_study.py`).
+- Tests: **288 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 
@@ -88,8 +95,11 @@ Evidence labels used everywhere:
   fires in 59% of the all-five case; coverage is 0.39 when it fires and 0.32 when it does not. Options that need a
   decision (not implemented, defaults unchanged): (a) use the existing 7-structure mixture (app default or
   opt-in): control 0.88 → 0.90, flowing use 0.27 → 0.88, all five 0.37 → 0.60; costs 7× draws and +19% interval
-  width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) model the noise scale (estimate σ or
-  heavier tails): targets the 0.63 noise case, needs research and could hurt the well-specified case; (c) widen
+  width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) noise-scale options, experimented
+  (`results/noise_scale_study.md`): `adaptive_sigma=True` raises 90% coverage 0.63 → 0.78 at 2× noise and 0.27 → 0.70 at
+  flowing use while the control stays 0.89 (was 0.88; width +6.5%), at 1.56× the fit time; Student-t (df 4) alone gives
+  0.77 / 0.52; both give 0.83 / 0.75 at 2.4× the time. Recommended candidate: the residual-sigma flag (default off); it
+  needs a decision before any default or app use (the Designer still assumes normal noise); (c) widen
   intervals or switch model when the mismatch flag fires: the flag is raised too rarely (55% flowing, 26% noise)
   to be a reliable guard.
 - Two strict xfails in `tests/test_adversarial_engine.py`: the D-10×-below-prior case (L6-adjacent
@@ -99,4 +109,4 @@ Evidence labels used everywhere:
 
 - Decide the direction: engine (L18 design quality, L19 mismatch under-coverage), or write-up and release.
 - Consider making the continuous wall the app default (decided against for now by the owner; old results stay comparable).
-- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening).
+- L19 fix: owner decision among the options listed under L19 above (structural mixture default/opt-in, noise-scale model, flag-triggered widening). Recommendation for the noise-scale option: residual-sigma flag.
