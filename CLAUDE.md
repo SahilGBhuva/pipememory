@@ -553,6 +553,12 @@ Also:
   same plan as off in 93% of control truths, 57% of 2× noise, 27% of flowing use; plans shift to shorter 8-h tests;
   after carrying out the plan, control 90% coverage 0.84 (off) / 0.85 (on) vs stated 0.90, 2× noise 0.56 → 0.76,
   flowing 0.37 → 0.74 (`results/adaptive_sigma_option.md`, `scripts/adaptive_sigma_option.py`).
+- Control after-plan drop explained (2026-12-19): control case, flag off, 500 truths: 90% coverage 0.890 with
+  planned flushes only → 0.856 with the planned results (one planned test only 0.895; fixed extra test pair
+  0.860; app path and engine agree, 0/500). Cause: fixed 300x90 ensemble resolution as the posterior narrows
+  (ESS 72.7 → 43.6; interval 6.4% narrower than the realised errors justify); 900x270 / 1800x540 on the same data
+  give 0.874 / 0.872. Not the target, the expected-variance objective, one-test plans or the 8-h tests. No code,
+  plan or default change (`results/plan_control_drop.md`, `scripts/plan_control_drop.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under

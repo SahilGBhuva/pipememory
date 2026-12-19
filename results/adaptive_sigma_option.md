@@ -178,6 +178,12 @@ Clean single-process timing of one `custom_analyze` call on a noise_2x truth (th
 - The estimate comes from at most 6 residuals, and censored (non-detect) results carry no residual. With fewer than 3 detected results the assumed sigma stays. It can only raise sigma.
 - The plan change depends on how much the data raise sigma: in the control case sigma usually stays at 0.15 (same plan fraction: well_specified 0.93, noise_2x 0.57, flow_between 0.27), so the picked tests mostly do not change; when lab noise or model mismatch raises sigma, the expected gain of each candidate is scored under the higher noise, and the picked tests can change.
 - Higher sigma raises the plan's expected remaining forecast variance (`mean_current_objective`) and changes the expected reduction. That is the plan being honest about the noise; it does not by itself make a test more or less informative in the real world.
-- After the plan, the target value is the day-57 72-h first draw after the six tests and the planned tests; the planned results are fresh simulated draws, so some truths gain or lose coverage by chance.
+- After the plan, the target value is the day-57 72-h first draw after the six tests and the planned
+  tests; the planned results are fresh simulated draws, so some truths gain or lose coverage by chance.
+- The small control drop after the plan (flushes only 0.90 -> 0.84 with results at 100 truths) is mostly
+  sampling noise and the resolution of the fixed 300x90 ensemble: with 500 control truths and the flag off,
+  90% coverage is 0.890 (flushes only) -> 0.856 (results), and 900x270 / 1800x540 ensembles on the same
+  data give 0.874 / 0.872. The target, the expected-variance objective, one-test-only plans (0.895) and
+  8-h tests are not the cause (`results/plan_control_drop.md`).
 - All numbers are simulated, not field or lab evidence.
 
