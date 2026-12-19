@@ -325,16 +325,17 @@ def write_report(df, rt_total, rt_app, rt_eng, bench):
          f"{int(p_fh.lost_b)} lost. That recovers {100 * recovered:.0f}% of the drop ({cov_full:.3f} -> "
          f"{cov_big:.3f} of the {cov_flush - cov_full:.3f} gap); the rest ({cov_big:.3f} vs {cov_fbig:.3f} for "
          f"flushes with the same 900x270 ensemble, paired z {p_bh.mcnemar_z:.2f}) is within sampling noise.",
-         "", "## Safe fix (tested here, left out of the product)", "",
+         "", "## Safe fix (now an opt-in option in the app; default unchanged)", "",
          f"Use a larger prior ensemble for the forecast (900x270 = 3x each dimension, 9x the particles; or "
          f"1800x540). On the same control data this raises after-plan coverage from {cov_full:.3f} to {cov_big:.3f} / "
          f"{cov_huge:.3f} and restores width/implied from {r_full:.3f} to {r_big:.3f} / {r_huge:.3f}. Cost, one "
          f"process (build once + update/forecast per call, median of 3): 300x90 build {bench['300x90']['build_s']:.2f} s, "
          f"{bench['300x90']['refit_ms']:.0f} ms per refit; 900x270 build {bench['900x270']['build_s']:.2f} s, "
          f"{bench['900x270']['refit_ms']:.0f} ms; 1800x540 build {bench['1800x540']['build_s']:.2f} s, "
-         f"{bench['1800x540']['refit_ms']:.0f} ms. It is not applied because it changes every default forecast "
-         f"and its run time, and the remaining gap to 0.90 is within noise. **The plan, its target, its objective "
-         f"and the 8-h candidates need no change.**", "",
+         f"{bench['1800x540']['refit_ms']:.0f} ms. It is now offered as the opt-in checkbox \"Use a larger history "
+         f"ensemble (900×270 instead of 300×90)\" in Custom investigation (`large_ensemble`, off by default), so the "
+         f"default stays 300×90 and the remaining gap to 0.90 is within noise. **The plan, its target, its objective "
+         f"and the 8-h candidates need no change** (`results/large_ensemble_option.md`).", "",
          "## Variants (control case, flag off)", "",
          "| variant | what is carried out |", "|---|---|"] + [f"| `{n}` | {w} |" for n, w in VARIANTS] + ["",
          "## Result", "",

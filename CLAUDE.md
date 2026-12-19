@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **295 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **300 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
@@ -557,13 +557,25 @@ Also:
   planned flushes only → 0.856 with the planned results (one planned test only 0.895; fixed extra test pair
   0.860; app path and engine agree, 0/500). Cause: fixed 300x90 ensemble resolution as the posterior narrows
   (ESS 72.7 → 43.6; interval 6.4% narrower than the realised errors justify); 900x270 / 1800x540 on the same data
-  give 0.874 / 0.872. Not the target, the expected-variance objective, one-test plans or the 8-h tests. No code,
-  plan or default change (`results/plan_control_drop.md`, `scripts/plan_control_drop.py`).
+  give 0.874 / 0.872. Not the target, the expected-variance objective, one-test plans or the 8-h tests. The
+  larger ensemble is now an opt-in checkbox, default unchanged (`results/plan_control_drop.md`,
+  `results/large_ensemble_option.md`).
+- Larger-ensemble option in Custom investigation (2026-12-19): `large_ensemble` in the Custom API (default false),
+  `custom_analyze`, the result note, the export and the checkbox "Use a larger history ensemble (900×270 instead of
+  300×90)". When on, the forecast, the plan and the diagnostics use the same 900×270 ensemble (243,000 scenarios);
+  diagnostics report `n_phys`, `n_conc`, `n_scenarios` and `ensemble`; the status note and assumption text say so.
+  Default stays 300×90 (27,000 scenarios), old numeric fields unchanged when off. 7 L19 cases, 100 truths per
+  case: 90% coverage base → large control 0.88 → 0.91, batch 0.86 → 0.90, wall 0.83 → 0.86, sealed 0.80 → 0.81,
+  2× noise 0.63 → 0.63, flowing 0.27 → 0.38, all five 0.37 → 0.38 (32 gained, 9 lost overall; intervals 1.3–13.9%
+  wider). With `adaptive_sigma` also on (sigma → both): control 0.89 → 0.91, 2× noise 0.78 → 0.79, flowing
+  0.70 → 0.72, all five 0.77 → 0.77 (11 gained, 2 lost); sigma is estimated on the 900×270 ensemble and the plan
+  uses it with that ensemble. Forecast only 32.8 → 243.2 ms, budget-3 285 → 510 ms
+  (`results/large_ensemble_option.md`, `scripts/large_ensemble_option.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
-  mismatch; decomposed; the noise-scale option is an opt-in checkbox in Custom investigation, default off; the
-  other fix options and whether to change the default need a decision).
+  mismatch; decomposed; the noise-scale option and the larger-ensemble option are opt-in checkboxes in Custom
+  investigation, default off; the other fix options and whether to change a default need a decision).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions

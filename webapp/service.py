@@ -45,6 +45,8 @@ FIELD_DL_UGL = 0.5  # ASSUMPTION: no source states an EPA 524.2 reporting limit 
 MCL_FED_UGL = 5.0
 MCL_CA_UGL = 1.0
 N_CELLS = 30
+N_CONC = 90  # concentration levels per physics draw in the default custom ensemble (300 x 90 = 27,000 scenarios)
+LARGE_ENSEMBLE = (900, 270)  # opt-in finer prior ensemble (900 physics draws x 270 levels = 243,000 scenarios)
 QUANTS = (0.05, 0.25, 0.5, 0.75, 0.95)
 QKEYS = ["q05", "q25", "q50", "q75", "q95"]
 
@@ -208,8 +210,10 @@ def _marginal_hists(ens, bins=24) -> dict:
 
 
 def _diag(diag, ens, dl, plan_sigma=None):
+    n_conc = len(ens.conc)
     return dict(n_obs=diag.n_obs, ess=_r(diag.ess), ess_grid=_r(diag.ess_grid), n_scenarios=ens.n_scenarios,
-                n_phys=ens.n_phys, best_chi2=_r(diag.best_chi2), chi2_threshold=_r(diag.chi2_threshold),
+                n_phys=ens.n_phys, n_conc=n_conc, ensemble=f"{ens.n_phys}x{n_conc}",
+                best_chi2=_r(diag.best_chi2), chi2_threshold=_r(diag.chi2_threshold),
                 mismatch=diag.mismatch, warnings=list(diag.warnings), sigma=_r(diag.sigma_used),
                 plan_sigma=_r(diag.sigma_used if plan_sigma is None else plan_sigma), dl=dl)
 
@@ -837,6 +841,13 @@ ADAPTIVE_SIGMA_ASSUMPTION = ("Lab error scale (sigma) is estimated from the resi
                              "chosen by the user): the fit starts at sigma = 0.15, raises it when the detected results "
                              "scatter more around a first fit (never lowers it; at least 3 detected results needed), and "
                              "fits again. The same sigma is used when the plan scores candidate tests.")
+# Opt-in (follow-up to the control after-plan study): a larger, finer prior ensemble for the forecast and the plan.
+# 900 physics draws x 270 concentration levels = 243,000 scenarios instead of the default 300 x 90 = 27,000.
+LARGE_ENSEMBLE_ASSUMPTION = ("Options chosen by the user: the forecast and the sampling plan use a larger history "
+                             "ensemble (900 physics draws x 270 concentration levels = 243,000 simulated histories; the "
+                             "default is 300 x 90 = 27,000). It takes longer to build and to refit and gives a better "
+                             "calibrated 90% interval (about 1.6% wider in the control case and more in the simulated "
+                             "mismatch cases).")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
@@ -882,15 +893,17 @@ def _check_no_overlap(observations):
 
 
 @lru_cache(maxsize=8)
-def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncertain: bool = False):
-    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=90, seed=seed, n_cells=N_CELLS,
+def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncertain: bool = False,
+                     n_conc: int = N_CONC):
+    return build_ensemble(PipeGeometry(ra, wall), FIELD_PRIOR, n_phys=n_phys, n_conc=n_conc, seed=seed, n_cells=N_CELLS,
                           wall_factor_range=WALL_SPAN if wall_uncertain else None)
 
 
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
-                   adaptive_sigma: bool = False, n_phys: int = 300, seed: int = 0) -> dict:
+                   adaptive_sigma: bool = False, large_ensemble: bool = False, n_phys: int = 300,
+                   seed: int = 0) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
@@ -898,10 +911,16 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
 
     adaptive_sigma=False (default) keeps the assumed lab noise sigma = SIGMA. True estimates sigma from the
     residuals of a first fit and fits again (never below SIGMA; at least 3 detected results), the experimental L19
-    option for lab noise larger than assumed."""
+    option for lab noise larger than assumed.
+
+    large_ensemble=False (default) keeps the 300x90 scenario ensemble (27,000 scenarios). True uses the larger
+    900x270 ensemble (243,000 scenarios) for the forecast, the sampling plan and the diagnostics. It is slower and
+    gives a better calibrated 90% interval. It combines with adaptive_sigma: sigma is estimated and fitted on the
+    same larger ensemble, and the plan uses the fitted sigma with that ensemble."""
     t0 = time.perf_counter()
     wall_uncertain = bool(wall_uncertain)
     adaptive_sigma = bool(adaptive_sigma)
+    large_ensemble = bool(large_ensemble)
     if not flush_log_confirmed:
         raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
                          "the analysis can run.")
@@ -937,12 +956,16 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     if not starts:
         warns.append("NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day "
                      "(a test must finish 3 days before it). Move the forecast day later to get a plan.")
-    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], n_phys, seed, wall_uncertain))
+    n_conc = N_CONC
+    if large_ensemble:
+        n_phys, n_conc = LARGE_ENSEMBLE
+    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain, n_conc))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0, adaptive_sigma=adaptive_sigma)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
     assumptions = CUSTOM_ASSUMPTIONS + ([WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else [])
     assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma else []
+    assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble else []
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
@@ -950,7 +973,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                              inner_radius_cm=geom[0], wall_cm=geom[1], wall_uncertain=wall_uncertain,
                              measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
-               forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma, assumptions=assumptions,
+               forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma,
+               large_ensemble=large_ensemble, assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
 
@@ -1137,8 +1161,10 @@ def export_markdown(state: dict) -> str:
     d = state["diagnostics"]
     opt = (" (estimated from the residuals of the entered results: option chosen by the user)"
            if state.get("adaptive_sigma") else "")
+    ens_txt = (f" (larger history ensemble, option chosen by the user: {d['n_phys']} physics draws x "
+               f"{d.get('n_conc', N_CONC)} concentration levels)" if state.get("large_ensemble") else "")
     L += ["\n## Inference\n",
-          f"- Scenarios evaluated: {d['n_scenarios']}; effective physics scenarios retained: {d['ess']}.",
+          f"- Scenarios evaluated: {d['n_scenarios']}{ens_txt}; effective physics scenarios retained: {d['ess']}.",
           f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.",
           f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']}: "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
