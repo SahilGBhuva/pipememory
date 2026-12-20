@@ -193,13 +193,32 @@ def test_wall_uncertain_stays_near_entered_wall_on_real_epa_case():
     r = S.custom_analyze(epa_fig2b_rows(), **EPA2B_KW, wall_uncertain=True)
     assert r["geometry"]["wall_uncertain"] is True and r["geometry"]["wall_cm"] == 0.239
     assert any("between 0.8 and 1.25 times" in a for a in r["assumptions"])
+    assert any("wrong wall entry gives a wrong result" in a for a in r["assumptions"])
     q = r["qoi"]["quantiles"]
     assert q["q05"] <= 2804.0 <= q["q95"]  # measured day-27 truth 2.804 mg/L stays inside
+
+
+def test_wall_uncertain_warns_when_wall_result_nears_clamp_edge():
+    """Huang 2018 wall-only fit puts the upper end of the 90% wall interval near the 1.25x clamp; warn."""
+    rows = huang_hdpe_rows()
+    off = S.custom_analyze(rows, **HUANG_KW)
+    on = S.custom_analyze(rows, **HUANG_KW, wall_uncertain=True)
+    assert not any(w.startswith("WALL RESULT NEAR THE EDGE") for w in off["diagnostics"]["warnings"])
+    hits = [w for w in on["diagnostics"]["warnings"] if w.startswith("WALL RESULT NEAR THE EDGE")]
+    assert len(hits) == 1
+    w = hits[0]
+    assert "The entered wall may be off." in w
+    assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in w
+    assert "the upper limit of the 0.8× to 1.25× range" in w
+    md = S.export_markdown(on)
+    assert "WARNING: WALL RESULT NEAR THE EDGE OF THE RANGE" in md
 
 
 def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
     assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
+    assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in js
+    assert "If the wall result sits near the edge of this range, the app warns that the entered wall may be off." in js
     assert "0.25× to 3×" not in js and "0.25–3×" not in js
     assert "wall drawn 0.8×–1.25× entered" in js
     assert "A high noise estimate can also mean the model fits your data badly" in js

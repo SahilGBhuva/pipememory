@@ -132,6 +132,7 @@ class Ensemble:
     lamF: np.ndarray = None        # (P, n-1) wall-only eigenvalues with water held at 0 (flowing clean water)
     WF: np.ndarray = None          # (P, n-1, n-1) wall-only eigenvectors, WF^T diag(vol) WF = I
     wall_factor: np.ndarray = None  # (P,) wall thickness relative to the nominal geometry (1.0 when fixed)
+    wall_factor_range: tuple | None = None  # (low, high) when every draw varies the wall over one continuous range
     flow_frac: np.ndarray = None   # (P,) float in [0, 1]: starting flowing fraction of each gap (optional)
     flow_order: str = "first"      # "first" / "last": flowing part at gap start / end (for flow_frac)
     flow_slope: np.ndarray = None  # (P,) change in flowing fraction per positive gap (optional steady ramp)
@@ -363,6 +364,7 @@ def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: i
     ens.flow_order_last = None
     ens.log_w = np.zeros((n_phys, n_conc))
     ens.wall_factor = wf
+    ens.wall_factor_range = tuple(wall_factor_range) if wall_factor_range and hi_w > lo_w else None
     return ens
 
 
@@ -442,6 +444,8 @@ def build_structural_ensemble(geometry: PipeGeometry, prior: Prior | None = None
     else:
         ens.flow, ens.flow_frac = cat("flow"), None
     ens.wall_factor = cat("wall_factor")
+    spans = [e.wall_factor_range for e in parts]
+    ens.wall_factor_range = spans[0] if spans and spans[0] is not None and all(s == spans[0] for s in spans) else None
     ens.log_w = np.zeros((ens.n_phys, ens.conc.size))
     ens.log_prior_phys = (None if sw is None else
                           np.repeat(np.log(sw), [e.n_phys for e in parts]))
@@ -646,6 +650,23 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                 else:
                     warns.append(f"Posterior weight piles up at the {side} edge of the partition-coefficient "
                                  "range; the pipe material may differ from the HDPE/PEX-b data in the paper.")
+    if obs and ens.wall_factor_range is not None and ens.wall_factor is not None:
+        lo_w, hi_w = ens.wall_factor_range
+        wp = w.sum(axis=1)
+        wp = wp / wp.sum()
+        q05_w, q95_w = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.95)))
+        a_w, b_w = np.log(lo_w), np.log(hi_w)
+        u05 = (np.log(max(q05_w, 1e-12)) - a_w) / (b_w - a_w)
+        u95 = (np.log(max(q95_w, 1e-12)) - a_w) / (b_w - a_w)
+        near_lo, near_hi = bool(u05 <= EDGE_BAND), bool(u95 >= 1.0 - EDGE_BAND)
+        if near_lo or near_hi:
+            where = "both limits" if near_lo and near_hi else ("the lower limit" if near_lo else "the upper limit")
+            warns.append(
+                f"WALL RESULT NEAR THE EDGE OF THE RANGE: the middle 90% of the wall estimates runs from "
+                f"{q05_w:.2f}× to {q95_w:.2f}× the wall you entered, close to {where} of the "
+                f"{lo_w:g}× to {hi_w:g}× range. The entered wall may be off. The estimate stays close to the wall "
+                "you entered, so a wrong wall entry gives a wrong result. Check the wall thickness before relying "
+                "on the forecast.")
     if obs and ens.struct is not None:
         sp = structure_posterior(ens)
         prior_default = float(np.mean(ens.struct == 0))

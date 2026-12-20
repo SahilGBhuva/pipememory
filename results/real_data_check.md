@@ -94,7 +94,7 @@ The estimated-noise warning and the MODEL MISMATCH warning appear as two separat
 - **Full test result:** .venv/bin/python -m pytest -q -> 322 passed, 2 xfailed, 1 warning (87.32 s)
 - **JS check:** node --check web/js/*.js -> passed (app.js and cinema.js).
 - **Report files:** `results/real_data_check.md`, `results/real_data_check.json`, `scripts/real_data_check.py` (script runtime 6.06 s).
-- **Decisions for you:** (1) whether to merge the PR chain (no PR was merged); (2) whether 0.8×-1.25× is the right clamp, or whether the wall option should be unavailable when the wall is measured; (3) whether a warning is enough for flow options on stagnant protocols or they should be blocked/disabled there; (4) whether to update or rerun the older synthetic wall study and summary that still cite the old 0.25×-3× app wall option.
+- **Decisions for you:** (1) whether to merge the PR chain (no PR was merged); (2) whether 0.8×-1.25× is the right clamp, or whether the wall option should be unavailable when the wall is measured; (3) whether a warning is enough for flow options on stagnant protocols or they should be blocked/disabled there; (4) whether the clamp tradeoff is acceptable: wrong walls outside 0.8×-1.25× get no real gain, and all-five coverage remains 0.81 with the new span.
 
 ## Sources
 

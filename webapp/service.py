@@ -848,7 +848,8 @@ WALL_UNCERTAINTY_ASSUMPTION = (
     "Pipe wall thickness is treated as uncertain around the entered value (option chosen by the user): each modelled "
     "history draws it between 0.8 and 1.25 times the wall thickness entered (log-uniform, so values near the entered "
     "wall are more likely). This keeps the wall close to the entered value; the inner radius is not varied, and "
-    "results are only as good as the entered dimensions.")
+    "results are only as good as the entered dimensions. It does not find or correct the wall: a wrong wall entry "
+    "gives a wrong result.")
 # Opt-in (limitation L19, experimental): the lab error scale may be larger than the assumed sigma = 0.15. The fit
 # starts at 0.15, estimates sigma from leave-one-out residuals of a first fit (each detected result is predicted by a
 # fit that leaves it out; root-mean-square with the sqrt((n-1)/n) adjustment; at least 3 detections), raises sigma

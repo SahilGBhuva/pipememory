@@ -5,16 +5,17 @@ Seed 20261212, 100 in-prior truths per case, the same six tests, observations, n
 (0.5 ug/L, censored non-detects) and day-57 72-h target as the L19 mismatch study (`results/mismatch_coverage.md`).
 No default changed, no new setting added, and no PR merged.
 
-> **Safety-fix note (2026-12-20):** this is the earlier simulated study. The Custom app now clamps the opt-in
-> `wall_uncertain` option to **0.8-1.25x** the entered wall (before: 0.25-3x), keeps MODEL MISMATCH checked at
-> the starting noise level when `adaptive_sigma` is on, and warns on back-to-back lab-like protocols when a
-> flow option is ticked. The summary-matrix wall figures below were measured with the old 0.25-3x app span
-> and have not been rerun; the dedicated wall-option study was rerun with the new clamp:
-> `results/wall_uncertainty_option_0.80-1.25.md` (coverage is now close to the fixed-wall baseline, because
-> walls far outside 0.8-1.25x cannot be reached). See `results/real_data_check.md` for the real-lab
-> after-fix numbers. All defaults are unchanged.
+> **Safety-fix note (2026-12-20):** the Custom app clamps the opt-in `wall_uncertain` option to **0.8-1.25x**
+> the entered wall (before: 0.25-3x), keeps MODEL MISMATCH checked at the starting noise level when
+> `adaptive_sigma` is on, and warns on back-to-back lab-like protocols when a flow option is ticked. The
+> matrix below was rerun on 2026-12-20 with the new clamp in every structure of the all-options mixture
+> (4,200 simulated fits; all rows simulated [SYN]). The dedicated wall-option study was rerun with the same
+> clamp: `results/wall_uncertainty_option_0.80-1.25.md` (coverage is now close to the fixed-wall baseline,
+> because walls far outside 0.8-1.25x cannot be reached). The app now says plainly that the wall estimate
+> stays close to the entered wall and warns when the wall estimates near the clamp edge. See
+> `results/real_data_check.md` for the real-lab after-fix numbers. All defaults are unchanged.
 
-- Matrix run: `scripts/summary_matrix.py`, 4,200 fits, 211 s. Raw rows: `results/summary_matrix_rows.csv`;
+- Matrix run: `scripts/summary_matrix.py`, 4,200 fits, 239 s. Raw rows: `results/summary_matrix_rows.csv`;
   numbers: `results/summary_matrix.json`.
 - Speed run: `scripts/summary_speed.py`, single process, same example rows; numbers: `results/summary_speed.json`.
 - Checkbox browser check: `screenshots/custom-sigma-checkbox.png` (viewed at 500 px width).
@@ -32,8 +33,10 @@ Lower width and lower absolute error are better; coverage closer to 0.90 is bett
 - **Flow may ramp up + larger ensemble:** same ramp mixture, 900x270, fixed sigma 0.15.
 - **All options on:** all five app checkboxes on (`wall_uncertain`, `adaptive_sigma`, `large_ensemble`,
   `flow_uncertain`, `flow_ramp`). `flow_ramp` takes precedence over `flow_uncertain`, so this is the
-  four-structure ramp mixture with wall span 0.25-3x inside every structure (the old app span; the app now
-  clamps to 0.8-1.25x), 900x270, and leave-one-out adaptive sigma.
+  four-structure ramp mixture with wall span 0.8-1.25x inside every structure (the current app clamp),
+  900x270, and leave-one-out adaptive sigma.
+
+**All rows in this matrix are simulated [SYN].**
 
 | Setting | Case | 90% coverage | 90% width (log) | Abs error (log) |
 |---|---|---:|---:|---:|
@@ -78,31 +81,38 @@ Lower width and lower absolute error are better; coverage closer to 0.90 is bett
 | | 2x lab noise | 0.65 | 0.441 | 0.191 |
 | | all five changes | 0.67 | 0.505 | 0.206 |
 | **All options on (wall uncertain + adaptive sigma + large ensemble + flow + ramp; 900x270)** | | | | |
-| | well specified (control) | 0.95 | 0.627 | 0.115 |
-| | thicker wall (0.5 cm) | 0.94 | 0.623 | 0.123 |
-| | sealed outer wall | 0.87 | 0.621 | 0.139 |
-| | batch exposure | 0.95 | 0.635 | 0.115 |
-| | flowing use between tests | 0.90 | 0.719 | 0.144 |
-| | 2x lab noise | 0.89 | 0.905 | 0.209 |
-| | all five changes | 0.79 | 0.985 | 0.259 |
+| | well specified (control) | 0.93 | 0.534 | 0.107 |
+| | thicker wall (0.5 cm) | 0.92 | 0.532 | 0.116 |
+| | sealed outer wall | 0.84 | 0.532 | 0.133 |
+| | batch exposure | 0.93 | 0.538 | 0.107 |
+| | flowing use between tests | 0.90 | 0.586 | 0.127 |
+| | 2x lab noise | 0.89 | 0.826 | 0.191 |
+| | all five changes | 0.81 | 0.810 | 0.217 |
 
 The default block reproduces the L19 default numbers exactly (0.88, 0.86, 0.83, 0.80, 0.27, 0.63, 0.37).
+The 2026-12-20 rerun used the same seeds and data. All rows are simulated [SYN]. Only the all-options rows
+and the adaptive-sigma mismatch flags changed. Adaptive sigma now keeps MODEL MISMATCH checked at the
+starting noise level, so its mismatch rate is 0.55 for flowing use, 0.26 for 2x noise and 0.59 for all five
+(0 before; coverage, width and absolute error are unchanged). All-options mismatch is now 0.19 for 2x noise
+and 0.11 for all five (0 before).
 
 **Headline:** no setting reaches 0.90 coverage on all seven cases. With options off, 90% coverage is 0.88 on
 the clean control and falls to 0.27 with flowing use, 0.63 with 2x noise and 0.37 with all five changes.
 Adaptive sigma fixes most of the noise case (0.63 -> 0.85) and lifts all-five to 0.78, but is still below 0.90.
 The larger ensemble lifts the control to 0.91 and flowing use to 0.38, but does not help 2x noise (0.63).
 The flow-ramp mixture lifts flowing use to 0.87 (300x90) and 0.90 with the larger ensemble; 2x noise stays
-at 0.63-0.65. All options on gives the highest coverage in every case (control 0.95, wall 0.94, sealed 0.87,
-batch 0.95, flow 0.90, noise 0.89, all five 0.79), with the widest intervals (width 0.62-0.99) and the largest
-absolute errors in several cases. All-five remains below 0.90 even with everything on.
+at 0.63-0.65. All options on gives the highest (or tied) coverage in every case (control 0.93, wall 0.92,
+sealed 0.84, batch 0.93, flow 0.90, noise 0.89, all five 0.81), with wider intervals (width 0.53-0.83) and
+absolute errors 0.107-0.217. The thicker-wall row is 0.5 cm, which is 1.62x the assumed 0.308 cm wall and
+lies outside the 0.8-1.25x clamp; the wall option cannot cover it, so the 0.88 -> 0.92 change from
+flow-ramp + large is not wall recovery. All-five remains below 0.90 even with everything on.
 
 ## 2. Each option: problem, case, gain, speed, default
 
 | Option (checkbox) | What problem it fixes | Which case it fixes | Measured gain (90% coverage unless noted) | Speed cost on the example | Default |
 |---|---|---|---|---|---|
-| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). Old study drew wall 0.25-3x inside each structure; the app now clamps to 0.8-1.25x (see safety-fix note). | `wall_thicker`; thin-wall cases (half and third of nominal). | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the unrerun old-span all-options matrix, `wall_thicker` is 0.94 (0.88 with flow-ramp + large, which adds adaptive sigma too). | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
-| `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
+| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | Only near-correct walls within 0.8-1.25x; wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
+| `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. MODEL MISMATCH is still checked at the starting noise level, so mismatch now shows in 0.26 of 2x-noise, 0.55 of flowing-use and 0.59 of all-five paired truths (0 before; coverage unchanged). Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
 | `large_ensemble` — **Use a larger history ensemble (900x270 instead of 300x90)** | Fixed 300x90 prior loses resolution as the posterior narrows; also the main cause of the control drop after the plan. | `well_specified` (control and after-plan control); mild gain on wall, sealed, batch and flow. | Matrix: control 0.88 -> 0.91, batch 0.86 -> 0.90, wall 0.83 -> 0.86, sealed 0.80 -> 0.81, flow 0.27 -> 0.38, noise unchanged 0.63, all-five 0.37 -> 0.38. Control width 0.354 -> 0.359 (+1.4%), abs error 0.090 -> 0.092. After-plan control (500 truths, off otherwise) 0.856 -> 0.874. | 487.4 vs 58.6 ms forecast-only warm (about 8x); 1.51 vs 1.13 s with plan; cold 1.06 vs 0.26 s. | Off |
 | `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; flow with adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
 | `flow_ramp` — **Flow may ramp up steadily between tests** | Flow between tests, including a flowing fraction that rises over time. Adds a fourth ramp structure with prior weight 1/2; overrides and disables `flow_uncertain` when ticked. | `flow_between`; shallow, medium and steep rising ramps; helps `mismatch_all`. | Matrix: flow 0.27 -> **0.87** (300x90) and 0.38 -> **0.90** (900x270); all-five 0.37 -> 0.64 / 0.67; control 0.88 -> 0.91 / 0.92; abs error flow 0.204 -> 0.127 / 0.123; width flow 0.225 -> 0.472 / 0.493; width control 0.354 -> 0.413 / 0.423, abs error control 0.090 -> 0.107 / 0.103. Ramp study: shallow 0.55 -> 0.92, medium 0.34 -> 0.86, steep 0.33 -> 0.89 at 300x90 (0.95 / 0.85 / 0.93 at 900x270); noise stays 0.63 (0.65 with large). | 110.5 vs 58.6 ms forecast-only warm (+52 ms); 1.20 vs 1.13 s with plan; cold 297 vs 264 ms. With large ensemble: 674 ms forecast-only, 1.85 s with plan. | Off |
@@ -140,10 +150,11 @@ runs, and the plan dominates the budget-3 column.
   ensemble** for the best flow coverage (0.90 with ramp + large; plan 1.85 s).
 - **A lab with high noise**: tick **Estimate the lab noise level from my results** (2x noise 0.63 -> 0.85;
   control 0.90; width 0.677 in noise, still below 0.90). If flow or wall problems may also be present, all
-  options on reaches 0.89 in noise (width 0.905, plan 3.53 s).
+  options on reaches 0.89 in noise (width 0.826, plan 3.53 s).
 - **A test set that changed a lot** (several things wrong together): tick **all five** boxes (wall uncertain,
-  noise, larger ensemble, flowing use, flow ramp). All options on gives wall 0.94, sealed 0.87, batch 0.95,
-  flow 0.90, noise 0.89, all five 0.79, control 0.95, at width 0.62-0.99 and plan 3.53 s. All-five is still
+  noise, larger ensemble, flowing use, flow ramp). All options on gives wall 0.92, sealed 0.84, batch 0.93,
+  flow 0.90, noise 0.89, all five 0.81, control 0.93, at width 0.53-0.83 and plan 3.53 s. The thicker-wall
+  truth (0.5 cm, x1.62) is outside the wall clamp, so the wall option does not recover it. All-five is still
   below 0.90. If only one cause is known, tick its single box instead.
 
 ## 4. Pull request chain
@@ -182,20 +193,23 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **317 passed, 2 xfailed** (90.2 s). No product code,
-  default, setting or UI file changed in this step; the two new files are study/timing scripts under `scripts/`
-  and the report/data under `results/`. No JS was touched.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **323 passed, 2 xfailed** (84.40 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. This update reran the matrix with the
+  0.8-1.25x wall span and made the wall option text and warning honest in the app.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
-  has wide intervals and higher absolute errors in several cases even when coverage is high. The noise case
-  remains below 0.90 because six results leave the scale uncertain; all-five remains below 0.90 even with all
-  options on (0.79).
+  has wider intervals and higher absolute errors than the default in several cases even when coverage is high.
+  The noise case remains below 0.90 because six results leave the scale uncertain; all-five remains below
+  0.90 even with all options on (0.81). The wall clamp only covers walls within 0.8-1.25x of the entered value;
+  true walls at x0.35, x0.5, x1.62 and x2.5 are outside it.
 - **Decision needed:** (1) keep every option off by default, or make any option a default (recommendations
-  above are situation-based, not a default change); (2) whether the remaining under-coverage (noise 0.85-0.89,
-  all-five 0.79, flow below 0.90 without ramp+large) is acceptable or needs more lab results or wider
-  intervals; (3) whether to merge any PR in the chain or keep them open. `flow_uncertain` and `flow_ramp` both
-  exist and ramp overrides flow; whether to keep both visible is your call.
+  above are situation-based, not a default change); (2) whether the wall clamp tradeoff is acceptable: wrong
+  walls outside 0.8-1.25x get no real gain, and the data barely narrow the wall inside the clamp; (3) whether
+  the remaining under-coverage (noise 0.85-0.89, all-five 0.81, flow below 0.90 without ramp+large) is
+  acceptable or needs more lab results or wider intervals; (4) whether to merge any PR in the chain or keep
+  them open. `flow_uncertain` and `flow_ramp` both exist and ramp overrides flow; whether to keep both visible
+  is your call.
 
 ## Sources
 
