@@ -387,27 +387,63 @@ function parseResult(v) {
 }
 function customProblems() {
   const C = S.custom, L = S.meta.custom.limits, P = [];
-  const geo = [["ra", "inner radius", L.inner_radius_cm], ["wall", "wall thickness", L.wall_cm]];
-  geo.forEach(([k, lab, [lo, hi]]) => { const v = +C[k]; if (C[k] === "" || !isFinite(v) || v < lo || v > hi) P.push(`Enter the ${lab} (${lo}–${hi} cm).`); });
-  const d = +C.forecastDay;
-  if (!Number.isInteger(d) || d < 1 || d > 365) P.push("The forecast day must be a whole day from 1 to 365.");
+  const geo = [["ra", "inner radius", "Inner radius", L.inner_radius_cm], ["wall", "wall thickness", "Wall thickness", L.wall_cm]];
+  geo.forEach(([k, lab, Lab, [lo, hi]]) => {
+    const raw = C[k], v = raw === "" || raw == null ? NaN : +raw;
+    if (raw === "" || raw == null || !isFinite(v)) P.push(`Enter the ${lab} (${lo}–${hi} cm).`);
+    else if (v < lo || v > hi) P.push(`${Lab} must be between ${lo} and ${hi} cm.`);
+  });
+  const d = C.forecastDay === "" ? NaN : +C.forecastDay;
+  if (C.forecastDay === "" || !Number.isInteger(d) || d < 1 || d > 365) P.push("The forecast day must be a whole day from 1 to 365.");
+  const b = C.budget === "" ? NaN : +C.budget;
+  if (C.budget === "" || !Number.isInteger(b) || b < 0 || b > 10) P.push("Lab budget must be a whole number from 0 to 10.");
   if (!C.obs.length) P.push("Add at least one row, or import a CSV.");
   else if (!C.obs.some((o) => o.sampled)) P.push("At least one row must have a lab result (sampled).");
+  const u = UNIT_LABEL(C.units), fac = C.units === "mg/L" ? 1000 : 1;
+  const range = S.meta.custom.dl_range_ugL || [1e-6, S.meta.custom.solubility_ugL || 1.79e6];
+  const dlMin = range[0] / fac, dlMax = range[1] / fac;
+  const vMax = (S.meta.custom.solubility_ugL || 1.79e6) / fac;
+  const timed = [];
   C.obs.forEach((o, i) => {
     const n = i + 1;
-    if (o.t_start === "" || !isFinite(+o.t_start) || +o.t_start < 0 || +o.t_start > 365) P.push(`Row ${n}: enter the flush day (0–365).`);
-    if (o.hours === "" || !(+o.hours > 0 && +o.hours <= 720)) P.push(`Row ${n}: stagnation must be more than 0 and at most 720 hours.`);
-    else if (Number.isInteger(d) && +o.t_start + +o.hours / 24 > d + 1e-9) P.push(`Row ${n}: this test ends after the forecast day (${d}); move the forecast day later.`);
+    const a = o.t_start === "" ? NaN : +o.t_start, h = o.hours === "" ? NaN : +o.hours;
+    const aOk = isFinite(a) && a >= 0 && a <= 365, hOk = isFinite(h) && h > 0 && h <= 720;
+    if (!aOk) P.push(o.t_start === "" || !isFinite(a) ? `Row ${n}: enter the flush day (0–365).` : `Row ${n}: the flush day must be between 0 and 365 days.`);
+    if (!hOk) P.push(o.hours === "" || !isFinite(h) ? `Row ${n}: enter the stagnation time in hours (more than 0, at most 720).` : `Row ${n}: stagnation must be more than 0 and at most 720 hours.`);
+    if (aOk && hOk) {
+      timed.push({ n, a, tau: h / 24 });
+      if (Number.isInteger(d) && a + h / 24 > d + 1e-9) P.push(`Row ${n}: this test ends after the forecast day (${d}); move the forecast day later.`);
+    }
     if (!o.sampled) return;
     const pr = parseResult(o.result);
     if (pr.empty) P.push(`Row ${n}: enter the lab result, or ND for a non-detect.`);
     else if (pr.err) P.push(`Row ${n}: the result must be a number, ND or <DL.`);
-    const dl = o.dl === "" || o.dl == null ? pr.lt : +o.dl;
-    if (!(dl > 0)) P.push(`Row ${n}: enter the laboratory detection limit.`);
-    else if (pr.lt && Math.abs(pr.lt - dl) > 1e-9 * Math.max(1, dl)) P.push(`Row ${n}: "<${pr.lt}" disagrees with the detection limit ${dl}.`);
+    else if (pr.value != null && pr.value > vMax) P.push(`Row ${n}: the result ${fmt(pr.value, 4)} ${u} is above the solubility of benzene in water (at most ${fmt(vMax, 3)} ${u}). Check the units.`);
+    const explicitDl = !(o.dl === "" || o.dl == null);
+    const dl = explicitDl ? +o.dl : pr.lt;
+    if (dl == null || !isFinite(dl) || !(dl > 0)) P.push(`Row ${n}: the detection limit must be a positive number (for example 0.5).`);
+    else if (dl < dlMin || dl > dlMax) P.push(`Row ${n}: the detection limit must be between ${fmt(dlMin, 3)} and ${fmt(dlMax, 3)} ${u}. Check the units.`);
+    else if (pr.lt != null && Math.abs(pr.lt - dl) > 1e-9 * Math.max(1, dl)) P.push(`Row ${n}: "<${pr.lt}" disagrees with the detection limit ${dl}.`);
+  });
+  timed.forEach((cur, idx) => {
+    const prev = timed[idx - 1]; if (!prev) return;
+    if (cur.a < prev.a - 1e-9) P.push(`Row ${cur.n} starts on day ${+cur.a.toFixed(6)}, before row ${prev.n} on day ${+prev.a.toFixed(6)}. Enter rows in time order, earliest flush first.`);
+    else if (cur.a < prev.a + prev.tau - 1e-9) P.push(`Rows ${prev.n} and ${cur.n} overlap: the test flushed on day ${+prev.a.toFixed(6)} stands until day ${+(prev.a + prev.tau).toFixed(6)}, but the next flush is on day ${+cur.a.toFixed(6)}. Each flush ends the previous stagnation; correct the days or stagnation times.`);
   });
   if (!C.flushLogOk) P.push("Confirm the sampling and flushing history.");
   return P;
+}
+function customWarnings() {
+  const C = S.custom, u = UNIT_LABEL(C.units), W = [];
+  const fac = C.units === "mg/L" ? 1000 : 1, range = S.meta.custom.dl_range_ugL || [1e-6, 1.79e6];
+  const dlMin = range[0] / fac, dlMax = range[1] / fac;
+  C.obs.forEach((o, i) => {
+    if (!o.sampled) return;
+    const pr = parseResult(o.result), dl = o.dl === "" || o.dl == null ? pr.lt : +o.dl;
+    if (pr.value != null && isFinite(pr.value) && isFinite(dl) && dl >= dlMin && dl <= dlMax && pr.value < dl)
+      W.push(`Row ${i + 1}: result ${fmt(pr.value, 4)} ${u} is below its detection limit ${fmt(dl, 4)} ${u}. It will be treated as a non-detect (censored below ${fmt(dl, 4)} ${u}), not as a measured value.`);
+  });
+  return W;
 }
 function buildCustomRequest() {
   const C = S.custom;
@@ -429,6 +465,10 @@ function customAlert() {
 }
 function customStatusHtml() {
   const C = S.custom, r = C.res; let h = "";
+  if (!C.err && !r) {
+    const W = customWarnings();
+    if (W.length) h += `<div class="callout warn cu-prewarn" role="status">${W.map(esc).join("<br>")}</div>`;
+  }
   if (C.err) h += `<div class="callout warn" role="alert"><b>${C.err.startsWith("CSV not imported") ? "Import failed." : "Not analysed."}</b> ${esc(C.err)}</div>`;
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
@@ -544,7 +584,11 @@ function renderCustomCh2(body) {
   $("#cu-flowunc").onchange = (e) => { C.flowUnc = e.target.checked; markStale(); };
   $("#cu-flowramp").onchange = (e) => { C.flowRamp = e.target.checked; if (C.flowRamp) C.flowUnc = false; syncFlowOptions(); markStale(); };
   syncFlowOptions();
-  $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
+  $("#cu-units").onchange = (e) => {
+    C.units = e.target.value;
+    C.notes = [...C.notes.filter((n) => !n.startsWith("Units changed to")), `Units changed to ${UNIT_LABEL(C.units)}. Numbers were not converted. Check that every result and detection limit is in ${UNIT_LABEL(C.units)} before running.`];
+    markStale(true); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
+  };
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
   $("#cu-file").onchange = async (e) => {
@@ -570,7 +614,7 @@ function renderCustomCh2(body) {
   $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
   $("#cu-day").onchange = () => { markStale(); renderCh2(); };
   $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
-  $("#cu-budget").onchange = (e) => { const b = e.target.value.trim() === "" ? NaN : Math.round(+e.target.value); C.budget = isFinite(b) ? Math.max(0, Math.min(10, b)) : 3; markStale(); renderCh2(); };
+  $("#cu-budget").onchange = () => { markStale(); updateRunState(); };
   $("#cu-obj").onchange = (e) => set("objective", e.target.value);
   $("#cu-thr").onchange = (e) => set("threshold", +e.target.value);
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };

@@ -201,8 +201,9 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 95 seconds.
-Last run on 20 December 2026: 327 passed, 2 xfailed, 1 warning.
+Last run on 20 December 2026: 362 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
+The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 
 ## Reports and sources
 

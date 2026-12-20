@@ -50,8 +50,25 @@ async def limit_body(request, call_next):
 
 _FIELD = {"t_start": "Test start (day)", "tau": "Stagnation (days)", "value": "Measured value", "dl": "Detection limit",
           "budget": "Lab budget", "threshold": "Threshold", "observations": "Measurements", "tests": "Tests",
+          "wall_cm": "Wall thickness", "inner_radius_cm": "Inner radius", "forecast_day": "Forecast day",
+          "units": "Units", "material": "Pipe material", "sampled": "Sampled", "source": "Source",
           "D_cm2_s": "Diffusivity D", "K": "Partition coefficient K", "C_exp": "Exposure concentration",
           "T_exp_days": "Exposure duration", "observed_days": "Observed days"}
+
+
+def _plain_error(raw: str) -> str:
+    raw = raw or "invalid"
+    if raw.startswith("Input should be a valid number"):
+        return "must be a number"
+    if raw.startswith("Input should be a valid integer"):
+        return "must be a whole number"
+    if raw.startswith("Input should be a valid list"):
+        return "must be a list"
+    if raw.startswith("Input should be a valid dictionary or instance"):
+        return "must be a row object"
+    if raw == "Field required":
+        return "is missing. Enter a value"
+    return raw.replace("Input should be", "must be")
 
 
 @app.exception_handler(RequestValidationError)
@@ -59,9 +76,15 @@ async def invalid_input(request, exc):
     msgs = []
     for e in exc.errors()[:3]:
         loc = [str(x) for x in e.get("loc", []) if x != "body"]
-        name = next((_FIELD[x] for x in reversed(loc) if x in _FIELD), " ".join(loc) or "Input")
+        key = next((x for x in reversed(loc) if x in _FIELD), loc[-1] if loc else "")
+        name = _FIELD.get(key, " ".join(loc) or "Input")
         row = next((int(x) + 1 for x in loc if x.isdigit()), None)
-        msgs.append(f"{name}{f' (row {row})' if row else ''}: {e.get('msg', 'invalid').replace('Input should be', 'must be')}")
+        msg = _plain_error(e.get("msg", "invalid"))
+        if key == "budget":
+            msg = "must be a whole number from 0 to 10"
+        elif key == "forecast_day":
+            msg = "must be a whole day from 1 to 365"
+        msgs.append(f"{name}{f' (row {row})' if row else ''}: {msg}")
     return JSONResponse({"detail": "Invalid input. " + "; ".join(msgs) + "."}, status_code=422)
 
 
@@ -94,8 +117,8 @@ class EpaReq(BaseModel):
 class Obs(BaseModel):
     t_start: float = Field(ge=0, le=365, **Fin)
     tau: float = Field(ge=0, le=30, **Fin)
-    value: float | None = Field(None, ge=0, le=1e9, **Fin)
-    dl: float | None = Field(None, ge=0, le=1e6, **Fin)
+    value: float | None = Field(None, **Fin)
+    dl: float | None = Field(None, **Fin)
     source: str | None = Field(None, max_length=40)
     sampled: bool = True
 
@@ -144,9 +167,9 @@ class CustomReq(BaseModel):
     threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
     units: str = Field("ug/L", max_length=8)
     material: str = Field("HDPE", max_length=8)
-    inner_radius_cm: float = Field(1.0, gt=0, le=10, **Fin)
-    wall_cm: float = Field(0.25, gt=0, le=10, **Fin)
-    forecast_day: float = Field(57.0, ge=0, le=1000, **Fin)
+    inner_radius_cm: float | str | None = None
+    wall_cm: float | str | None = None
+    forecast_day: float = Field(57.0, **Fin)
     flush_log_confirmed: bool = False
     wall_uncertain: bool = False
     adaptive_sigma: bool = False
@@ -159,8 +182,8 @@ class CustomReq(BaseModel):
 class CustomFramesReq(_FramesBase):
     tests: list[TestSpec] = Field([], max_length=MAX_OBS)
     material: str = Field("HDPE", max_length=8)
-    inner_radius_cm: float = Field(gt=0, le=10, **Fin)
-    wall_cm: float = Field(gt=0, le=10, **Fin)
+    inner_radius_cm: float | str | None = None
+    wall_cm: float | str | None = None
 
 
 class ExportReq(BaseModel):
@@ -182,7 +205,8 @@ def meta():
                 field_qoi=dict(t_start=S.FIELD_QOI.t_start, tau=S.FIELD_QOI.tau),
                 custom=dict(materials=S.CUSTOM_MATERIALS, units=list(S.CUSTOM_UNITS), limits=S.CUSTOM_LIMITS,
                             measured_range=S.MEASURED_RANGE, assumptions=S.CUSTOM_ASSUMPTIONS,
-                            taus=list(S.FIELD_TAUS), solubility_ugL=S.BENZENE_SOLUBILITY_UGL),
+                            taus=list(S.FIELD_TAUS), solubility_ugL=S.BENZENE_SOLUBILITY_UGL,
+                            dl_range_ugL=[S.MIN_DL_UGL, S.BENZENE_SOLUBILITY_UGL]),
                 limitations=S.LIMITATIONS, references=S.REFERENCES,
                 strategies=[dict(key=k, name=n, desc=d) for k, n, d in S.STRATEGIES])
 

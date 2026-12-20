@@ -896,6 +896,8 @@ def test_csv_below_dl_value_noted():
     ("flush_day,stagnation_hours,result,detection_limit\n0,72,<0.3,0.5\n", "disagrees"),
     ("flush_day,stagnation_hours,result,detection_limit,sampled\n0,72,1,0.5,maybe\n", "yes or no"),
     ("flush_day,stagnation_hours,result,detection_limit,sampled\n0,72,,,no\n", "No row is sampled"),
+    ("flush_day,stagnation_hours,result,detection_limit\n4,24,6,0.5\n0,72,12,0.5\n", "Line 3: flush_day 0 is before line 2"),
+    ("flush_day,stagnation_hours,result,detection_limit\n0,72,12,0.5\n0,24,6,0.5\n", "Line 3: the flush on day 0 overlaps"),
 ])
 def test_csv_errors(text, msg):
     with pytest.raises(ValueError, match=msg):
@@ -906,6 +908,181 @@ def test_csv_row_limit():
     body = "flush_day,stagnation_hours,result,detection_limit\n" + "".join(f"{i},24,1,0.5\n" for i in range(41))
     with pytest.raises(ValueError, match="At most 40"):
         S.parse_custom_csv(body)
+
+
+# ---------------------------------------------------------------- bad-input safety
+BAD_OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=6.0, dl=0.5),
+           dict(t_start=7, tau=3, value=8.0, dl=0.5)]
+
+
+@pytest.mark.parametrize("kwargs,detail", [
+    (dict(wall_cm=0), "Wall thickness must be 0.1-1 cm (got 0)."),
+    (dict(wall_cm=-0.2), "Wall thickness must be 0.1-1 cm (got -0.2)."),
+    (dict(wall_cm=1e6), "Wall thickness must be 0.1-1 cm (got 1e+06)."),
+    (dict(wall_cm="abc"), "Enter a number for the wall thickness in cm (0.1-1)."),
+    (dict(inner_radius_cm=0), "Inner radius must be 0.3-3 cm (got 0)."),
+    (dict(inner_radius_cm=-1), "Inner radius must be 0.3-3 cm (got -1)."),
+    (dict(inner_radius_cm="abc"), "Enter a number for the inner radius in cm (0.3-3)."),
+])
+def test_api_bad_geometry_gets_plain_message(client, kwargs, detail):
+    r = client.post("/api/custom/analyze", json=req(**kwargs))
+    assert r.status_code == 422
+    assert r.json()["detail"] == detail
+
+
+@pytest.mark.parametrize("field,detail", [
+    ("wall_cm", "Enter the wall thickness in cm (0.1-1)."),
+    ("inner_radius_cm", "Enter the inner radius in cm (0.3-3)."),
+])
+def test_api_missing_or_null_geometry_refused(client, field, detail):
+    body = req()
+    body.pop(field)
+    r = client.post("/api/custom/analyze", json=body)
+    assert r.status_code == 422 and r.json()["detail"] == detail
+    body[field] = None
+    r2 = client.post("/api/custom/analyze", json=body)
+    assert r2.status_code == 422 and r2.json()["detail"] == detail
+
+
+def test_service_missing_geometry_refused():
+    with pytest.raises(ValueError, match=r"Enter the inner radius in cm \(0\.3-3\)\."):
+        S.custom_analyze(OBS, forecast_day=40, flush_log_confirmed=True)
+    with pytest.raises(ValueError, match=r"Enter the wall thickness in cm \(0\.1-1\)\."):
+        S.custom_analyze(OBS, inner_radius_cm=0.95, forecast_day=40, flush_log_confirmed=True)
+
+
+def test_out_of_order_days_refused(client):
+    bad = [BAD_OBS[0], BAD_OBS[2], BAD_OBS[1]]
+    detail = "Row 3 starts on day 4, before row 2 on day 7. Enter rows in time order, earliest flush first."
+    with pytest.raises(ValueError, match="time order"):
+        S.custom_analyze(bad, **BASE)
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and r.json()["detail"] == detail
+
+
+def test_same_day_twice_names_both_rows_and_refuses(client):
+    bad = [BAD_OBS[0], dict(t_start=0, tau=1, value=6.0, dl=0.5)]
+    detail = ("Rows 1 and 2 overlap: the test flushed on day 0 stands until day 3, but the next flush is on "
+              "day 0. Each flush ends the previous stagnation; correct the days or stagnation times.")
+    with pytest.raises(ValueError, match="Rows 1 and 2 overlap"):
+        S.custom_analyze(bad, **BASE)
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and r.json()["detail"] == detail
+
+
+def test_csv_order_and_overlap_api_refused(client):
+    for text, needle in [
+        ("flush_day,stagnation_hours,result,detection_limit\n4,24,6,0.5\n0,72,12,0.5\n", "time order"),
+        ("flush_day,stagnation_hours,result,detection_limit\n0,72,12,0.5\n0,24,6,0.5\n", "overlaps"),
+    ]:
+        r = client.post("/api/custom/parse_csv", json={"text": text})
+        assert r.status_code == 422 and needle in r.json()["detail"]
+
+
+@pytest.mark.parametrize("kwargs,detail", [
+    (dict(observations=[dict(t_start="abc", tau=3, value=12, dl=0.5)]),
+     "Invalid input. Test start (day) (row 1): must be a number."),
+    (dict(observations=[dict(t_start=0, tau="abc", value=12, dl=0.5)]),
+     "Invalid input. Stagnation (days) (row 1): must be a number."),
+    (dict(observations=[dict(t_start=0, tau=3, value="abc", dl=0.5)]),
+     "Invalid input. Measured value (row 1): must be a number."),
+    (dict(observations=[dict(t_start=0, tau=3, value=12, dl="abc")]),
+     "Invalid input. Detection limit (row 1): must be a number."),
+    (dict(budget="abc"), "Invalid input. Lab budget: must be a whole number from 0 to 10."),
+    (dict(forecast_day="abc"), "Invalid input. Forecast day: must be a whole day from 1 to 365."),
+])
+def test_api_text_in_number_fields_gets_plain_message(client, kwargs, detail):
+    r = client.post("/api/custom/analyze", json=req(**kwargs))
+    assert r.status_code == 422 and r.json()["detail"] == detail
+
+
+def test_service_budget_and_forecast_text_rejected():
+    with pytest.raises(ValueError, match="Lab budget must be a whole number from 0 to 10"):
+        S.custom_analyze(OBS, **{**BASE, "budget": "abc"})
+    with pytest.raises(ValueError, match="Enter the forecast day as a number"):
+        S.custom_analyze(OBS, **{**BASE, "forecast_day": "abc"})
+
+
+@pytest.mark.parametrize("dl,needle", [
+    (0, "Row 1: the detection limit must be a positive number (for example 0.5)."),
+    (-0.1, "Row 1: the detection limit must be a positive number (for example 0.5)."),
+    (1e-12, "Row 1: detection limit 1e-12 ug/L is below the supported minimum (1e-06 ug/L). Check the units."),
+    (1e-300, "is below the supported minimum (1e-06 ug/L). Check the units."),
+    (1e300, "is above the solubility of benzene in water (about 1.79e+06 ug/L). Check the units."),
+])
+def test_bad_detection_limits_refused(client, dl, needle):
+    bad = [dict(t_start=0, tau=3, value=12.0, dl=dl)]
+    with pytest.raises(ValueError, match="detection limit"):
+        S.custom_analyze(bad, **BASE)
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and needle in r.json()["detail"]
+
+
+def test_zero_detection_limit_not_silently_defaulted(client):
+    bad = [dict(t_start=0, tau=3, value=12.0, dl=0)]
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and "positive number" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("value,needle", [
+    (1e300, "Row 1: measured value 1e+300 ug/L is above the solubility of benzene in water (about 1.79e+06 ug/L). Check the units."),
+    (1e7, "is above the solubility of benzene in water"),
+    (-1, "Row 1: measured value must be a non-negative number (blank or 'ND' for a non-detect)."),
+])
+def test_bad_measured_values_refused(client, value, needle):
+    bad = [dict(t_start=0, tau=3, value=value, dl=0.5)]
+    with pytest.raises(ValueError, match="measured value"):
+        S.custom_analyze(bad, **BASE)
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and needle in r.json()["detail"]
+
+
+def test_result_below_own_dl_warns_and_still_runs(client):
+    bad = [dict(t_start=0, tau=3, value=0.2, dl=0.5)]
+    r = S.custom_analyze(bad, **{**BASE, "budget": 0})
+    expected = ("Row 1: result 0.2 ug/L is below its detection limit 0.5 ug/L. It is treated as a non-detect "
+                "(censored below 0.5 ug/L), not as a measured value.")
+    assert expected in r["diagnostics"]["warnings"]
+    assert r["qoi"]["quantiles"]["q50"] > 0
+    api = client.post("/api/custom/analyze", json=req(observations=bad, budget=0))
+    assert api.status_code == 200
+    assert expected in api.json()["diagnostics"]["warnings"]
+
+
+def test_zero_stagnation_refused_with_clear_message(client):
+    bad = [dict(t_start=0, tau=0, value=12.0, dl=0.5)]
+    expected = "Row 1: stagnation must be more than 0 and at most 30 days (0-720 hours)."
+    with pytest.raises(ValueError, match=r"Row 1: stagnation must be more than 0 and at most 30 days"):
+        S.custom_analyze(bad, **BASE)
+    r = client.post("/api/custom/analyze", json=req(observations=bad))
+    assert r.status_code == 422 and r.json()["detail"] == expected
+
+
+def test_one_row_and_zero_budget_warn_but_run():
+    one = S.custom_analyze([BAD_OBS[0]], **{**BASE, "budget": 0})
+    assert any("Only 1 detected result" in w for w in one["diagnostics"]["warnings"])
+    assert one["qoi"]["quantiles"]["q50"] > 0
+    zero = S.custom_analyze(BAD_OBS, **{**BASE, "budget": 0})
+    assert zero["plan"] == [] and zero["qoi"]["quantiles"]["q50"] > 0
+
+
+def test_client_bad_input_checks_and_messages_present():
+    js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    for text in [
+        "Lab budget must be a whole number from 0 to 10.",
+        "Enter rows in time order, earliest flush first.",
+        "overlap: the test flushed on day ",
+        "the detection limit must be a positive number (for example 0.5).",
+        "is above the solubility of benzene in water",
+        "Check the units.",
+        "below its detection limit",
+        "Units changed to ",
+        "Numbers were not converted. Check that every result and detection limit is in ",
+    ]:
+        assert text in js
+    assert "Math.round(+e.target.value)" not in js
+    assert "isFinite(b) ? Math.max(0, Math.min(10, b)) : 3" not in js
+    assert "S.meta.custom.dl_range_ugL" in js
 
 
 # ---------------------------------------------------------------- API

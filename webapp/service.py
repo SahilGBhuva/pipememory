@@ -43,6 +43,7 @@ RESULTS = REPO / "results"
 SIGMA = 0.15  # log-residual SD; the engine floors it at 0.142 (Fig1 measured-vs-model scatter)
 LAB_DL_MGL = 0.24  # ASSUMPTION: paper's metal-control extracts were < 0.24 mg/L
 BENZENE_SOLUBILITY_UGL = 1.79e6  # about 1.79 g/L in water at 25 C; a larger value cannot be dissolved benzene
+MIN_DL_UGL = 1e-6  # 0.001 ng/L: no realistic laboratory reporting limit for benzene is smaller
 FIELD_DL_UGL = 0.5  # ASSUMPTION: no source states an EPA 524.2 reporting limit for these events
 MCL_FED_UGL = 5.0
 MCL_CA_UGL = 1.0
@@ -628,27 +629,53 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
     1000 for mg/L). With require_dl, every sampled row must state its own detection limit (custom mode)."""
     obs = []
     for i, o in enumerate(observations):
+        n = i + 1
         try:
             a, b = float(o["t_start"]), float(o["tau"])
         except (KeyError, TypeError, ValueError):
-            raise ValueError("Each measurement needs a numeric test start (days) and stagnation (days).")
-        if not (math.isfinite(a) and math.isfinite(b) and 0 <= a <= 365 and 0 < b <= 30):
-            raise ValueError("Test start must be 0-365 days and stagnation 0-30 days.")
-        v = o.get("value")
-        v = None if v in (None, "", "ND", "nd") else float(v)
+            raise ValueError(f"Row {n}: test start and stagnation must be numbers in days.")
+        if not math.isfinite(a) or not 0 <= a <= 365:
+            raise ValueError(f"Row {n}: test start must be between 0 and 365 days.")
+        if not math.isfinite(b) or not 0 < b <= 30:
+            raise ValueError(f"Row {n}: stagnation must be more than 0 and at most 30 days (0-720 hours).")
+        raw_v = o.get("value")
+        if raw_v in (None, "", "ND", "nd"):
+            v = None
+        else:
+            try:
+                v = float(raw_v)
+            except (TypeError, ValueError):
+                raise ValueError(f"Row {n}: measured value must be a number, blank or 'ND'.")
         raw_dl = o.get("dl")
-        if require_dl and o.get("sampled", True) is not False and raw_dl in (None, ""):
-            raise ValueError(f"Row {i + 1}: enter the laboratory detection limit for every sampled measurement.")
-        dl = float(raw_dl or (FIELD_DL_UGL / factor))
+        sampled = o.get("sampled", True) is not False
+        if require_dl and sampled and raw_dl in (None, ""):
+            raise ValueError(f"Row {n}: enter the laboratory detection limit for every sampled measurement.")
+        if raw_dl in (None, ""):
+            dl = FIELD_DL_UGL / factor
+        else:
+            try:
+                dl = float(raw_dl)
+            except (TypeError, ValueError):
+                raise ValueError(f"Row {n}: detection limit must be a number (for example 0.5).")
         if v is not None and (not math.isfinite(v) or v < 0):
-            raise ValueError("Measured values must be non-negative numbers (blank or 'ND' for a non-detect).")
-        if not (math.isfinite(dl) and dl > 0):
-            raise ValueError("Detection limit must be positive.")
+            raise ValueError(f"Row {n}: measured value must be a non-negative number (blank or 'ND' for a non-detect).")
+        if not math.isfinite(dl) or dl <= 0:
+            raise ValueError(f"Row {n}: the detection limit must be a positive number (for example 0.5).")
         v = None if v is None else v * factor
         dl = dl * factor
+        if v is not None and not math.isfinite(v):
+            raise ValueError(f"Row {n}: measured value is too large. Check the units.")
+        if not math.isfinite(dl):
+            raise ValueError(f"Row {n}: detection limit is too large. Check the units.")
         if v is not None and v > BENZENE_SOLUBILITY_UGL:
-            raise ValueError(f"Row {i + 1}: {v:g} ug/L is above the solubility of benzene in water "
+            raise ValueError(f"Row {n}: measured value {v:g} ug/L is above the solubility of benzene in water "
                              f"(about {BENZENE_SOLUBILITY_UGL:g} ug/L). Check the units.")
+        if dl > BENZENE_SOLUBILITY_UGL:
+            raise ValueError(f"Row {n}: detection limit {dl:g} ug/L is above the solubility of benzene in water "
+                             f"(about {BENZENE_SOLUBILITY_UGL:g} ug/L). Check the units.")
+        if dl < MIN_DL_UGL:
+            raise ValueError(f"Row {n}: detection limit {dl:g} ug/L is below the supported minimum "
+                             f"({MIN_DL_UGL:g} ug/L). Check the units.")
         obs.append((a, b, v, dl))
     if len(obs) > 40:
         raise ValueError("At most 40 measurements.")
@@ -682,12 +709,27 @@ def _check_design_inputs(obs, objective, budget, threshold):
         raise ValueError("Enter at least one measurement.")
     if objective not in D_.OBJECTIVES:
         raise ValueError(f"objective must be one of {D_.OBJECTIVES}.")
-    if not (0 <= int(budget) <= 10):
-        raise ValueError("Budget must be between 0 and 10 tests.")
-    threshold = float(threshold or 0)
+    try:
+        if isinstance(budget, bool):
+            raise ValueError
+        b = int(budget)
+        if isinstance(budget, float) and not budget.is_integer():
+            raise ValueError
+        if isinstance(budget, str) and str(b).strip() != budget.strip():
+            raise ValueError
+    except (TypeError, ValueError):
+        raise ValueError("Lab budget must be a whole number from 0 to 10.")
+    if not 0 <= b <= 10:
+        raise ValueError("Lab budget must be a whole number from 0 to 10.")
+    try:
+        threshold = float(threshold)
+    except (TypeError, ValueError):
+        raise ValueError("Threshold must be a number more than 0.")
+    if not math.isfinite(threshold):
+        raise ValueError("Threshold must be a number more than 0.")
     if objective == "exceed" and not threshold > 0:
         raise ValueError("Threshold must be positive.")
-    return int(budget), threshold
+    return b, threshold
 
 
 def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0,
@@ -901,22 +943,24 @@ FLOW_RAMP_ASSUMPTION = (
     "warning that flow may not be real; it does not block the run.")
 
 
-def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
+def custom_geometry(material: str, inner_radius_cm: float | None, wall_cm: float | None) -> tuple[tuple[float, float], list[str]]:
     """Validate a user-entered polyethylene pipe; return ((r, wall) rounded to 0.001 cm, applicability warnings)."""
     if material not in CUSTOM_MATERIALS:
         raise ValueError("Only polyethylene pipe (HDPE or PEX) is supported: the physics and its parameters were "
                          "measured on polyethylene. Copper, PVC and other materials are out of scope.")
     vals = {}
-    for k, v in (("inner_radius_cm", inner_radius_cm), ("wall_cm", wall_cm)):
-        try:
-            v = float(v)
-        except (TypeError, ValueError):
-            raise ValueError(f"Enter a number for {k.replace('_cm', '').replace('_', ' ')} (cm).")
+    for k, v, label, Label in (("inner_radius_cm", inner_radius_cm, "inner radius", "Inner radius"),
+                               ("wall_cm", wall_cm, "wall thickness", "Wall thickness")):
         lo, hi = CUSTOM_LIMITS[k]
-        if not (math.isfinite(v) and lo <= v <= hi):
-            raise ValueError(f"{k.replace('_cm', '').replace('_', ' ').capitalize()} must be {lo:g}-{hi:g} cm "
-                             f"(got {v:g}).")
-        vals[k] = round(v, 3)
+        if v is None or (isinstance(v, str) and not v.strip()):
+            raise ValueError(f"Enter the {label} in cm ({lo:g}-{hi:g}).")
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f"Enter a number for the {label} in cm ({lo:g}-{hi:g}).")
+        if not (math.isfinite(x) and lo <= x <= hi):
+            raise ValueError(f"{Label} must be {lo:g}-{hi:g} cm (got {x:g}).")
+        vals[k] = round(x, 3)
     warns = []
     for k, lab in (("inner_radius_cm", "inner radius"), ("wall_cm", "wall thickness")):
         lo, hi = MEASURED_RANGE[k]
@@ -943,6 +987,20 @@ def _looks_like_stagnant_lab_protocol(obs) -> bool:
     return all(abs(nxt[0] - (prev[0] + prev[1])) <= 1e-6 for prev, nxt in zip(rows, rows[1:]))
 
 
+def _check_row_order(observations):
+    """Rows must be entered in time order, earliest flush first."""
+    prev = None
+    for i, o in enumerate(observations):
+        try:
+            a = float(o["t_start"])
+        except (KeyError, TypeError, ValueError):
+            return  # _parse_field_obs reports malformed rows
+        if prev is not None and a < prev[0] - 1e-9:
+            raise ValueError(f"Row {i + 1} starts on day {a:g}, before row {prev[1]} on day {prev[0]:g}. "
+                             f"Enter rows in time order, earliest flush first.")
+        prev = (a, i + 1)
+
+
 def _check_no_overlap(observations):
     """Readable overlap message naming rows (each test's flush starts a new stagnation, so windows cannot overlap)."""
     rows = []
@@ -951,7 +1009,7 @@ def _check_no_overlap(observations):
             rows.append((float(o["t_start"]), float(o["tau"]), i + 1))
         except (KeyError, TypeError, ValueError):
             return  # _parse_field_obs reports malformed rows
-    rows.sort()
+    rows.sort(key=lambda x: (x[0], x[2]))
     for (a1, b1, i1), (a2, _, i2) in zip(rows, rows[1:]):
         if a2 < a1 + b1 - 1e-9:
             raise ValueError(f"Rows {i1} and {i2} overlap: the test flushed on day {a1:g} stands until day "
@@ -1039,7 +1097,8 @@ def _wall_check(geom, fit_obs, tests_obs, qoi, seed=0, flow_uncertain=False, flo
 
 
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
-                   units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
+                   units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float | None = None,
+                   wall_cm: float | None = None,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
                    adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
                    flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False) -> dict:
@@ -1094,8 +1153,14 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     if not observations:
         raise ValueError("Enter at least one measurement, or import a CSV.")
     factor = CUSTOM_UNITS[units]
+    _check_row_order(observations)
     _check_no_overlap(observations)
     obs = _parse_field_obs(observations, qoi_start=qday, factor=factor, require_dl=True)
+    for i, ((_, _, v, dl), o) in enumerate(zip(obs, observations)):
+        if o.get("sampled", True) is not False and v is not None and v < dl - 1e-12 * max(1.0, dl):
+            warns.append(f"Row {i + 1}: result {v / factor:g} {units} is below its detection limit "
+                         f"{dl / factor:g} {units}. It is treated as a non-detect (censored below "
+                         f"{dl / factor:g} {units}), not as a measured value.")
     if (flow_ramp or flow_uncertain) and _looks_like_stagnant_lab_protocol(obs):
         warns.append(STAGNANT_PROTOCOL_WARNING)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
@@ -1155,8 +1220,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     return out
 
 
-def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0,
-                      wall_cm: float = 0.25, forecast_day: float = 57.0, flush_log_confirmed: bool = False,
+def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float | None = None,
+                      wall_cm: float | None = None, forecast_day: float = 57.0, flush_log_confirmed: bool = False,
                       wall_uncertain: bool = True, adaptive_sigma: bool = False, flow_uncertain: bool = False,
                       flow_ramp: bool = False, seed: int = 0) -> dict:
     """Compute only the wall-check field for an already rendered result (same inputs as custom_analyze)."""
@@ -1179,6 +1244,7 @@ def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE",
         raise ValueError("Forecast day must be a whole day.")
     if not observations:
         raise ValueError("Enter at least one measurement, or import a CSV.")
+    _check_row_order(observations)
     _check_no_overlap(observations)
     obs = _parse_field_obs(observations, qoi_start=qday, factor=CUSTOM_UNITS[units], require_dl=True)
     sampled = [o.get("sampled", True) is not False for o in observations]
@@ -1285,6 +1351,19 @@ def parse_custom_csv(text: str) -> dict:
                         sampled=sampled, source="user"))
     if not out:
         raise ValueError("The CSV file has a header but no data rows.")
+    prev = None
+    for (ln, _), o in zip(lines[1:], out):
+        if prev is not None:
+            pln, po = prev
+            a, b = po["t_start"], po["tau"]
+            if o["t_start"] < a - 1e-9:
+                raise ValueError(f"Line {ln}: flush_day {o['t_start']:g} is before line {pln} (flush_day {a:g}). "
+                                 f"Enter rows in time order, earliest flush first.")
+            if o["t_start"] < a + b - 1e-9:
+                raise ValueError(f"Line {ln}: the flush on day {o['t_start']:g} overlaps the stagnation from line "
+                                 f"{pln} (day {a:g} to day {a + b:g}). Each flush ends the previous stagnation; "
+                                 f"correct flush_day or stagnation_hours.")
+        prev = (ln, o)
     if len(out) > 40:
         raise ValueError(f"At most 40 rows (got {len(out)}).")
     if not any(o["sampled"] for o in out):
