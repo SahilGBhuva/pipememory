@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from src.inference.ensemble import (WALL_LIMIT_TOUCH, WALL_MEDIAN_BAND, StagnationTest, update,
-                                    wall_edge_warning, weighted_quantiles)
+from src.inference.ensemble import (WALL_SENSITIVITY_THRESHOLD, StagnationTest, update,
+                                    wall_sensitivity_warning, weighted_quantiles)
 from src.optimization.design import Designer
 from webapp import service as S
 
@@ -196,38 +196,48 @@ def test_wall_uncertain_stays_near_entered_wall_on_real_epa_case():
     assert any("between 0.8 and 1.25 times" in a for a in r["assumptions"])
     assert any("wrong wall entry gives a wrong result" in a for a in r["assumptions"])
     assert any("cannot rescue a wall typed far wrong" in a for a in r["assumptions"])
+    assert any("middle forecast moves by more than 5%" in a for a in r["assumptions"])
+    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in r["diagnostics"]["warnings"])
     q = r["qoi"]["quantiles"]
     assert q["q05"] <= 2804.0 <= q["q95"]  # measured day-27 truth 2.804 mg/L stays inside
 
 
-def test_wall_edge_warning_needs_limit_touch_and_stuck_median():
-    """Warn only when the 90% interval touches a limit AND the median sits within the band of that limit."""
-    assert WALL_LIMIT_TOUCH == 0.05 and WALL_MEDIAN_BAND == 0.15
-    # Wide interval near both edges but median centred: no warning (nominal-wall case).
-    assert wall_edge_warning(0.819, 0.993, 1.220, 0.8, 1.25) is None
-    assert wall_edge_warning(0.843, 0.969, 1.221, 0.8, 1.25) is None  # Huang 2018 wall-only fit
-    # Interval touches upper limit, median not near it: no warning.
-    assert wall_edge_warning(0.82, 1.02, 1.24, 0.8, 1.25) is None
-    # Simulated wrong-wall rows with median near the touched lower limit: warn.
-    for q05, q50, q95 in ((0.807, 0.936, 1.216), (0.801, 0.876, 1.201), (0.801, 0.930, 1.211)):
-        w = wall_edge_warning(q05, q50, q95, 0.8, 1.25)
-        assert w is not None
-        assert w.startswith("WALL RESULT NEAR THE EDGE OF THE RANGE:")
-        assert "with the middle estimate at" in w and "the lower limit of the 0.8× to 1.25× range" in w
-        assert "The entered wall may be off." in w
-        assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in w
-    # Upper-limit trigger speaks about the upper limit.
-    w = wall_edge_warning(0.85, 1.12, 1.24, 0.8, 1.25)
-    assert w is not None and "stuck near the upper limit" in w
+def test_wall_sensitivity_warning_uses_median_spread():
+    """Warn only when the lowest and highest of the three wall medians differ by more than 5%."""
+    assert WALL_SENSITIVITY_THRESHOLD == 0.05
+    assert wall_sensitivity_warning(100.0, 102.0, 104.0) is None  # 4% spread
+    assert wall_sensitivity_warning(100.0, 102.0, 105.3) is not None  # 5.2% spread
+    w = wall_sensitivity_warning(17.422, 19.854, 21.182)  # wall-study case x2.5 truth 16
+    assert w == ("WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you entered. "
+                 "Changing it by plus or minus 25% moves the answer from 17.4 to 21.2 ug/L. Check the wall "
+                 "thickness.")
+    assert wall_sensitivity_warning(105.1, 100.0, 100.0) is not None  # endpoints only; range > 5%
 
 
-def test_wall_uncertain_warning_quiet_when_median_stays_centred():
-    """Huang 2018 wall-only fit has a wide wall interval but a centred median; the narrowed rule stays quiet."""
+def test_wall_uncertain_warning_quiet_on_real_lab_cases():
+    """Huang 2018 wall-only fit moves only 0.78% across the three walls; no sensitivity warning."""
     rows = huang_hdpe_rows()
     on = S.custom_analyze(rows, **HUANG_KW, wall_uncertain=True)
-    assert not any(w.startswith("WALL RESULT NEAR THE EDGE") for w in on["diagnostics"]["warnings"])
+    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in on["diagnostics"]["warnings"])
     md = S.export_markdown(on)
-    assert "WARNING: WALL RESULT NEAR THE EDGE OF THE RANGE" not in md
+    assert "WARNING: WALL RESULT DEPENDS ON THE WALL YOU ENTERED" not in md
+
+
+def test_wall_uncertain_adds_sensitivity_warning_and_runs_only_when_on(monkeypatch):
+    meds = {0.8: 10.0, 1.0: 12.0, 1.25: 14.0}
+    calls = []
+    monkeypatch.setattr(S, "_wall_sensitivity_medians", lambda *a, **k: calls.append(1) or meds)
+    off = S.custom_analyze(OBS, **BASE)
+    assert not calls
+    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in off["diagnostics"]["warnings"])
+    on = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
+    assert len(calls) == 1
+    hits = [w for w in on["diagnostics"]["warnings"] if w.startswith("WALL RESULT DEPENDS ON THE WALL")]
+    assert len(hits) == 1
+    assert "moves the answer from 10.0 to 14.0 ug/L" in hits[0]
+    assert "Check the wall thickness." in hits[0]
+    md = S.export_markdown(on)
+    assert "WARNING: WALL RESULT DEPENDS ON THE WALL YOU ENTERED" in md
 
 
 def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
@@ -235,7 +245,8 @@ def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
     assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
     assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in js
     assert "The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong." in js
-    assert "If the wall result is stuck at the limit of this range, the app warns that the entered wall may be off." in js
+    assert "If changing the wall by plus or minus 25% moves the middle forecast by more than 5%, the app warns that the forecast depends on the wall you entered." in js
+    assert "If the wall result is stuck at the limit of this range, the app warns that the entered wall may be off." not in js
     assert "If the wall result sits near the edge of this range, the app warns that the entered wall may be off." not in js
     assert "0.25× to 3×" not in js and "0.25–3×" not in js
     assert "wall drawn 0.8×–1.25× entered" in js

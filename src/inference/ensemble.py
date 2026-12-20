@@ -547,37 +547,47 @@ class FitDiagnostics:
 
 
 EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
-# Wall-edge warning: the middle 90% interval must touch a clamp limit (outer 5% of the log span) AND the
-# middle estimate must sit within 0.15x of that same limit. This replaced the old rule that warned whenever the
-# interval came near either limit, which fired on every wall-study case (including all nominal walls).
-WALL_LIMIT_TOUCH = 0.05
-WALL_MEDIAN_BAND = 0.15
-WALL_EDGE_PREFIX = "WALL RESULT NEAR THE EDGE OF THE RANGE"
+# Wall-sensitivity warning: run three quick forecasts with the wall at 0.8x, 1x and 1.25x the entered
+# wall. Warn when the lowest and highest QOI medians differ by more than 5% of the entered-wall median.
+# This replaced the old wall-interval-position warning (2026-12-20): the interval position caught only 4/90
+# wrong-wall cases, and the median wall estimate stayed near 1.0 even for wrong walls.
+WALL_SENSITIVITY_FACTORS = (0.8, 1.0, 1.25)
+WALL_SENSITIVITY_THRESHOLD = 0.05
+WALL_SENSITIVITY_PREFIX = "WALL RESULT DEPENDS ON THE WALL YOU ENTERED"
 
 
-def wall_edge_warning(q05: float, q50: float, q95: float, lo: float, hi: float,
-                      touch_band: float = WALL_LIMIT_TOUCH, median_band: float = WALL_MEDIAN_BAND):
-    """Return the wall-edge warning for quantiles of the wall factor, or None when the wall is not stuck.
+def _fmt_wall_answer(v: float) -> str:
+    v = float(v)
+    if v >= 100:
+        return f"{v:.0f}"
+    if v >= 10:
+        return f"{v:.1f}"
+    if v >= 1:
+        return f"{v:.2f}"
+    return f"{v:.3f}"
 
-    A warning needs two conditions on the same limit: the 90% interval tail touches the outer ``touch_band``
-    of the log clamp range, and the median sits within ``median_band`` of that limit (in wall-factor units).
+
+def wall_sensitivity_warning(m_lo: float, m_mid: float, m_hi: float,
+                             threshold: float = WALL_SENSITIVITY_THRESHOLD):
+    """Return the wall-sensitivity warning, or None when the three forecast medians move <= threshold.
+
+    ``m_lo``, ``m_mid`` and ``m_hi`` are the QOI forecast medians at wall 0.8x, 1x and 1.25x the entered
+    wall. The movement is (highest - lowest) / entered-wall median; X and Y in the warning are the lowest
+    and highest medians.
     """
-    if hi <= lo or q95 < q05:
+    vals = np.asarray([m_lo, m_mid, m_hi], dtype=float)
+    if not np.all(np.isfinite(vals)):
         return None
-    a_w, b_w = np.log(lo), np.log(hi)
-    u05 = (np.log(max(q05, 1e-12)) - a_w) / (b_w - a_w)
-    u95 = (np.log(max(q95, 1e-12)) - a_w) / (b_w - a_w)
-    near_lo = bool(u05 <= touch_band and q50 <= lo + median_band)
-    near_hi = bool(u95 >= 1.0 - touch_band and q50 >= hi - median_band)
-    if not (near_lo or near_hi):
+    lo, hi = float(vals.min()), float(vals.max())
+    denom = abs(float(m_mid))
+    if denom <= 0:
+        denom = max(abs(hi), abs(lo), 1e-12)
+    if (hi - lo) / denom <= threshold:
         return None
-    where = "both limits" if near_lo and near_hi else ("the lower limit" if near_lo else "the upper limit")
     return (
-        f"{WALL_EDGE_PREFIX}: the middle 90% of the wall estimates runs from "
-        f"{q05:.2f}× to {q95:.2f}× the wall you entered, with the middle estimate at {q50:.2f}× stuck near "
-        f"{where} of the {lo:g}× to {hi:g}× range. The entered wall may be off. The estimate stays close to the "
-        "wall you entered, so a wrong wall entry gives a wrong result. Check the wall thickness before relying "
-        "on the forecast.")
+        f"{WALL_SENSITIVITY_PREFIX}: The forecast depends on the wall you entered. Changing it by plus or "
+        f"minus 25% moves the answer from {_fmt_wall_answer(lo)} to {_fmt_wall_answer(hi)} ug/L. Check the "
+        "wall thickness.")
 
 
 def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
@@ -681,14 +691,6 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                 else:
                     warns.append(f"Posterior weight piles up at the {side} edge of the partition-coefficient "
                                  "range; the pipe material may differ from the HDPE/PEX-b data in the paper.")
-    if obs and ens.wall_factor_range is not None and ens.wall_factor is not None:
-        lo_w, hi_w = ens.wall_factor_range
-        wp = w.sum(axis=1)
-        wp = wp / wp.sum()
-        q05_w, q50_w, q95_w = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.5, 0.95)))
-        msg = wall_edge_warning(q05_w, q50_w, q95_w, lo_w, hi_w)
-        if msg is not None:
-            warns.append(msg)
     if obs and ens.struct is not None:
         sp = structure_posterior(ens)
         prior_default = float(np.mean(ens.struct == 0))

@@ -28,9 +28,10 @@ import csv
 
 import numpy as np
 
-from src.inference.ensemble import (SOAK, WALL_UNCERTAINTY_SPAN, Prior, StagnationTest, build_ensemble,
-                                    build_structural_ensemble, check_schedule, lab_chain_tests,
-                                    parameter_marginals, structure_posterior, update, weighted_quantiles)
+from src.inference.ensemble import (SOAK, WALL_SENSITIVITY_FACTORS, WALL_UNCERTAINTY_SPAN, Prior,
+                                    StagnationTest, build_ensemble, build_structural_ensemble, check_schedule,
+                                    lab_chain_tests, parameter_marginals, structure_posterior, update,
+                                    wall_sensitivity_warning, weighted_quantiles)
 from src.optimization import design as D_
 from src.optimization.design import Designer
 from src.physics.pipe_wall import PipeGeometry, PipeState, WallModel, cm2s_to_cm2day
@@ -850,7 +851,9 @@ WALL_UNCERTAINTY_ASSUMPTION = (
     "wall are more likely). This keeps the wall close to the entered value; the inner radius is not varied, and "
     "results are only as good as the entered dimensions. It does not find or correct the wall: a wrong wall entry "
     "gives a wrong result. It mostly helps when the wall you entered is close to the real wall; it cannot rescue a "
-    "wall typed far wrong.")
+    "wall typed far wrong. With this option on, the app also runs three quick forecasts with the wall at 0.8, "
+    "1.0 and 1.25 times the entered value; if the middle forecast moves by more than 5%, it warns that the "
+    "forecast depends on the wall you entered.")
 # Opt-in (limitation L19, experimental): the lab error scale may be larger than the assumed sigma = 0.15. The fit
 # starts at 0.15, estimates sigma from leave-one-out residuals of a first fit (each detected result is predicted by a
 # fit that leaves it out; root-mean-square with the sqrt((n-1)/n) adjustment; at least 3 detections), raises sigma
@@ -989,6 +992,26 @@ def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncert
                           wall_factor_range=WALL_UNCERTAINTY_SPAN if wall_uncertain else None)
 
 
+def _wall_sensitivity_medians(geom, obs, tests_obs, qoi, n_phys: int = 300, n_conc: int = N_CONC,
+                              seed: int = 0, flow_uncertain: bool = False, flow_ramp: bool = False,
+                              adaptive_sigma: bool = False) -> dict:
+    """Quick QOI forecast medians with the wall fixed at 0.8x, 1x and 1.25x the entered wall.
+
+    Uses the same model options as the main fit (flow, adaptive sigma), the same observations and the
+    then-current seed, but never the sampling plan. The three cached fixed-wall ensembles use the quick
+    300x90 setting even when the large ensemble is requested, so this screen stays cheap.
+    """
+    medians = {}
+    for factor in WALL_SENSITIVITY_FACTORS:
+        base = _custom_ensemble(geom[0], geom[1] * factor, int(n_phys), seed, False, n_conc,
+                                flow_uncertain=flow_uncertain, flow_ramp=flow_ramp)
+        ens = _copy_ens(base)
+        update(ens, obs, SIGMA, executed=tests_obs, adaptive_sigma=adaptive_sigma)
+        p = ens.predict(list(tests_obs) + [qoi])[:, :, -1]
+        medians[factor] = float(weighted_quantiles(p, ens.weights(), [0.5])[0])
+    return medians
+
+
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float = 1.0, wall_cm: float = 0.25,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
@@ -1071,6 +1094,16 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                                      flow_uncertain=flow_uncertain, flow_ramp=flow_ramp))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0, adaptive_sigma=adaptive_sigma)
+    if wall_uncertain:
+        sampled = [o.get("sampled", True) is not False for o in observations]
+        tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
+        fit_obs = [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s]
+        medians = _wall_sensitivity_medians(geom, fit_obs, tests_obs, qoi, seed=seed,
+                                            flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
+                                            adaptive_sigma=adaptive_sigma)
+        msg = wall_sensitivity_warning(medians[0.8], medians[1.0], medians[1.25])
+        if msg:
+            out["diagnostics"]["warnings"].append(msg)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
     assumptions = list(CUSTOM_ASSUMPTIONS)
     if flow_ramp:
