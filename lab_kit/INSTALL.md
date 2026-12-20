@@ -1,0 +1,60 @@
+# PIPEMEMORY lab kit: start without a terminal
+
+PIPEMEMORY runs on your computer. After the first setup, it needs **no internet**.
+You do not type commands. You double-click one file.
+
+## 1. What to download
+
+1. **PIPEMEMORY**: open `https://github.com/SahilGBhuva/pipememory/pull/14`.
+   Click the green **Code** button, then **Download ZIP**.
+   Use the branch `freebuff/real-data-safety-fixes`. Unzip the files to a simple place, such as your Desktop.
+2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
+   Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
+   On macOS, open the `.pkg` file and follow the installer.
+   You need Python **3.12**. Other versions are not tested.
+
+You need internet once, for these downloads and the first start.
+After that, PIPEMEMORY works with the network cut.
+
+## 2. How to start it
+
+1. Open the unzipped `pipememory` folder, then the `lab_kit` folder inside it.
+2. Double-click the Start file for your computer:
+   - **Windows**: `Start PIPEMEMORY.bat`
+   - **macOS**: `Start PIPEMEMORY.command`
+   - **Linux**: `Start PIPEMEMORY.sh`
+3. On Windows, if a security box appears, click **More info**, then **Run anyway**.
+   On macOS, if the file will not open, right-click it, choose **Open**, then click **Open** again.
+4. The first start sets up a private Python folder and installs the needed packages.
+   This can take a few minutes. Keep the black window open.
+5. A browser window opens the app. If it does not open, type the address shown in the black window:
+   `http://localhost:8000/app`
+
+Close the black window to stop PIPEMEMORY.
+
+## 3. With no internet
+
+All fonts and chart files are inside the `web` folder. No page asks another website for a file.
+This was checked with all outside requests blocked: EPA, Custom and Field charts draw;
+**Export plan** downloads; **Print report** opens; bad input shows its refusal;
+**Check this copy** runs four cases.
+
+## 4. If port 8000 is already used
+
+Port 8000 is the default. If another program uses it, the Start file uses port **8010** instead.
+If 8010 is busy, it tries 8011, 8012, and so on.
+The black window shows the address to use, for example `http://127.0.0.1:8010/app`.
+The browser opens that address. Do not type port 8000 by hand then.
+To use port 8000 again, close the other program that uses it, then start PIPEMEMORY again.
+
+## 5. Check this copy and send feedback
+
+In the app header, click **Check this copy**. All four lines must say **PASS**.
+The footer shows the version and the short build ID (7 letters or numbers).
+
+If a line says **FAIL**, the page starts with: `This copy may be broken.`
+Send back these four things: the failing case line, the version in the footer,
+the build ID in the footer, and a screenshot of the page.
+
+This page does not use or change your data. Your Custom data stays on your computer.
+PIPEMEMORY is decision support only. It does not certify water as safe.

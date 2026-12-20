@@ -1,22 +1,24 @@
 """Self check for this copy of PIPEMEMORY.
 
-Runs three fixed cases and compares each answer with the reference stored in
-REFERENCE_VALUES.  The plain finite-difference case is a small independent
-solver written from the textbook equations; it does not call the app solver.
+Runs four fixed cases and compares each answer with the reference stored in
+REFERENCE_VALUES.  The two plain finite-difference cases (72-hour and
+336-hour waits) use a small independent solver written from the textbook
+equations; it does not call the app solver.
 """
 from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
 
 import numpy as np
 
 from webapp import service as S
 
+REPO = Path(__file__).resolve().parents[1]
 PASS_MEANING = "A check passes when the answer is inside the expected range for this copy."
-FAIL_MESSAGE = (
-    "This copy may be broken. Send back the failing case line, the app version, "
-    "and a screenshot of this page."
-)
 
-# Stored references for the three fixed cases.  Change a value only in a
+# Stored references for the four fixed cases.  Change a value only in a
 # scratch copy when you test the failure path; never change the deployed copy.
 REFERENCE_VALUES = {
     "epa_fig2b": dict(
@@ -26,10 +28,15 @@ REFERENCE_VALUES = {
         label="Custom example", unit="µg/L", reference=4.259, tolerance_pct=5.0,
     ),
     "plain_fd": dict(
-        label="Plain finite-difference case", unit="µg/L", reference=3.393, tolerance_pct=1.0,
+        label="Plain finite-difference case (72-hour wait)", unit="µg/L", reference=3.393, tolerance_pct=1.0,
+    ),
+    "plain_fd_336": dict(
+        label="Plain finite-difference case (336-hour wait)", unit="µg/L", reference=3.499, tolerance_pct=1.0,
     ),
 }
-CASE_KEYS = ("epa_fig2b", "custom_example", "plain_fd")
+CASE_KEYS = ("epa_fig2b", "custom_example", "plain_fd", "plain_fd_336")
+FD_TARGET_TAU = 3.0
+FD_TARGET_TAU_336 = 14.0
 
 # Fixed plain finite-difference case: thin-wall HDPE, 21-day held exposure at
 # 30 ug/L, five stagnation tests, day-30 forecast after a 72-hour wait.
@@ -42,7 +49,6 @@ FD_RI = 0.794
 FD_WALL = 0.160
 FD_SCHEDULE = ((0.0, 3.0), (4.0, 1.0), (8.0, 3.0), (12.0, 2.0), (16.0, 3.0))
 FD_FORECAST_DAY = 30.0
-FD_TARGET_TAU = 3.0
 FD_N = 80
 FD_DT = 0.00125
 
@@ -83,7 +89,7 @@ def _stagnate(Cp, Cw, ri, h, dt, days):
     return Cw
 
 
-def plain_fd_forecast() -> float:
+def plain_fd_forecast(target_tau: float = FD_TARGET_TAU) -> float:
     """Plain finite-difference answer (ug/L) for the fixed thin-wall case."""
     ri, wall, n, dt = FD_RI, FD_WALL, FD_N, FD_DT
     h = wall / n
@@ -105,7 +111,7 @@ def plain_fd_forecast() -> float:
         Cw = _stagnate(Cp, Cw, ri, h, dt, FD_FORECAST_DAY - now)
     Cw = 0.0
     Cp[0] = 0.0
-    return float(_stagnate(Cp, Cw, ri, h, dt, FD_TARGET_TAU))
+    return float(_stagnate(Cp, Cw, ri, h, dt, target_tau))
 
 
 def _answer_epa_fig2b() -> float:
@@ -127,8 +133,34 @@ def _answer_custom_example() -> float:
 _ANSWERS = {
     "epa_fig2b": _answer_epa_fig2b,
     "custom_example": _answer_custom_example,
-    "plain_fd": plain_fd_forecast,
+    "plain_fd": lambda: plain_fd_forecast(FD_TARGET_TAU),
+    "plain_fd_336": lambda: plain_fd_forecast(FD_TARGET_TAU_336),
 }
+
+
+def build_commit() -> str:
+    """Short commit of this copy: environment first, then git, else unknown."""
+    env = (os.environ.get("PIPEMEMORY_COMMIT") or os.environ.get("VERCEL_GIT_COMMIT_SHA") or "").strip()
+    if env:
+        return env[:7].lower()
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short=7", "HEAD"], cwd=str(REPO),
+            capture_output=True, text=True, timeout=2,
+        )
+        val = out.stdout.strip()
+        if out.returncode == 0 and val:
+            return val[:7].lower()
+    except Exception:
+        pass
+    return "unknown"
+
+
+def fail_message(version: str, build: str) -> str:
+    return (
+        "This copy may be broken. Send back the failing case line, "
+        f"version {version}, build {build}, and a screenshot of this page."
+    )
 
 
 def evaluate_case(key: str, answer: float, reference: float | None = None,
@@ -152,7 +184,8 @@ def evaluate_case(key: str, answer: float, reference: float | None = None,
 
 
 def run_selfcheck() -> dict:
-    """Run the three fixed cases and return one result line for each."""
+    """Run the four fixed cases and return one result line for each."""
+    version, build = S.APP_VERSION, build_commit()
     results = []
     for key in CASE_KEYS:
         cfg = REFERENCE_VALUES[key]
@@ -168,5 +201,6 @@ def run_selfcheck() -> dict:
             ))
             continue
         results.append(evaluate_case(key, answer))
-    return dict(version=S.APP_VERSION, pass_meaning=PASS_MEANING, fail_message=FAIL_MESSAGE,
+    return dict(version=version, build=build, pass_meaning=PASS_MEANING,
+                fail_message=fail_message(version, build),
                 all_passed=all(r["passed"] for r in results), results=results)

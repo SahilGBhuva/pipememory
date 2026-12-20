@@ -18,7 +18,7 @@ async function runCheck() {
     }
     fail.hidden = data.all_passed;
     fail.textContent = data.all_passed ? "" : data.fail_message;
-    version.textContent = `PIPEMEMORY version ${data.version}`;
+    version.textContent = `PIPEMEMORY version ${data.version} · build ${data.build}`;
   } catch (e) {
     list.replaceChildren();
     const li = document.createElement("li");

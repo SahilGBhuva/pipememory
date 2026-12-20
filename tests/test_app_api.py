@@ -326,7 +326,8 @@ def test_selfcheck_endpoint_cases_pass_and_fail_line(client):
     assert data["version"] == S.APP_VERSION
     assert data["pass_meaning"] == "A check passes when the answer is inside the expected range for this copy."
     assert data["all_passed"] is True
-    assert [x["key"] for x in data["results"]] == ["epa_fig2b", "custom_example", "plain_fd"]
+    assert data["build"] and (len(data["build"]) == 7 or data["build"] == "unknown")
+    assert [x["key"] for x in data["results"]] == ["epa_fig2b", "custom_example", "plain_fd", "plain_fd_336"]
     by_key = {x["key"]: x for x in data["results"]}
     assert by_key["epa_fig2b"]["line"] == (
         "EPA Fig2b example: answer 2.370 mg/L, reference 2.370 mg/L "
@@ -335,8 +336,11 @@ def test_selfcheck_endpoint_cases_pass_and_fail_line(client):
         "Custom example: answer 4.259 µg/L, reference 4.259 µg/L "
         "(expected range 4.046–4.472 µg/L), PASS, gap +0.00%.")
     assert by_key["plain_fd"]["line"] == (
-        "Plain finite-difference case: answer 3.393 µg/L, reference 3.393 µg/L "
+        "Plain finite-difference case (72-hour wait): answer 3.393 µg/L, reference 3.393 µg/L "
         "(expected range 3.359–3.427 µg/L), PASS, gap +0.01%.")
+    assert by_key["plain_fd_336"]["line"] == (
+        "Plain finite-difference case (336-hour wait): answer 3.499 µg/L, reference 3.499 µg/L "
+        "(expected range 3.464–3.534 µg/L), PASS, gap +0.01%.")
     for x in data["results"]:
         assert x["passed"] is True and x["status"] == "PASS" and x["status"] in x["line"]
         assert x["expected_low"] <= x["answer"] <= x["expected_high"]
@@ -347,10 +351,18 @@ def test_selfcheck_endpoint_cases_pass_and_fail_line(client):
     assert bad["line"] == (
         "Custom example: answer 4.259 µg/L, reference 6.000 µg/L "
         "(expected range 5.700–6.300 µg/L), FAIL, gap -29.02%.")
-    assert SC.FAIL_MESSAGE == (
-        "This copy may be broken. Send back the failing case line, the app version, "
-        "and a screenshot of this page.")
+    assert data["fail_message"] == SC.fail_message(data["version"], data["build"])
+    assert f"version {data['version']}" in data["fail_message"]
+    assert f"build {data['build']}" in data["fail_message"]
     assert client.post("/api/selfcheck").status_code == 405
+
+
+def test_selfcheck_build_id_and_fail_message(monkeypatch):
+    monkeypatch.setenv("PIPEMEMORY_COMMIT", "ABCDEF1234567890")
+    assert SC.build_commit() == "abcdef1"
+    assert SC.fail_message("0.1", "abcdef1") == (
+        "This copy may be broken. Send back the failing case line, "
+        "version 0.1, build abcdef1, and a screenshot of this page.")
 
 
 def test_selfcheck_page_header_link_and_no_side_effects(client):
@@ -365,6 +377,7 @@ def test_selfcheck_page_header_link_and_no_side_effects(client):
     assert 'href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>' in landing
     js = (ROOT / "web" / "js" / "selfcheck.js").read_text(encoding="utf-8")
     assert "/api/selfcheck" in js and 'cache: "no-store"' in js
+    assert "· build ${data.build}" in js
     assert "/api/report" not in js and "/api/export" not in js and "/api/custom" not in js
     for token in ("localStorage", "sessionStorage", "document.cookie", "history.", "pushState",
                   "replaceState", "location.", "window.location", "URL("):

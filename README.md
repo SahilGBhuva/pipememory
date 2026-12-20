@@ -25,6 +25,7 @@ python3 -m venv .venv
 ```
 
 This branch is the source of pull request #14. The repository's default `main` branch does not yet have this guide.
+**No internet needed after setup:** all fonts and chart files are local, and no page makes an outside request. For a start without a terminal, see the [lab kit install note](lab_kit/INSTALL.md).
 Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.
 
@@ -43,10 +44,13 @@ The landing page is at `http://localhost:8010/`.
 ## Check this copy
 
 Click **Check this copy** in the header to open `http://localhost:8010/selfcheck` in a new tab.
-It runs three fixed cases: the EPA Fig2b example, the Custom example, and one plain finite-difference case.
+It runs four fixed cases: the EPA Fig2b example, the Custom example, and two plain finite-difference cases (72-hour and 336-hour waits).
 Each line shows the answer, the reference stored in this copy, the expected range, PASS or FAIL, and the gap in percent.
+The two published examples use a 5% expected range around the reference; the plain finite-difference cases use 1%.
 A short line at the top says: `A check passes when the answer is inside the expected range for this copy.`
-If any case fails, the page says: `This copy may be broken. Send back the failing case line, the app version, and a screenshot of this page.`
+The footer shows the version and the short build commit, for example `PIPEMEMORY version 0.1 · build abc1234`.
+If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.1, build <short commit>, and a screenshot of this page.`
+The build commit is read from `PIPEMEMORY_COMMIT` (or `VERCEL_GIT_COMMIT_SHA`) when set, then from `git rev-parse --short=7 HEAD`, and is `unknown` if neither is present.
 The page does not use or change your data, and it does not change the page address.
 The header link opens it in a new tab, so your own data and the app address stay as they are.
 
@@ -303,15 +307,19 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 160 seconds.
-Last run on 20 December 2026: 402 passed, 2 xfailed, 1 warning.
+The full suite takes about 3 minutes.
+Last run on 20 December 2026: 407 passed, 2 xfailed, 1 warning in 169 seconds.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
-The self-check tests compare the three fixed cases with their stored references, check the PASS lines and a forced FAIL line, and check that the page script has no storage, history or address changes.
+The self-check tests compare the four fixed cases with their stored references, check the PASS lines and a forced FAIL line, check the build ID in the fail line, and check that the page script has no storage, history or address changes.
 The self-check references are in `webapp/selfcheck.py`. To test a failing copy, change a reference value in a scratch copy only; never change the deployed copy.
+The web pages load fonts, Three.js and D3 from local files under `web/fonts` and `web/vendor`; no page needs an outside request.
+The offline tests check that the pages, fonts and vendor files are local, that the README links the install note, and that the lab kit files use Python 3.12 and ports 8000/8010.
+The offline browser check on 20 December 2026 blocked every non-local request and loaded the landing page, EPA, Custom (run, export, print report and bad input), Field, the self-check, the pipe demo and the three explore pages: zero outside requests; all charts drew; the export downloaded; the print report opened; bad input showed its refusal.
+The lab kit install note is [`lab_kit/INSTALL.md`](lab_kit/INSTALL.md).
 
 ## Reports and sources
 
