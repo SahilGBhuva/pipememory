@@ -56,13 +56,14 @@ def main() -> int:
     except ImportError:
         print("PIPEMEMORY is not set up yet. Run the Start file in this folder again.")
         return 1
+    requested_port = int(os.environ.get("PIPEMEMORY_PORT", "8000"))
     port = choose_port()
     url = f"http://127.0.0.1:{port}/app"
     print("=" * 60)
     print("PIPEMEMORY is starting. Keep this window open while you use it.")
     print(f"Open this address in your browser: {url}")
     if port != 8000:
-        if first == 8000:
+        if requested_port == 8000:
             print(f"Port 8000 is busy, so this copy uses port {port}.")
         else:
             print(f"Using port {port}.")

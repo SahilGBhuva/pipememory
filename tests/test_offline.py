@@ -68,7 +68,7 @@ def test_selfcheck_has_four_fixed_cases_and_stored_tolerances():
     assert SC.REFERENCE_VALUES["plain_fd_336"]["reference"] == 3.499
 
 
-def test_lab_kit_and_readme_install_note():
+def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "No internet needed after setup" in readme
     assert "lab_kit/INSTALL.md" in readme
@@ -87,3 +87,23 @@ def test_lab_kit_and_readme_install_note():
     assert "../requirements.txt" in reqs and "uvicorn==0.56.0" in reqs
     runner = (ROOT / "lab_kit" / "run_local.py").read_text(encoding="utf-8")
     assert "8010" in runner and "webbrowser" in runner and "127.0.0.1" in runner
+    import importlib.util
+    import sys
+    import types
+
+    spec = importlib.util.spec_from_file_location("lab_run_local", ROOT / "lab_kit" / "run_local.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setenv("PIPEMEMORY_NO_BROWSER", "1")
+    monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **k: None))
+    monkeypatch.delenv("PIPEMEMORY_PORT", raising=False)
+    monkeypatch.setattr(mod, "choose_port", lambda: 8010)
+    assert mod.main() == 0
+    out = capsys.readouterr().out
+    assert "http://127.0.0.1:8010/app" in out
+    assert "Port 8000 is busy, so this copy uses port 8010." in out
+    monkeypatch.setenv("PIPEMEMORY_PORT", "8024")
+    monkeypatch.setattr(mod, "choose_port", lambda: 8024)
+    assert mod.main() == 0
+    out = capsys.readouterr().out
+    assert "Using port 8024." in out and "Port 8000 is busy" not in out
