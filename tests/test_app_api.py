@@ -365,6 +365,16 @@ def test_selfcheck_build_id_and_fail_message(monkeypatch):
         "version 0.1, build abcdef1, and a screenshot of this page.")
 
 
+def test_selfcheck_build_commit_from_git_archive(tmp_path, monkeypatch):
+    (tmp_path / ".git_archival.txt").write_text("node: ABCDEF1234567890ABCDEF1234567890ABCDEF12\n", encoding="utf-8")
+    monkeypatch.setattr(SC, "REPO", tmp_path)
+    monkeypatch.delenv("PIPEMEMORY_COMMIT", raising=False)
+    monkeypatch.delenv("VERCEL_GIT_COMMIT_SHA", raising=False)
+    assert SC.build_commit() == "abcdef1"
+    (tmp_path / ".git_archival.txt").write_text("node: $Format:%H$\n", encoding="utf-8")
+    assert SC.build_commit() == "unknown"
+
+
 def test_selfcheck_page_header_link_and_no_side_effects(client):
     page = client.get("/selfcheck")
     assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")

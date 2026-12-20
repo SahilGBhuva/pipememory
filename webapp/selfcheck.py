@@ -153,6 +153,14 @@ def build_commit() -> str:
             return val[:7].lower()
     except Exception:
         pass
+    try:
+        for line in (REPO / ".git_archival.txt").read_text(encoding="utf-8").splitlines():
+            if line.startswith("node:"):
+                val = line.split(":", 1)[1].strip()
+                if len(val) >= 7 and all(ch in "0123456789abcdefABCDEF" for ch in val):
+                    return val[:7].lower()
+    except Exception:
+        pass
     return "unknown"
 
 
