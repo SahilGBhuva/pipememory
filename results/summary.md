@@ -1,5 +1,9 @@
 # PIPEMEMORY L19 summary: all seven cases and six app settings
 
+> **Start here for users:** [What to turn on: a short guide](README.md). **All-five misses by cause:**
+> [all_five_misses.md](all_five_misses.md) (noise 11, flowing use 6, sealed outer 2, wall 0, batch exposure 0;
+> 6 of the 19 were missed by no one-change run, so those labels are best guesses).
+
 **All truths, observations and results in this report are simulated [SYN].** They are not lab or field evidence.
 Seed 20261212, 100 in-prior truths per case, the same six tests, observations, noise stream, detection limit
 (0.5 ug/L, censored non-detects) and day-57 72-h target as the L19 mismatch study (`results/mismatch_coverage.md`).
@@ -251,11 +255,11 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (89.89 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. This update removed the wall warning
-  banner and the 5% cut-off and replaced them with a plain wall check: one line in step 3 Diagnostics and one
-  field in the export with the three answers and the spread as a percent. It also updated the option text,
-  assumptions, reports and tests.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (94.29 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the plain user
+  guide (`results/README.md`) and the all-five miss split (`results/all_five_misses.md`, generated from the
+  saved matrix rows; noise 11, flowing use 6, sealed outer 2, wall 0, batch exposure 0). Earlier updates
+  removed the wall warning banner and 5% cut-off and replaced them with a plain wall check.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
@@ -283,3 +287,5 @@ paragraph is long (five lines at this width), but each sentence has one idea and
   `results/wall_uncertainty_option_0.80-1.25.md`, `results/wall_sensitivity_study.md`,
   `scripts/wall_sensitivity_study.py`.
 - Checkbox screenshot: `screenshots/custom-sigma-checkbox.png`.
+- User guide and all-five miss split: `results/README.md`, `results/all_five_misses.md`,
+  `results/all_five_misses_rows.csv`, `scripts/all_five_misses.py`.
