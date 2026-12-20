@@ -224,6 +224,9 @@ table.data input:focus { border-color: var(--teal); outline: none; background: v
 .callout.warn { border-color: var(--coral); background: rgba(184,73,42,.07); }
 .callout.ok { border-color: var(--teal); background: rgba(45,102,80,.07); }
 .callout b { color: var(--ink); font-weight: 500; }
+.wait-warn-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wait-warn-row > :first-child { flex: 1 1 320px; }
+.wait-warn-row .btn { margin: 0; white-space: nowrap; }
 .change { font-family: var(--mono); font-size: 12px; }
 .change .from { color: var(--ink-3); text-decoration: line-through; }
 .change .to { color: var(--teal); }

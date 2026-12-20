@@ -6,6 +6,8 @@ true answers inside the app's 90% forecast range; the target is 90%.
 
 **Bias:** In hard cases the tool tends to come out low, so read the high end of the interval; the upper 95% bound held only 81% of all-five truths with all options on, so it is not a guarantee.
 
+**Speed:** On a normal laptop, a new forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds. The footer has an off-by-default **Use old slow path (comparison only)** switch for comparison. See `results/forecast_timing.md`.
+
 | What you see in the data | What to turn on | What the switch does | What it cannot do |
 |---|---|---|---|
 | Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | If a flow switch is on, the app blocks the flow answer. It says the flow answer is not supported by this protocol and shows the stagnant answer as the one to use. The switch stays on. | Flow switches cannot show flow from back-to-back tests; the same data also fit stagnant gaps. If flow matters, collect a test with an idle gap. |

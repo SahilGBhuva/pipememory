@@ -112,7 +112,9 @@ def test_sample_wait_valid_bounds_and_warning():
         assert r["candidate_grid"]["window_end"] == 37
         warns = r["diagnostics"]["warnings"]
         expected_warn = S._sample_wait_warning(hours)
-        assert "Past 168 hours the middle from one random sample can sit low" in S._sample_wait_warning(169)
+        assert S._sample_wait_warning(169) == S.SAMPLE_WAIT_WARNING
+        assert S.SAMPLE_WAIT_WARNING == ("Past 168 hours the middle can sit low in one run. It is not low on average. "
+                                         "Treat the range as the answer.")
         assert (expected_warn in warns) is (hours > S.SAMPLE_WAIT_WARN_ABOVE_HOURS)
         assert any(a.startswith(f"{S.SAMPLE_WAIT_LABEL}: {hours} hours") for a in r["assumptions"])
 
@@ -157,8 +159,8 @@ def test_sample_wait_api_report_export_print_and_warning(client):
     resp = client.post("/api/custom/analyze", json=body)
     assert resp.status_code == 200, resp.text
     r = resp.json()
-    warn = ("The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one "
-            "random sample can sit low; the middle across many samples is not low. Treat the range as the answer.")
+    warn = ("Past 168 hours the middle can sit low in one run. It is not low on average. "
+            "Treat the range as the answer.")
     assert r["forecast_stagnation_hours"] == 336
     assert r["qoi"]["tau"] == 14
     assert warn in r["diagnostics"]["warnings"]
@@ -1354,7 +1356,12 @@ def test_client_bad_input_checks_and_messages_present():
         "below its detection limit",
         "How long the water stands before you take the sample",
         "must be a whole number of hours from 1 to 2000.",
-        "Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.",
+        "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.",
+        "Use a larger history ensemble",
+        "id=\"cu-wait-big\"",
+        "data-wait-big",
+        "useLargerEnsemble",
+        "C.largeEns = true",
         "id=\"field-wait\"",
         "forecast_stagnation_hours: +S.field.waitHours",
         "forecast_stagnation_hours: +C.waitHours",

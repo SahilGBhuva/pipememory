@@ -214,8 +214,8 @@ def test_field_sample_wait_input_outputs_and_warning(client, field):
     j = r.json()
     assert j["forecast_stagnation_hours"] == 336
     assert j["qoi"]["tau"] == 14 and j["qoi"]["stagnation_hours"] == 336
-    warn = ("The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one "
-            "random sample can sit low; the middle across many samples is not low. Treat the range as the answer.")
+    warn = ("Past 168 hours the middle can sit low in one run. It is not low on average. "
+            "Treat the range as the answer.")
     assert warn in j["diagnostics"]["warnings"]
     assert label in j["answer_rests_on"]["forecast_line"] and "336 hours" in j["answer_rests_on"]["forecast_line"]
     md = client.post("/api/export", json={"state": j}).text
@@ -225,7 +225,7 @@ def test_field_sample_wait_input_outputs_and_warning(client, field):
     assert S.SAMPLE_WAIT_MODEL_LIMIT in md and S.SAMPLE_WAIT_MODEL_LIMIT in page
     default = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 168})
     assert default.status_code == 200 and default.json()["forecast_stagnation_hours"] == 168
-    assert not any("Past 168 hours the middle from one random sample can sit low" in w for w in default.json()["diagnostics"]["warnings"])
+    assert not any("Past 168 hours the middle can sit low in one run" in w for w in default.json()["diagnostics"]["warnings"])
 
 
 @pytest.mark.parametrize("bad", [0, 2001, -1, 12.5, "abc", "", None, 10**9])

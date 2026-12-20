@@ -41,6 +41,9 @@ The model sees the first four measured days only (days 0, 1, 2, 3). The later da
 Use **Take the guided demo · 7 steps** for a guided tour of the same example.
 The landing page is at `http://localhost:8010/`.
 
+On a normal laptop, a new forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds.
+For comparison, the footer has an off-by-default **Use old slow path (comparison only)** switch that runs the old slow code. The measurements and profile are in [`results/forecast_timing.md`](results/forecast_timing.md).
+
 ## Check this copy
 
 Click **Check this copy** in the header to open `http://localhost:8010/selfcheck` in a new tab.
@@ -71,7 +74,7 @@ On a wide screen the same button reads **Custom investigation**.
    Native **EPA lab evidence** mode has no option switches.
 4. In **3 Forecast and budget**, set the forecast day, **How long the water stands before you take the sample**, lab budget, decision focus and threshold.
    **How long the water stands before you take the sample** is a whole number of hours from 1 to 2000 (default 72).
-   Waits above 168 hours show a short warning: `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.` The model limits give the full check detail.
+   Waits above 168 hours show a short warning: `Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.` Next to the warning is a button, **Use a larger history ensemble**. One click switches that option on and runs the forecast again. The model limits give the full check detail.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
@@ -300,7 +303,7 @@ The form checks your entries before it calls the solver. A refused entry disable
 | A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
 | How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` Custom disables **Run analysis**; Field shows the message under the input. The API also refuses. |
-| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.` Step 3, the export and the print page show it. |
+| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.` In Custom, a button next to the warning says **Use a larger history ensemble**; one click switches the option on and runs the forecast again. Step 3, the export and the print page show the warning. |
 | Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
@@ -323,11 +326,12 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 20 December 2026: 410 passed, 2 xfailed, 1 warning in 174 seconds.
+Last run on 20 December 2026: 414 passed, 2 xfailed, 1 warning in 174.90 seconds.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 `tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.
+`tests/test_forecast_fast_path.py` checks the fast path against the old slow path inside 0.1% at every wait in the sweep, seed for seed, for EPA, Custom and Field. It also checks that the slow-path switch is off by default and that bad switch input is refused.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
 The self-check tests compare the four fixed cases with their stored references, check the PASS lines and a forced FAIL line, check the build ID in the fail line, and check that the page script has no storage, history or address changes.
@@ -336,6 +340,7 @@ The self-check references are in `webapp/selfcheck.py`. To test a failing copy, 
 The web pages load fonts, Three.js and D3 from local files under `web/fonts` and `web/vendor`; no page needs an outside request.
 The offline tests check that the pages, fonts and vendor files are local, that the full license files are present, that the README links the install note, and that the lab kit files use Python 3.12 and ports 8000/8010.
 The offline browser check on 20 December 2026 blocked every non-local request and loaded the landing page, EPA, Custom (run, export, print report and bad input), Field, the self-check, the pipe demo and the three explore pages: zero outside requests; all charts drew; the export downloaded; the print report opened; bad input showed its refusal.
+The forecast browser check on 20 December 2026 measured cold and warm times for EPA, Custom and Field, and confirmed that the **Use a larger history ensemble** button beside the long-wait warning switches the option on and reruns the forecast in one click (900×270 = 243,000 histories). It saw no console errors and no outside requests. Results: [`results/forecast_timing.md`](results/forecast_timing.md).
 The lab kit install note is [`lab_kit/INSTALL.md`](lab_kit/INSTALL.md).
 
 ## Reports and sources
@@ -347,6 +352,7 @@ The lab kit install note is [`lab_kit/INSTALL.md`](lab_kit/INSTALL.md).
 - [`results/summary_matrix.json`](results/summary_matrix.json): final matrix numbers.
 - [`results/bias_study.md`](results/bias_study.md): signed-error bias and upper 95% bound check.
 - [`results/long_wait_median_study.md`](results/long_wait_median_study.md): 50-seed long-wait median check, one-change suspect tests, and before/after table for the existing larger history ensemble option.
+- [`results/forecast_timing.md`](results/forecast_timing.md): cold and warm forecast times before and after the fast path, the three slowest parts with shares, the 0.1% equivalence check, and the browser timing method.
 - [`results/sensitivity_band_study.md`](results/sensitivity_band_study.md): low/high middle answer across settings as a spread (not a probability); it did not beat the 90% interval.
 - [`results/all_five_misses.md`](results/all_five_misses.md): split of the 19 all-five misses (noise 11, flowing use 6, sealed outer 2, wall 0, batch 0).
 - [`results/noise_case_study.md`](results/noise_case_study.md), [`results/flow_case_study.md`](results/flow_case_study.md), [`results/flow_ramp_study.md`](results/flow_ramp_study.md), [`results/wall_uncertainty_option_0.80-1.25.md`](results/wall_uncertainty_option_0.80-1.25.md), [`results/large_ensemble_option.md`](results/large_ensemble_option.md): option studies.

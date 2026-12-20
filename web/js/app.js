@@ -10,9 +10,10 @@ const SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
 const SAMPLE_WAIT_DEFAULT = 72;
 const SAMPLE_WAIT_WARN_ABOVE = 168;
 const SAMPLE_WAIT_MAX = 2000;
+const SAMPLE_WAIT_WARNING = "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.";
 
 const S = {
-  mode: "epa", meta: null,
+  mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
     waitHours: String(SAMPLE_WAIT_DEFAULT), res: null },
@@ -412,7 +413,7 @@ function sampleWaitProblem(hours) {
 function sampleWaitWarning(hours) {
   const raw = String(hours ?? "").trim(), h = raw === "" ? NaN : +raw;
   return Number.isInteger(h) && h > SAMPLE_WAIT_WARN_ABOVE && h <= SAMPLE_WAIT_MAX
-    ? `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.`
+    ? SAMPLE_WAIT_WARNING
     : "";
 }
 function parseResult(v) {
@@ -496,7 +497,8 @@ function buildCustomRequest() {
     inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay,
     forecast_stagnation_hours: +C.waitHours, flush_log_confirmed: C.flushLogOk,
     wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns,
-    flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true, defer_sensitivity: true };
+    flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true, defer_sensitivity: true,
+    slow_path: !!S.slowPath };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -533,8 +535,9 @@ function updateRunState() {
   const P = customProblems();
   $("#cu-run").disabled = P.length > 0;
   $("#cu-why").textContent = P.length ? (P.length > 1 ? `Still needed: ${P.join(" · ")}` : P[0]) : "Ready. The analysis takes a few seconds.";
-  const warn = sampleWaitWarning(S.custom.waitHours), el = $("#cu-wait-warn");
+  const warn = sampleWaitWarning(S.custom.waitHours), el = $("#cu-wait-warn"), big = $("#cu-wait-big");
   if (el) { el.textContent = warn; el.hidden = !warn; }
+  if (big) big.hidden = !(warn && !S.custom.largeEns);
   $("#cu-status").innerHTML = customStatusHtml();
 }
 function markStale(resetConfirm = false) {
@@ -606,7 +609,10 @@ function renderCustomCh2(body) {
     <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
     <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
     <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
-    <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
+    <div class="wait-warn-row">
+      <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
+      <button type="button" class="btn" id="cu-wait-big"${waitWarn && !C.largeEns ? "" : " hidden"}>Use a larger history ensemble</button>
+    </div>
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
     <p class="small">The forecast is the first draw after the water stands for the wait above, starting on this day. Your entered tests must finish by this day; new tests in the plan must finish 3 days before it.</p>
     <div class="ctl"><label for="cu-budget">Lab budget</label><div class="inline"><input type="number" id="cu-budget" min="0" max="10" step="1" value="${esc(C.budget)}"><span class="unit">additional tests (0–10)</span></div></div>
@@ -628,6 +634,7 @@ function renderCustomCh2(body) {
   $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
   $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); };
   $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); };
+  $("#cu-wait-big").onclick = useLargerEnsemble;
   const syncFlowOptions = () => {
     const fu = $("#cu-flowunc"), ramp = $("#cu-flowramp"), note = $("#cu-flowunc-off"), lab = fu?.closest("label");
     if (!fu || !ramp) return;
@@ -679,6 +686,14 @@ function renderCustomCh2(body) {
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
   $("#cu-run").onclick = runCustom;
   updateRunState();
+}
+async function useLargerEnsemble() {
+  const C = S.custom;
+  C.largeEns = true;
+  const cb = $("#cu-largeens"); if (cb) cb.checked = true;
+  markStale();
+  updateRunState();
+  await runCustom();
 }
 let customBusy = false;
 async function runCustom() {
@@ -832,7 +847,10 @@ async function renderHistList() {
     <p class="small cu-diag-meta"><b>Diagnostics:</b> ensemble ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios · plan sigma ${fmt(planSigma, 3)}${wallDiag}${wallBlockedDiag}${otherBlockedDiag}${flowDiag}${flowBlockedDiag}</p>
     ${S.mode === "custom" && r.geometry?.wall_uncertain && !r.wall_blocked ? `<p class="small cu-wall-check">${esc((d.wall_check || {}).line || "WALL CHECK: checking the three wall answers...")}</p>` : ""}
     <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test${S.mode === "custom" && r.adaptive_sigma && !r.adaptive_sigma_blocked ? " (uses the starting noise level, not the fitted noise estimate)" : ""}: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma && !r.adaptive_sigma_blocked ? " (estimated from leave-one-out residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; plan sigma = ${fmt(planSigma, 3)}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble && !r.large_ensemble_blocked ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_ramp && !r.flow_blocked ? " (steady rising ramp mixture option on; replaces the flowing-use option)" : (S.mode === "custom" && r.flow_uncertain && !r.flow_blocked ? " (flowing-use mixture option on)" : "")}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && (r.flow_ramp || r.flow_uncertain) && d.structures ? ` Flow mixture: ${r.flow_ramp ? "mean starting flow fraction" : "mean estimated flow fraction"} ${fmt(d.mean_flow_fraction, 2)}${r.flow_ramp && d.mean_flow_slope != null ? `, mean flow slope ${fmt(d.mean_flow_slope, 2)} per gap` : ""}; structure list ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")}.` : ""}</p></details>
-    ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
+    ${d.warnings.map((w) => (S.mode === "custom" && w === sampleWaitWarning(QHOURS()) && !S.custom.largeEns)
+      ? `<div class="callout warn wait-warn-row"><span>${esc(w)}</span><button type="button" class="btn" data-wait-big>Use a larger history ensemble</button></div>`
+      : `<div class="callout warn">${esc(w)}</div>`).join("")}`;
+  $("#ch3-diag").querySelectorAll("[data-wait-big]").forEach((b) => (b.onclick = useLargerEnsemble));
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
     row.innerHTML = `<canvas></canvas><div><div class="t"><span style="color:${HIST_COLORS[i]}">●</span> History ${i + 1}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days</div>
@@ -1073,11 +1091,11 @@ $("#btn-export-json").onclick = () => !R() ? toast("Nothing to export yet.", tru
 async function refresh() {
   try {
     if (S.mode === "custom") return runCustom();
-    if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget });
+    if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
     else {
       const p = sampleWaitProblem(S.field.waitHours);
       if (p) { toast(p, true); return; }
-      S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours });
+      S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
     }
   } catch (e) { toast(e.message, true); return; }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
@@ -1095,6 +1113,10 @@ async function setMode(m) {
   if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
 }
 $("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field"); $("#mode-custom").onclick = () => setMode("custom");
+$("#slow-path").onchange = (e) => {
+  S.slowPath = e.target.checked;
+  toast(S.slowPath ? "Old slow path on. Run the forecast again to compare." : "Fast path on.");
+};
 
 const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && document.querySelectorAll(".chapter").forEach((c) => c.classList.toggle("active", c === e.target))), { rootMargin: "-40% 0px -55% 0px" });
 document.querySelectorAll(".chapter").forEach((c) => io.observe(c));

@@ -240,6 +240,102 @@ class Ensemble:
         x = np.concatenate([np.zeros((x.shape[0], 1)), xw], axis=1)
         return np.einsum("pji,pj->pi", W, Mv * x)        # back to stagnation eigen-coordinates
 
+    def _flow_params(self, sel, draws):
+        fl = None if self.flow is None else np.asarray(self.flow[sel], bool)
+        if fl is not None and not fl.any():
+            fl = None
+        ff = None if self.flow_frac is None else np.asarray(self.flow_frac[sel], float)
+        fs = None if self.flow_slope is None else np.asarray(self.flow_slope[sel], float)
+        ol_arr = None if self.flow_order_last is None else np.asarray(self.flow_order_last[sel], bool)
+        if ol_arr is not None:
+            if ol_arr.all() or not ol_arr.any():
+                ol_scalar, ol_arr = bool(ol_arr.all()), None
+            else:
+                ol_scalar = None
+        else:
+            ol_scalar = (self.flow_order == "last")
+        return fl, ff, fs, ol_arr, ol_scalar
+
+    def _propagate_tests(self, order, z, t, gap_i, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws):
+        """Advance eigen-coordinate state through ordered tests; same arithmetic as unit_predict."""
+        out = {}
+        for x in order:
+            if x.t_start > t:
+                dt = x.t_start - t
+                if ff is not None:
+                    fg = ff if fs is None else np.clip(ff + fs * gap_i, 0.0, 1.0)
+                    if ol_arr is None:
+                        pos = fg > 0
+                        f_idx = np.flatnonzero(pos) if draws is None else np.asarray(draws)[pos]
+                        f_dt = dt * fg[pos]
+                        if ol_scalar:
+                            z = z * np.exp(lam * (dt * (1.0 - fg))[:, None])
+                            if pos.any():
+                                z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                        else:
+                            if pos.any():
+                                z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                            z = z * np.exp(lam * (dt * (1.0 - fg))[:, None])
+                    else:
+                        idx_all = np.arange(z.shape[0]) if draws is None else np.asarray(draws)
+                        znew = np.empty_like(z)
+                        for mask, is_last in ((ol_arr, True), (~ol_arr, False)):
+                            if not mask.any():
+                                continue
+                            fsub, idxs = fg[mask], idx_all[mask]
+                            pos = fsub > 0
+                            zsub = z[mask]
+                            if is_last:
+                                zsub = zsub * np.exp(lam[mask] * (dt * (1.0 - fsub))[:, None])
+                                if pos.any():
+                                    zsub[pos] = self._flow_gap(idxs[pos], zsub[pos], dt * fsub[pos])
+                            else:
+                                if pos.any():
+                                    zsub[pos] = self._flow_gap(idxs[pos], zsub[pos], dt * fsub[pos])
+                                zsub = zsub * np.exp(lam[mask] * (dt * (1.0 - fsub))[:, None])
+                            znew[mask] = zsub
+                        z = znew
+                    gap_i += 1
+                else:
+                    zf = None
+                    if fl is not None:
+                        idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
+                        zf = self._flow_gap(idx, z[fl], dt)
+                    z = z * np.exp(lam * dt)
+                    if zf is not None:
+                        z[fl] = zf
+            z = z - c0 * np.einsum("pn,pn->p", W0, z)[:, None]
+            z = z * np.exp(lam * x.tau)
+            out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
+            t = x.t_sample
+        return out, z, t, gap_i
+
+    def state_after(self, schedule, draws=None):
+        """Exact state (z, t, gap_i) after a prefix of tests, for repeated continuations."""
+        sel = slice(None) if draws is None else draws
+        lam, W0, c0 = self.lam[sel], self.W0[sel], self.c0[sel]
+        z = self.z0[sel].copy()
+        tests = [t for t in schedule if t is not SOAK and t != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(sel, draws)
+        _, z, t, gap_i = self._propagate_tests(order, z, 0.0, 0, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws)
+        return z, t, gap_i
+
+    def unit_predict_from(self, schedule, state, draws=None) -> np.ndarray:
+        """Like unit_predict, starting from a state returned by state_after for an earlier prefix."""
+        sel = slice(None) if draws is None else draws
+        lam, W0, c0 = self.lam[sel], self.W0[sel], self.c0[sel]
+        z, t, gap_i = state
+        z = z.copy()
+        tests = [t0 for t0 in schedule if t0 is not SOAK and t0 != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(sel, draws)
+        out, z, t, gap_i = self._propagate_tests(order, z, t, gap_i, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws)
+        cols = []
+        for s in schedule:
+            cols.append(self.soak_unit[sel] if (s is SOAK or s == SOAK) else out[s])
+        return np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
+
     def predict(self, schedule) -> np.ndarray:
         """Predictions (P, C, len(schedule))."""
         u = self.unit_predict(schedule)

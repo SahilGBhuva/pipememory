@@ -61,6 +61,8 @@ SAMPLE_WAIT_LIMITS = (1, 2000)
 SAMPLE_WAIT_WARN_ABOVE_HOURS = 168
 SAMPLE_WAIT_CHECK_UP_TO_HOURS = 2000
 SAMPLE_WAIT_RULE = f"{SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000."
+SAMPLE_WAIT_WARNING = ("Past 168 hours the middle can sit low in one run. It is not low on average. "
+                       "Treat the range as the answer.")
 SAMPLE_WAIT_MODEL_LIMIT = (
     "Sample wait: checked against the plain finite-difference check at 24, 72, 168, 336, 720 and 2000 hours "
     "on thin-wall, thick-wall, thin-wide and thick-narrow synthetic cases, plus short-exposure (5-day) and "
@@ -304,19 +306,19 @@ def _epa_setup(sheet, observed_days, n_phys, seed):
 
 
 def epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
-                reveal_target: bool = False) -> dict:
+                reveal_target: bool = False, slow_path: bool = False) -> dict:
     """Deterministic (fixed seeds), so results are memoised by arguments; a deep copy is returned."""
     od = None if observed_days is None else tuple(sorted(set(int(d) for d in observed_days)))
-    return json.loads(_epa_analyze_cached(sheet, od, int(budget), n_phys, seed, bool(reveal_target)))
+    return json.loads(_epa_analyze_cached(sheet, od, int(budget), n_phys, seed, bool(reveal_target), bool(slow_path)))
 
 
 @lru_cache(maxsize=256)
-def _epa_analyze_cached(sheet, observed_days, budget, n_phys, seed, reveal_target) -> str:
-    return json.dumps(_epa_analyze(sheet, observed_days, budget, n_phys, seed, reveal_target))
+def _epa_analyze_cached(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path) -> str:
+    return json.dumps(_epa_analyze(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path=slow_path))
 
 
 def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
-                 reveal_target: bool = False) -> dict:
+                 reveal_target: bool = False, slow_path: bool = False) -> dict:
     t0 = time.perf_counter()
     case = epa_case(sheet)
     days = case["days"]
@@ -339,7 +341,8 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
     query = specs[qj]
 
     cand = [specs[days.index(d)] for d in days if d not in observed_days and d not in (0, EPA_QOI_DAY)]
-    des = Designer(ens, query, SIGMA, LAB_DL_MGL, n_particles=1000, n_futures=150, seed=seed, fixed_schedule=tests)
+    des = Designer(ens, query, SIGMA, LAB_DL_MGL, n_particles=1000, n_futures=150, seed=seed, fixed_schedule=tests,
+                   slow_path=slow_path)
     candidates, plan_out, strategies, plan_meta = [], [], [], {}
     day_of = lambda t: int(round(t.t_sample))
     if cand and budget > 0:
@@ -708,7 +711,7 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
 
 def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                   geometry: str | None = None, forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
-                  n_phys: int = 300, seed: int = 0) -> dict:
+                  n_phys: int = 300, seed: int = 0, slow_path: bool = False) -> dict:
     t0 = time.perf_counter()
     geom = geometry or FIELD_GEOMETRY
     if geom not in GEOMETRY_PRESETS:
@@ -721,7 +724,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     qoi = _sample_wait_qoi(FIELD_QOI.t_start, hours)
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, FIELD_WINDOW_END,
-                        FIELD_STARTS, FIELD_DL_UGL, seed, t0)
+                        FIELD_STARTS, FIELD_DL_UGL, seed, t0, slow_path=slow_path)
     if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
         out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
@@ -761,7 +764,7 @@ def _check_design_inputs(obs, objective, budget, threshold):
 
 
 def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0,
-                  adaptive_sigma: bool = False):
+                  adaptive_sigma: bool = False, slow_path: bool = False):
     """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
     schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
     (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L.
@@ -786,17 +789,24 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     last_day = int(math.floor(qoi.t_start + 1e-9))
     disp_days = sorted({first_day} | set(range(first_day, last_day + 1, step)) | {last_day})
     disp = [StagnationTest(float(s), float(qoi.tau)) for s in disp_days if s >= now - 1e-9]
-    Uq = ens.unit_predict(executed + [qoi])[:, -1]
+    if slow_path:
+        Uq = ens.unit_predict(executed + [qoi])[:, -1]
+        Udisp = np.column_stack([ens.unit_predict(executed + [d])[:, -1] for d in disp]) if disp else np.zeros((ens.n_phys, 0))
+        Uobs = ens.unit_predict(executed)
+    else:
+        state = ens.state_after(executed)
+        Uq = ens.unit_predict_from([qoi], state)[:, -1]
+        Udisp = (np.column_stack([ens.unit_predict_from([d], state)[:, -1] for d in disp])
+                 if disp else np.zeros((ens.n_phys, 0)))
+        Uobs = ens.unit_predict(executed)
     Pq = Uq[:, None] * ens.conc[None, :]
-    Udisp = np.column_stack([ens.unit_predict(executed + [d])[:, -1] for d in disp]) if disp else np.zeros((ens.n_phys, 0))
     Pd = Udisp[:, None, :] * ens.conc[None, :, None]
-    Uobs = ens.unit_predict(executed)
     p_exc = float(w[Pq > threshold].sum()) if threshold > 0 else None
 
     cand = [StagnationTest(float(a), float(b)) for a in starts for b in FIELD_TAUS
             if a >= now - 1e-9 and a + b <= window_end + 1e-9]
     des = Designer(ens, qoi, plan_sigma, dl_future, n_particles=1000, n_futures=150, seed=seed,
-                   objective=objective, threshold=threshold if objective == "exceed" else None)
+                   objective=objective, threshold=threshold if objective == "exceed" else None, slow_path=slow_path)
     plan_out, candidates, strategies, plan_meta = [], [], [], {}
     if cand and budget > 0:
         plan = des.greedy(cand, budget, now=now)
@@ -918,9 +928,7 @@ def _parse_sample_wait_hours(hours) -> int:
 
 
 def _sample_wait_warning(hours: int) -> str:
-    return (f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours of standing water. "
-            f"Past {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours the middle from one random sample can sit low; "
-            f"the middle across many samples is not low. Treat the range as the answer.")
+    return SAMPLE_WAIT_WARNING
 
 
 def _sample_wait_qoi(qday: float, hours: int) -> StagnationTest:
@@ -1585,7 +1593,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                    forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS, wall_uncertain: bool = False,
                    adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
                    flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False,
-                   defer_sensitivity: bool = False) -> dict:
+                   defer_sensitivity: bool = False, slow_path: bool = False) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
@@ -1703,7 +1711,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain_used, n_conc,
                                      flow_uncertain=flow_uncertain_used, flow_ramp=flow_ramp_used))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
-                        seed, t0, adaptive_sigma=adaptive_sigma_used)
+                        seed, t0, adaptive_sigma=adaptive_sigma_used, slow_path=slow_path)
     out["diagnostics"]["flow_blocked"] = flow_blocked
     out["diagnostics"]["options_not_used"] = dict(options_not_used)
     if wall_uncertain_used:
@@ -1731,8 +1739,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
     assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw. "
                        f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; waits above "
-                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the middle from one random sample can sit "
-                       f"low and to treat the range as the answer.")
+                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours show this warning: {SAMPLE_WAIT_WARNING}")
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
