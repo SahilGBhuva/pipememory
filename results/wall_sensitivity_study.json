@@ -2,9 +2,9 @@
  "seed": 20261214,
  "n_truths": 30,
  "wall_factors": [
-  0.35,
-  0.5,
   1.0,
+  0.5,
+  0.35,
   2.5
  ],
  "factors": [
@@ -12,105 +12,81 @@
   1.0,
   1.25
  ],
- "threshold": 0.05,
- "band_tests": [
+ "spread_by_wall": [
   {
-   "threshold": 0.03,
-   "wrong_warned": 33,
-   "wrong_n": 90,
-   "catch_rate": 0.36666666666666664,
-   "nominal_warned": 17,
-   "nominal_n": 30,
-   "false_alarm_rate": 0.5666666666666667
+   "wall": 1.0,
+   "label": "Nominal wall (1.0x)",
+   "n": 30,
+   "median_spread_percent": 3.504953398188956,
+   "min_spread_percent": 0.0733978506094224,
+   "max_spread_percent": 19.78032198616461
   },
   {
-   "threshold": 0.05,
-   "wrong_warned": 24,
-   "wrong_n": 90,
-   "catch_rate": 0.26666666666666666,
-   "nominal_warned": 12,
-   "nominal_n": 30,
-   "false_alarm_rate": 0.4
+   "wall": 0.5,
+   "label": "Half wall (0.5x)",
+   "n": 30,
+   "median_spread_percent": 0.6932005242944705,
+   "min_spread_percent": 0.10771845928615245,
+   "max_spread_percent": 16.41222928091058
   },
   {
-   "threshold": 0.08,
-   "wrong_warned": 10,
-   "wrong_n": 90,
-   "catch_rate": 0.1111111111111111,
-   "nominal_warned": 7,
-   "nominal_n": 30,
-   "false_alarm_rate": 0.23333333333333334
+   "wall": 0.35,
+   "label": "Third wall (0.35x)",
+   "n": 30,
+   "median_spread_percent": 0.7643133922643572,
+   "min_spread_percent": 0.12367926491607192,
+   "max_spread_percent": 7.5196234281495595
   },
   {
-   "threshold": 0.1,
-   "wrong_warned": 8,
-   "wrong_n": 90,
-   "catch_rate": 0.08888888888888889,
-   "nominal_warned": 5,
-   "nominal_n": 30,
-   "false_alarm_rate": 0.16666666666666666
+   "wall": 2.5,
+   "label": "2.5 times wall (2.5x)",
+   "n": 30,
+   "median_spread_percent": 4.060959965343484,
+   "min_spread_percent": 0.17307107802703123,
+   "max_spread_percent": 17.15214316222155
   }
  ],
- "kept": {
-  "threshold": 0.05,
-  "wrong_warned": 24,
-  "wrong_n": 90,
-  "catch_rate": 0.26666666666666666,
-  "nominal_warned": 12,
-  "nominal_n": 30,
-  "false_alarm_rate": 0.4
- },
- "kept_by_wall": {
-  "x0.35": 4,
-  "x0.5": 7,
-  "x1": 12,
-  "x2.5": 13
- },
  "real_lab": [
-  {
-   "case": "Huang 2018 HDPE",
-   "m08": 0.8488251461488849,
-   "m10": 0.8461046421876041,
-   "m125": 0.8422307365601037,
-   "spread_pct": 0.007793846363649966,
-   "warning": false,
-   "warning_text": "",
-   "app_warning_count": 0,
-   "app_warning_matches": true
-  },
   {
    "case": "EPA Fig2b",
    "m08": 2565.0273233362936,
    "m10": 2573.036355663433,
    "m125": 2493.6057138645997,
-   "spread_pct": 0.030870392337831072,
-   "warning": false,
-   "warning_text": "",
-   "app_warning_count": 0,
-   "app_warning_matches": true
+   "spread_percent": 3.087039233783107,
+   "line": "WALL CHECK: with the wall 20% thinner the answer is 2565 ug/L, as entered it is 2573 ug/L, 25% thicker it is 2494 ug/L. The spread is 3.09% of the entered answer.",
+   "app_matches": true
+  },
+  {
+   "case": "Huang 2018 HDPE",
+   "m08": 0.8488251461488849,
+   "m10": 0.8461046421876041,
+   "m125": 0.8422307365601037,
+   "spread_percent": 0.7793846363649967,
+   "line": "WALL CHECK: with the wall 20% thinner the answer is 0.849 ug/L, as entered it is 0.846 ug/L, 25% thicker it is 0.842 ug/L. The spread is 0.78% of the entered answer.",
+   "app_matches": true
   }
  ],
  "timing_ms": {
   "wall_off": {
-   "budget0_cold_ms": 239.3,
-   "budget0_warm_ms": 61.7,
-   "budget3_cold_ms": 1365.7,
-   "budget3_warm_ms": 1242.6
+   "budget0_cold_ms": 242.6,
+   "budget0_warm_ms": 58.5,
+   "budget3_cold_ms": 1190.1,
+   "budget3_warm_ms": 1097.8
   },
   "wall_on": {
-   "budget0_cold_ms": 816.1,
-   "budget0_warm_ms": 94.1,
-   "budget3_cold_ms": 2021.5,
-   "budget3_warm_ms": 1291.6
+   "budget0_cold_ms": 907.8,
+   "budget0_warm_ms": 58.5,
+   "budget3_cold_ms": 1671.7,
+   "budget3_warm_ms": 1071.5
   },
   "extra_ms": {
-   "budget0_cold": 576.8,
-   "budget3_cold": 655.8,
-   "budget0_warm": 32.4,
-   "budget3_warm": 49.0
+   "budget0_cold": 665.2,
+   "budget3_cold": 481.6,
+   "budget0_warm": 0.0,
+   "budget3_warm": -26.3
   }
  },
- "example_warning": "WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you entered. Changing it by plus or minus 25% moves the answer from 1.84 to 1.97 ug/L. Check the wall thickness.",
- "runtime_s": 53.10968542098999,
- "note": "simulated wall study + retrospective real lab; warning only when wall option is on"
+ "example_line": "WALL CHECK: with the wall 20% thinner the answer is 21.5 ug/L, as entered it is 24.3 ug/L, 25% thicker it is 25.6 ug/L. The spread is 17.13% of the entered answer.",
+ "runtime_s": 44.39073061943054,
+ "note": "simulated wall study + retrospective real lab; informational wall check only when wall option is on; no threshold and no warning"
 }

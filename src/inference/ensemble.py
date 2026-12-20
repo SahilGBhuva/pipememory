@@ -547,13 +547,11 @@ class FitDiagnostics:
 
 
 EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
-# Wall-sensitivity warning: run three quick forecasts with the wall at 0.8x, 1x and 1.25x the entered
-# wall. Warn when the lowest and highest QOI medians differ by more than 5% of the entered-wall median.
-# This replaced the old wall-interval-position warning (2026-12-20): the interval position caught only 4/90
-# wrong-wall cases, and the median wall estimate stayed near 1.0 even for wrong walls.
+# Wall check: run three quick forecasts with the wall at 0.8x, 1x and 1.25x the entered wall and report
+# the three medians and their spread as a percent of the entered-wall median. This is an informational
+# number, not a warning: no threshold and no banner.
 WALL_SENSITIVITY_FACTORS = (0.8, 1.0, 1.25)
-WALL_SENSITIVITY_THRESHOLD = 0.05
-WALL_SENSITIVITY_PREFIX = "WALL RESULT DEPENDS ON THE WALL YOU ENTERED"
+WALL_CHECK_PENDING = "WALL CHECK: checking the three wall answers..."
 
 
 def _fmt_wall_answer(v: float) -> str:
@@ -562,32 +560,35 @@ def _fmt_wall_answer(v: float) -> str:
         return f"{v:.0f}"
     if v >= 10:
         return f"{v:.1f}"
-    if v >= 1:
-        return f"{v:.2f}"
-    return f"{v:.3f}"
+    if v >= 0.001:
+        return f"{v:.3f}"
+    return f"{v:.2e}"
 
 
-def wall_sensitivity_warning(m_lo: float, m_mid: float, m_hi: float,
-                             threshold: float = WALL_SENSITIVITY_THRESHOLD):
-    """Return the wall-sensitivity warning, or None when the three forecast medians move <= threshold.
+def wall_check_result(m_lo: float, m_mid: float, m_hi: float) -> dict:
+    """Return the wall-check field for medians at wall 0.8x, 1x and 1.25x the entered wall.
 
-    ``m_lo``, ``m_mid`` and ``m_hi`` are the QOI forecast medians at wall 0.8x, 1x and 1.25x the entered
-    wall. The movement is (highest - lowest) / entered-wall median; X and Y in the warning are the lowest
-    and highest medians.
+    The spread is (highest - lowest) / entered-wall median, as a percent. There is no cut-off and no
+    warning: the three answers and their spread are shown as plain numbers.
     """
     vals = np.asarray([m_lo, m_mid, m_hi], dtype=float)
     if not np.all(np.isfinite(vals)):
-        return None
+        raise ValueError("Wall-check answers must be finite.")
     lo, hi = float(vals.min()), float(vals.max())
     denom = abs(float(m_mid))
     if denom <= 0:
         denom = max(abs(hi), abs(lo), 1e-12)
-    if (hi - lo) / denom <= threshold:
-        return None
-    return (
-        f"{WALL_SENSITIVITY_PREFIX}: The forecast depends on the wall you entered. Changing it by plus or "
-        f"minus 25% moves the answer from {_fmt_wall_answer(lo)} to {_fmt_wall_answer(hi)} ug/L. Check the "
-        "wall thickness.")
+    spread_pct = 100.0 * (hi - lo) / denom
+    line = (
+        f"WALL CHECK: with the wall 20% thinner the answer is {_fmt_wall_answer(m_lo)} ug/L, "
+        f"as entered it is {_fmt_wall_answer(m_mid)} ug/L, 25% thicker it is {_fmt_wall_answer(m_hi)} ug/L. "
+        f"The spread is {spread_pct:.2f}% of the entered answer.")
+    return {
+        "status": "done",
+        "answers_ug_L": {"0.8": float(m_lo), "1.0": float(m_mid), "1.25": float(m_hi)},
+        "spread_percent": float(spread_pct),
+        "line": line,
+    }
 
 
 def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:

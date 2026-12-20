@@ -14,8 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from src.inference.ensemble import (WALL_SENSITIVITY_THRESHOLD, StagnationTest, update,
-                                    wall_sensitivity_warning, weighted_quantiles)
+from src.inference.ensemble import (WALL_CHECK_PENDING, StagnationTest, update, wall_check_result,
+                                    weighted_quantiles)
 from src.optimization.design import Designer
 from webapp import service as S
 
@@ -196,56 +196,98 @@ def test_wall_uncertain_stays_near_entered_wall_on_real_epa_case():
     assert any("between 0.8 and 1.25 times" in a for a in r["assumptions"])
     assert any("wrong wall entry gives a wrong result" in a for a in r["assumptions"])
     assert any("cannot rescue a wall typed far wrong" in a for a in r["assumptions"])
-    assert any("middle forecast moves by more than 5%" in a for a in r["assumptions"])
-    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in r["diagnostics"]["warnings"])
+    assert any("reports the three forecast answers and their spread" in a for a in r["assumptions"])
+    wc = r["diagnostics"]["wall_check"]
+    assert wc["status"] == "done" and set(wc["answers_ug_L"]) == {"0.8", "1.0", "1.25"}
+    assert wc["line"].startswith("WALL CHECK: with the wall 20% thinner the answer is ")
+    assert "as entered it is" in wc["line"] and "25% thicker it is" in wc["line"]
+    assert f"The spread is {wc['spread_percent']:.2f}% of the entered answer." in wc["line"]
+    assert not any("WALL RESULT DEPENDS" in w for w in r["diagnostics"]["warnings"])
     q = r["qoi"]["quantiles"]
     assert q["q05"] <= 2804.0 <= q["q95"]  # measured day-27 truth 2.804 mg/L stays inside
 
 
-def test_wall_sensitivity_warning_uses_median_spread():
-    """Warn only when the lowest and highest of the three wall medians differ by more than 5%."""
-    assert WALL_SENSITIVITY_THRESHOLD == 0.05
-    assert wall_sensitivity_warning(100.0, 102.0, 104.0) is None  # 4% spread
-    assert wall_sensitivity_warning(100.0, 102.0, 105.3) is not None  # 5.2% spread
-    w = wall_sensitivity_warning(17.422, 19.854, 21.182)  # wall-study case x2.5 truth 16
-    assert w == ("WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you entered. "
-                 "Changing it by plus or minus 25% moves the answer from 17.4 to 21.2 ug/L. Check the wall "
-                 "thickness.")
-    assert wall_sensitivity_warning(105.1, 100.0, 100.0) is not None  # endpoints only; range > 5%
+def test_wall_check_result_builds_plain_line_without_a_cutoff():
+    """Every wall check is reported as numbers; even a large spread is not a warning."""
+    wc = wall_check_result(10.0, 12.0, 14.0)
+    assert wc == dict(
+        status="done", answers_ug_L={"0.8": 10.0, "1.0": 12.0, "1.25": 14.0},
+        spread_percent=100.0 * 4.0 / 12.0,
+        line="WALL CHECK: with the wall 20% thinner the answer is 10.0 ug/L, as entered it is 12.0 ug/L, "
+             "25% thicker it is 14.0 ug/L. The spread is 33.33% of the entered answer.")
+    large = wall_check_result(100.0, 100.0, 200.0)
+    assert large["status"] == "done" and large["spread_percent"] == 100.0
+    assert "warning" not in large["line"].lower()
+    with pytest.raises(ValueError, match="finite"):
+        wall_check_result(float("nan"), 1.0, 2.0)
 
 
-def test_wall_uncertain_warning_quiet_on_real_lab_cases():
-    """Huang 2018 wall-only fit moves only 0.78% across the three walls; no sensitivity warning."""
+def test_wall_check_done_on_real_huang_case():
+    """Huang 2018 wall-only fit moves only 0.78% across the three walls; the plain line is still shown."""
     rows = huang_hdpe_rows()
     on = S.custom_analyze(rows, **HUANG_KW, wall_uncertain=True)
-    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in on["diagnostics"]["warnings"])
+    wc = on["diagnostics"]["wall_check"]
+    assert wc["status"] == "done"
+    assert wc["spread_percent"] == pytest.approx(0.78, abs=0.05)
+    assert "The spread is" in wc["line"] and "of the entered answer." in wc["line"]
+    assert not any("WALL RESULT DEPENDS" in w for w in on["diagnostics"]["warnings"])
     md = S.export_markdown(on)
-    assert "WARNING: WALL RESULT DEPENDS ON THE WALL YOU ENTERED" not in md
+    assert wc["line"] in md and "WARNING: WALL CHECK" not in md
 
 
-def test_wall_uncertain_adds_sensitivity_warning_and_runs_only_when_on(monkeypatch):
+def test_wall_check_runs_only_when_on_and_exports_the_line(monkeypatch):
     meds = {0.8: 10.0, 1.0: 12.0, 1.25: 14.0}
     calls = []
     monkeypatch.setattr(S, "_wall_sensitivity_medians", lambda *a, **k: calls.append(1) or meds)
     off = S.custom_analyze(OBS, **BASE)
-    assert not calls
-    assert not any(w.startswith("WALL RESULT DEPENDS ON THE WALL") for w in off["diagnostics"]["warnings"])
+    assert not calls and "wall_check" not in off["diagnostics"]
+    md_off = S.export_markdown(off)
+    assert "WALL CHECK:" not in md_off
     on = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
     assert len(calls) == 1
-    hits = [w for w in on["diagnostics"]["warnings"] if w.startswith("WALL RESULT DEPENDS ON THE WALL")]
-    assert len(hits) == 1
-    assert "moves the answer from 10.0 to 14.0 ug/L" in hits[0]
-    assert "Check the wall thickness." in hits[0]
+    wc = on["diagnostics"]["wall_check"]
+    assert wc == wall_check_result(10.0, 12.0, 14.0)
+    assert not any("WALL RESULT DEPENDS" in w for w in on["diagnostics"]["warnings"])
     md = S.export_markdown(on)
-    assert "WARNING: WALL RESULT DEPENDS ON THE WALL YOU ENTERED" in md
+    assert md.count(wc["line"]) == 1 and "WARNING: WALL CHECK" not in md
 
 
-def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
+def test_wall_check_can_fill_after_a_checking_line(client, monkeypatch):
+    meds = {0.8: 10.0, 1.0: 12.0, 1.25: 14.0}
+    calls = []
+    monkeypatch.setattr(S, "_wall_sensitivity_medians", lambda *a, **k: calls.append(1) or meds)
+    pending = client.post("/api/custom/analyze", json=req(wall_uncertain=True, defer_wall_check=True))
+    assert pending.status_code == 200, pending.text
+    wc = pending.json()["diagnostics"]["wall_check"]
+    assert wc == {"status": "checking", "line": WALL_CHECK_PENDING} and not calls
+    assert f"- {WALL_CHECK_PENDING}" in S.export_markdown(pending.json())
+    done = client.post("/api/custom/wall_check", json=req(wall_uncertain=True))
+    assert done.status_code == 200, done.text
+    assert done.json()["wall_check"] == wall_check_result(10.0, 12.0, 14.0) and len(calls) == 1
+    assert client.post("/api/custom/wall_check", json=req(wall_uncertain=False)).status_code == 422
+
+
+def test_wall_check_is_cached_for_repeat_runs():
+    S.clear_wall_check_cache()
+    a = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
+    info1 = S._wall_sensitivity_medians_cached.cache_info()
+    b = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
+    info2 = S._wall_sensitivity_medians_cached.cache_info()
+    assert a["diagnostics"]["wall_check"] == b["diagnostics"]["wall_check"]
+    assert info1.misses == 1 and info2.misses == 1 and info2.hits == info1.hits + 1
+    S.clear_wall_check_cache()
+
+
+def test_custom_option_text_shows_clamped_wall_range_and_plain_check_text():
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
     assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
     assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in js
     assert "The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong." in js
-    assert "If changing the wall by plus or minus 25% moves the middle forecast by more than 5%, the app warns that the forecast depends on the wall you entered." in js
+    assert "no warning banner and no cut-off" in js
+    assert "shows one line in step 3 Diagnostics and one field in the export" in js
+    assert "WALL CHECK: checking the three wall answers..." in js
+    assert "defer_wall_check: true" in js
+    assert "If changing the wall by plus or minus 25% moves the middle forecast by more than 5%, the app warns that the forecast depends on the wall you entered." not in js
     assert "If the wall result is stuck at the limit of this range, the app warns that the entered wall may be off." not in js
     assert "If the wall result sits near the edge of this range, the app warns that the entered wall may be off." not in js
     assert "0.25× to 3×" not in js and "0.25–3×" not in js
@@ -259,17 +301,23 @@ def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
 def test_api_wall_uncertain_flag(client):
     on = client.post("/api/custom/analyze", json=req(wall_uncertain=True))
     assert on.status_code == 200, on.text
-    assert on.json()["geometry"]["wall_uncertain"] is True
+    body = on.json()
+    assert body["geometry"]["wall_uncertain"] is True
+    assert body["diagnostics"]["wall_check"]["status"] == "done"
     off = client.post("/api/custom/analyze", json=req())
     assert off.status_code == 200 and off.json()["geometry"]["wall_uncertain"] is False
+    assert "wall_check" not in off.json()["diagnostics"]
 
 
-def test_export_reports_uncertain_wall(client):
+def test_export_reports_uncertain_wall_and_wall_check(client):
     state = client.post("/api/custom/analyze", json=req(wall_uncertain=True)).json()
     md = client.post("/api/export", json={"state": state}).text
     assert "Wall thickness treated as uncertain" in md
     assert "0.8 to 1.25 times the entered value" in md
     assert "0.25 to 3 times the entered value" not in md
+    wc = state["diagnostics"]["wall_check"]
+    assert wc["status"] == "done"
+    assert md.count(wc["line"]) == 1 and "WALL RESULT DEPENDS" not in md
 
 
 # ---------------------------------------------------------------- noise-scale option (L19 option 2, opt-in)

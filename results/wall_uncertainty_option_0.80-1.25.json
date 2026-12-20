@@ -227,5 +227,5 @@
    "real_gain": "Nothing from the wall option: true wall is outside the clamp; all options also adds adaptive sigma"
   }
  ],
- "sensitivity_report": "results/wall_sensitivity_study.md"
+ "wall_check_report": "results/wall_sensitivity_study.md"
 }

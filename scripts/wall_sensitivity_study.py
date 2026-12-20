@@ -1,14 +1,15 @@
-"""Wall-sensitivity warning study: quick forecasts at wall 0.8x, 1x and 1.25x the entered wall.
+"""Wall-check study: quick forecasts at wall 0.8x, 1x and 1.25x the entered wall.
 
 Runs only when the Custom investigation wall option (`wall_uncertain=True`) is on. For each case the app
 refits quickly at wall 0.8x, 1.0x and 1.25x the entered wall (same observations and model options, no
-sampling plan; quick 300x90 ensembles) and compares the three QOI forecast medians. Warn when
-(max - min) / median_at_1.0x is more than WALL_SENSITIVITY_THRESHOLD (5%).
+sampling plan; quick 300x90 ensembles), reports the three QOI forecast medians and reports their spread
+as (highest - lowest) / median_at_1.0x, as a percent. There is no cut-off, no warning and no banner.
 
 Tests:
   - all 120 simulated wall-study cases (4 true-wall factors x 30 truths, seed 20261214; same truths, data and
-    schedules as scripts/wall_uncertainty_option.py): 30 nominal-wall controls and 90 wrong-wall cases;
-  - both real lab cases (Huang 2018 HDPE and EPA Fig2b);
+    schedules as scripts/wall_uncertainty_option.py): nominal wall (1.0x), half wall (0.5x), third wall (0.35x)
+    and 2.5x wall (2.5x);
+  - both real lab cases (EPA Fig2b and Huang 2018 HDPE);
   - cost on the summary custom example (wall option off vs on, cold and warm, forecast-only and with plan).
 
 **All wall-study numbers are simulated [SYN].** Real lab results are retrospective lab data, not field data.
@@ -29,16 +30,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.inference.ensemble import (WALL_SENSITIVITY_FACTORS, WALL_SENSITIVITY_THRESHOLD, Prior,  # noqa: E402
-                                    StagnationTest, wall_sensitivity_warning)
+from src.inference.ensemble import (WALL_SENSITIVITY_FACTORS, Prior, StagnationTest,  # noqa: E402
+                                    wall_check_result)
 from src.optimization.design import baseline_uniform  # noqa: E402
 from src.physics.pipe_wall import PipeGeometry  # noqa: E402
 from src.validation import benchmark as bm  # noqa: E402
 from webapp import service as S  # noqa: E402
 
 SEED, N_TRUTHS = 20261214, 30
-WALL_FACTORS = (0.35, 0.5, 1.0, 2.5)
-THRESHOLDS = (0.03, 0.05, 0.08, 0.10)
+WALL_FACTORS = (1.0, 0.5, 0.35, 2.5)
+WALL_LABELS = {1.0: "Nominal wall (1.0x)", 0.5: "Half wall (0.5x)", 0.35: "Third wall (0.35x)",
+               2.5: "2.5 times wall (2.5x)"}
 TAG = "wall_sensitivity_study"
 
 # Summary custom example (same rows and geometry as scripts/summary_speed.py).
@@ -67,11 +69,9 @@ def run_case(args):
         (bm.GEOM_ASSUMED.inner_radius_cm, bm.GEOM_ASSUMED.wall_thickness_cm),
         obs, tests, bm.QOI, n_phys=300, n_conc=90, seed=SEED, adaptive_sigma=False)
     m08, m10, m125 = meds[0.8], meds[1.0], meds[1.25]
-    vals = np.array([m08, m10, m125])
-    lo, hi = float(vals.min()), float(vals.max())
-    warn = wall_sensitivity_warning(m08, m10, m125)
-    return dict(wall=wall, truth=k, m08=m08, m10=m10, m125=m125, spread_pct=(hi - lo) / m10,
-                warning=warn is not None, warning_text=warn or "", truth_qoi=float(chain[bm.QOI]))
+    wc = wall_check_result(m08, m10, m125)
+    return dict(wall=wall, truth=k, m08=m08, m10=m10, m125=m125,
+                spread_percent=wc["spread_percent"], line=wc["line"], truth_qoi=float(chain[bm.QOI]))
 
 
 def epa_rows():
@@ -117,13 +117,13 @@ def real_case(name, rows, kw):
     meds = S._wall_sensitivity_medians((kw["inner_radius_cm"], kw["wall_cm"]), fit_obs, tests, qoi,
                                        n_phys=300, n_conc=90, seed=0, adaptive_sigma=False)
     m08, m10, m125 = meds[0.8], meds[1.0], meds[1.25]
-    vals = np.array([m08, m10, m125])
-    warn = wall_sensitivity_warning(m08, m10, m125)
+    wc = wall_check_result(m08, m10, m125)
     result = S.custom_analyze(rows, **kw, wall_uncertain=True)
-    app_warn = [w for w in result["diagnostics"]["warnings"] if w.startswith("WALL RESULT DEPENDS ON THE WALL")]
-    return dict(case=name, m08=m08, m10=m10, m125=m125, spread_pct=float((vals.max() - vals.min()) / m10),
-                warning=warn is not None, warning_text=warn or "", app_warning_count=len(app_warn),
-                app_warning_matches=(len(app_warn) == (1 if warn else 0) and (not warn or app_warn[0] == warn)))
+    app_wc = result["diagnostics"].get("wall_check") or {}
+    app_matches = (app_wc.get("status") == "done" and app_wc.get("line") == wc["line"]
+                   and abs(float(app_wc.get("spread_percent", -1)) - wc["spread_percent"]) < 1e-9)
+    return dict(case=name, m08=m08, m10=m10, m125=m125, spread_percent=wc["spread_percent"],
+                line=wc["line"], app_matches=app_matches)
 
 
 def timing():
@@ -132,6 +132,7 @@ def timing():
         rec = {}
         for budget in (0, 3):
             S._custom_ensemble.cache_clear()
+            S.clear_wall_check_cache()
             t0 = time.perf_counter()
             S.custom_analyze(ROWS, budget=budget, **KW, **flags)
             cold = (time.perf_counter() - t0) * 1000.0
@@ -160,78 +161,71 @@ def main():
     df = pd.DataFrame(rows)
     out = ROOT / "results"
     df.to_csv(out / f"{TAG}_rows.csv", index=False)
-    df["nominal"] = df.wall == 1.0
-    wrong = ~df.nominal
-    band_rows = []
-    for th in THRESHOLDS:
-        flag = df.spread_pct > th
-        band_rows.append(dict(threshold=th,
-                              wrong_warned=int((flag & wrong).sum()), wrong_n=int(wrong.sum()),
-                              catch_rate=float((flag & wrong).sum() / wrong.sum()) if wrong.sum() else 0.0,
-                              nominal_warned=int((flag & df.nominal).sum()),
-                              nominal_n=int(df.nominal.sum()),
-                              false_alarm_rate=float(flag[df.nominal].mean())))
-    kept = next(r for r in band_rows if abs(r["threshold"] - WALL_SENSITIVITY_THRESHOLD) < 1e-12)
-    by_wall = {f"x{w:g}": int(((df.spread_pct > WALL_SENSITIVITY_THRESHOLD) & (df.wall == w)).sum())
-               for w in WALL_FACTORS}
-    example = df[df.warning].iloc[0] if df.warning.any() else None
-    real = [real_case("Huang 2018 HDPE", huang_rows(), HUANG_KW),
-            real_case("EPA Fig2b", epa_rows(), EPA_KW)]
+    spread_by_wall = []
+    for wall in WALL_FACTORS:
+        s = df[df.wall == wall]["spread_percent"]
+        spread_by_wall.append(dict(wall=wall, label=WALL_LABELS[wall], n=int(len(s)),
+                                   median_spread_percent=float(s.median()),
+                                   min_spread_percent=float(s.min()),
+                                   max_spread_percent=float(s.max())))
+    real = [real_case("EPA Fig2b", epa_rows(), EPA_KW),
+            real_case("Huang 2018 HDPE", huang_rows(), HUANG_KW)]
+    ex_row = df[(df.wall == 2.5) & (df.truth == 16)]
+    example_line = ex_row.iloc[0]["line"] if len(ex_row) else df.iloc[int(df["spread_percent"].idxmax())]["line"]
     costs = timing()
     payload = dict(seed=SEED, n_truths=N_TRUTHS, wall_factors=list(WALL_FACTORS),
-                   factors=list(WALL_SENSITIVITY_FACTORS), threshold=WALL_SENSITIVITY_THRESHOLD,
-                   band_tests=band_rows, kept=kept, kept_by_wall=by_wall,
-                   real_lab=real, timing_ms=costs,
-                   example_warning=example["warning_text"] if example is not None else "",
+                   factors=list(WALL_SENSITIVITY_FACTORS), spread_by_wall=spread_by_wall,
+                   real_lab=real, timing_ms=costs, example_line=example_line,
                    runtime_s=time.time() - t0,
-                   note="simulated wall study + retrospective real lab; warning only when wall option is on")
+                   note="simulated wall study + retrospective real lab; informational wall check only when "
+                        "wall option is on; no threshold and no warning")
     (out / f"{TAG}.json").write_text(json.dumps(payload, indent=1, default=float) + "\n")
-    L = ["# Wall-sensitivity warning: simulated wall study, real lab cases and cost", "",
+    L = ["# Wall check: simulated wall study, real lab cases and cost", "",
          f"Generated by `scripts/wall_sensitivity_study.py` (seed {SEED}, {N_TRUTHS} truths per wall, "
          f"runtime {payload['runtime_s']:.0f} s). **The 120 wall-study rows are simulated [SYN].** Real lab cases "
          "are retrospective lab data, not field data.", "",
          "## Rule", "",
          "Only when the wall option is on: fit quickly at the wall fixed at 0.8x, 1.0x and 1.25x the entered "
-         "wall (same observations and model options, no sampling plan, quick 300x90 ensembles). Compare the "
-         "three QOI forecast medians. Warn when (highest - lowest) / median at 1.0x is more than "
-         f"**{WALL_SENSITIVITY_THRESHOLD:.0%}**. The warning gives the lowest and highest medians.", "",
-         "## Wall study catch rate and false alarms (simulated [SYN])", "",
-         "| Cut-off | Wrong-wall caught | Catch rate | Nominal warned | False-alarm rate |",
-         "|---:|---:|---:|---:|---:|",
-         *[f"| {r['threshold']:.0%} | {r['wrong_warned']}/{r['wrong_n']} | {r['catch_rate']:.1%} | "
-           f"{r['nominal_warned']}/{r['nominal_n']} | {r['false_alarm_rate']:.1%} |" for r in band_rows], "",
-         f"Kept cut-off: **{WALL_SENSITIVITY_THRESHOLD:.0%}**. It catches **{kept['wrong_warned']}/"
-         f"{kept['wrong_n']} wrong-wall cases ({kept['catch_rate']:.1%})** and warns on "
-         f"**{kept['nominal_warned']}/{kept['nominal_n']} nominal-wall cases ({kept['false_alarm_rate']:.1%} "
-         f"false alarms)**. By true wall factor: " + ", ".join(f"{k}: {v}/30" for k, v in by_wall.items()) + ". "
-         "The old wall-interval-position warning caught 4/90 wrong-wall cases and 0/30 nominal cases; sensitivity "
-         "changes the trade-off rather than solving it. Thin wrong walls (x0.35, x0.5) often move the fitted "
-         "forecast little because other histories absorb the wall error.", "",
-         "## Real lab cases", "",
-         "| Case | Median at 0.8x | Median at 1.0x | Median at 1.25x | Spread | Warning? | App warning matches |",
-         "|---|---:|---:|---:|---:|---|---|",
-         *[f"| {r['case']} | {r['m08']:.3g} | {r['m10']:.3g} | {r['m125']:.3g} | {r['spread_pct']:.2%} | "
-           f"{'yes' if r['warning'] else 'no'} | {'yes' if r['app_warning_matches'] else 'no'} |" for r in real], "",
-         "Both real lab cases stay below the 5% cut-off, so the app shows no sensitivity warning on either. "
-         "EPA Fig2b is 3.09%, just under the cut-off; Huang 2018 is 0.78%.", "",
+         "wall (same observations and model options, no sampling plan, quick 300x90 ensembles). Report the "
+         "three QOI forecast medians and their spread, `(highest - lowest) / median at 1.0x`, as a percent. "
+         "There is no cut-off, no warning and no banner. Step 3 Diagnostics shows one line and the export "
+         "shows one field with the three answers and the spread; if the check is slow, Diagnostics first "
+         "shows a short `checking` note and then fills in the line.", "",
+         "## Spread by case", "",
+         "Wall study (simulated [SYN], 30 truths per true wall):", "",
+         "| True wall | n | Median spread | Spread range (min-max) |", "|---|---:|---:|---:|",
+         *[f"| {r['label']} | {r['n']} | {r['median_spread_percent']:.2f}% | "
+           f"{r['min_spread_percent']:.2f}%-{r['max_spread_percent']:.2f}% |" for r in spread_by_wall], "",
+         "Real lab cases (retrospective lab data):", "",
+         "| Case | Answer at 0.8x (ug/L) | As entered (ug/L) | 25% thicker (ug/L) | Spread | App line matches |",
+         "|---|---:|---:|---:|---:|---|",
+         *[f"| {r['case']} | {r['m08']:.3g} | {r['m10']:.3g} | {r['m125']:.3g} | "
+           f"{r['spread_percent']:.2f}% | {'yes' if r['app_matches'] else 'no'} |" for r in real], "",
+         "The spread is a plain number. It is not a pass/fail test and it does not say the wall is right or "
+         "wrong.", "",
          "## Cost", "",
-         "Custom example (same rows and geometry as `scripts/summary_speed.py`), wall option off vs on.", "",
+         "Custom example (same rows and geometry as `scripts/summary_speed.py`), wall option off vs on. "
+         "The wall check runs only when the switch is on; the check result and fixed-wall ensembles are cached.",
+         "",
          "| Budget | Off cold (ms) | On cold (ms) | Extra cold (ms) | Off warm (ms) | On warm (ms) | Extra warm (ms) |",
          "|---:|---:|---:|---:|---:|---:|---:|",
          *[f"| {b} | {costs['wall_off'][f'budget{b}_cold_ms']} | {costs['wall_on'][f'budget{b}_cold_ms']} | "
            f"{costs['extra_ms'][f'budget{b}_cold']} | {costs['wall_off'][f'budget{b}_warm_ms']} | "
            f"{costs['wall_on'][f'budget{b}_warm_ms']} | {costs['extra_ms'][f'budget{b}_warm']} |"
            for b in (0, 3)], "",
-         "The three quick fixed-wall forecasts run only when the wall switch is on. Cold cost is the first run "
-         "for a geometry; warm runs reuse cached fixed-wall ensembles.", "",
-         "## Exact warning words", "",
-         "Template (X and Y are the lowest and highest of the three medians, in ug/L):", "",
-         "> WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you entered. Changing "
-         "it by plus or minus 25% moves the answer from X to Y ug/L. Check the wall thickness.", "",
-         f"Example from the wall study (x2.5 wall, truth 16): `{payload['example_warning']}`", ""]
+         "Cold cost is the first run for an input set; warm runs reuse the cached wall-check result and "
+         "ensembles. The three quick fits use the 300x90 setting even when the larger ensemble is requested.",
+         "", "## Exact line words", "",
+         "Template (answers in ug/L):", "",
+         "> WALL CHECK: with the wall 20% thinner the answer is X ug/L, as entered it is Y ug/L, 25% thicker "
+         "it is Z ug/L. The spread is N% of the entered answer.", "",
+         "The wall at 0.8x the entered value is 20% thinner; the wall at 1.25x is 25% thicker. X, Y and Z "
+         "are the answers at 0.8x, 1.0x and 1.25x, and N is the spread as a percent of the entered answer.",
+         "", f"Simulated example (2.5x wall, truth 16): `{example_line}`", "",
+         *[f"{r['case']}: `{r['line']}`\n" for r in real]]
     (out / f"{TAG}.md").write_text("\n".join(L) + "\n")
-    print(json.dumps({k: payload[k] for k in ("kept", "kept_by_wall", "real_lab", "timing_ms",
-                                               "example_warning", "runtime_s")}, indent=1, default=float))
+    print(json.dumps({k: payload[k] for k in ("spread_by_wall", "real_lab", "timing_ms",
+                                               "example_line", "runtime_s")}, indent=1, default=float))
 
 
 if __name__ == "__main__":

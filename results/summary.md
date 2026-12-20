@@ -14,10 +14,10 @@ No default changed, no new setting added, and no PR merged.
 > because walls far outside 0.8-1.25x cannot be reached). The app now says plainly that the wall estimate
 > stays close to the entered wall and that the switch mostly helps only when the wall you entered is close
 > to the real wall. When the wall option is on, the app runs three quick fixed-wall forecasts (wall at 0.8x,
-> 1.0x and 1.25x the entered wall) and warns when the three middle forecasts differ by more than 5%. On the
-> simulated wall study this catches 24/90 wrong-wall cases (26.7%) and warns on 12/30 nominal-wall cases
-> (40.0% false alarms); both real lab cases stay below 5% (Huang 0.78%, EPA 3.09%), so the app warns on
-> neither. See `results/real_data_check.md` for the real-lab after-fix numbers. All defaults are unchanged.
+> 1.0x and 1.25x the entered wall) and shows the three answers and their spread as a percent in step 3
+> Diagnostics and the export. There is no cut-off, no warning and no banner. Real lab spreads: EPA Fig2b
+> 3.09%, Huang 2018 0.78%. See `results/wall_sensitivity_study.md` and `results/real_data_check.md`
+> for the numbers. All defaults are unchanged.
 
 - Matrix run: `scripts/summary_matrix.py`, 4,200 fits, 239 s. Raw rows: `results/summary_matrix_rows.csv`;
   numbers: `results/summary_matrix.json`.
@@ -115,7 +115,7 @@ flow-ramp + large is not wall recovery. All-five remains below 0.90 even with ev
 
 | Option (checkbox) | What problem it fixes | Which case it fixes | Measured gain (90% coverage unless noted) | Speed cost on the example | Default |
 |---|---|---|---|---|---|
-| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | No tested case gives a real gain under the clamp (table below); wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. Sensitivity warning: catches 24/90 wrong-wall and warns on 12/30 nominal cases (below). | Box off: no extra cost. Box on: three quick fixed-wall forecasts add 577 ms cold forecast-only (239 -> 816 ms), 656 ms cold with plan (1366 -> 2022 ms); warm cached +32 ms / +49 ms. | Off |
+| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | No tested case gives a real gain under the clamp (table below); wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. Plain wall check: shows three answers and the spread as a percent, with no cut-off or banner (below). | Box off: no extra cost. Box on: three quick fixed-wall forecasts add 665 ms cold forecast-only (243 -> 908 ms), 482 ms cold with plan (1190 -> 1672 ms) in the timing run; warm cached about 0 ms (repeat-run noise -26 to 0 ms). | Off |
 | `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. MODEL MISMATCH is still checked at the starting noise level, so mismatch now shows in 0.26 of 2x-noise, 0.55 of flowing-use and 0.59 of all-five paired truths (0 before; coverage unchanged). Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
 | `large_ensemble` — **Use a larger history ensemble (900x270 instead of 300x90)** | Fixed 300x90 prior loses resolution as the posterior narrows; also the main cause of the control drop after the plan. | `well_specified` (control and after-plan control); mild gain on wall, sealed, batch and flow. | Matrix: control 0.88 -> 0.91, batch 0.86 -> 0.90, wall 0.83 -> 0.86, sealed 0.80 -> 0.81, flow 0.27 -> 0.38, noise unchanged 0.63, all-five 0.37 -> 0.38. Control width 0.354 -> 0.359 (+1.4%), abs error 0.090 -> 0.092. After-plan control (500 truths, off otherwise) 0.856 -> 0.874. | 487.4 vs 58.6 ms forecast-only warm (about 8x); 1.51 vs 1.13 s with plan; cold 1.06 vs 0.26 s. | Off |
 | `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; flow with adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
@@ -139,40 +139,46 @@ one extra covered truth in 30.
 | Thicker-wall all-options matrix row, true x1.62 (0.5 cm) | All options 0.92 vs 0.88 for flow-ramp + large | Nothing from the wall option: true wall is outside the clamp; all options also adds adaptive sigma |
 
 Under this clamp the wall option gives no measured gain in any tested case. The data barely narrow the wall,
-so the option stays near the fixed-wall baseline. Silence from the warning is not proof the entered wall is right.
+so the option stays near the fixed-wall baseline. The wall check reports the spreads as plain numbers; silence
+or a small spread is not proof the entered wall is right.
 
-### Wall-sensitivity warning (all 120 study rows simulated [SYN])
+### Wall check (all 120 study rows simulated [SYN])
 
 Only when the wall option is on, the app fits quickly at wall 0.8x, 1.0x and 1.25x the entered wall and
-warns when (highest - lowest) / median at 1.0x is more than 5%. The old wall-interval-position warning is
-removed. Full report: `results/wall_sensitivity_study.md`.
+reports the three answers and their spread, `(highest - lowest) / median at 1.0x`, as a percent of the
+entered answer in one line in step 3 Diagnostics and one field in the export. There is no cut-off, no warning
+and no banner; the old wall-interval-position warning and the 5% sensitivity banner are removed. If the
+check is slow, Diagnostics first shows `WALL CHECK: checking the three wall answers...` and then fills in the
+line. The check and ensembles are cached and it runs only when the wall switch is on. Full report:
+`results/wall_sensitivity_study.md`.
 
-| Cut-off | Wrong-wall caught | Catch rate | Nominal warned | False-alarm rate |
-|---:|---:|---:|---:|---:|
-| 3% | 33/90 | 36.7% | 17/30 | 56.7% |
-| **5% (kept)** | **24/90** | **26.7%** | **12/30** | **40.0%** |
-| 8% | 10/90 | 11.1% | 7/30 | 23.3% |
-| 10% | 8/90 | 8.9% | 5/30 | 16.7% |
+| Case | n | Median spread | Spread range (min-max) |
+|---|---:|---:|---:|
+| Nominal wall (1.0x, simulated) | 30 | 3.50% | 0.07%-19.78% |
+| Half wall (0.5x, simulated) | 30 | 0.69% | 0.11%-16.41% |
+| Third wall (0.35x, simulated) | 30 | 0.76% | 0.12%-7.52% |
+| 2.5 times wall (2.5x, simulated) | 30 | 4.06% | 0.17%-17.15% |
+| EPA Fig2b (real lab) | 1 | 3.09% | - |
+| Huang 2018 HDPE (real lab) | 1 | 0.78% | - |
 
-- **Catch rate:** 24/90 wrong-wall cases (26.7%): x0.35 4/30, x0.5 7/30, x2.5 13/30. The old rule caught 4/90.
-- **False alarms:** 12/30 nominal-wall cases (40.0%). Sensitivity trades a higher catch rate for false alarms;
-  it does not separate wrong walls cleanly. Thin wrong walls often move the fitted forecast little because
-  other histories absorb the wall error.
-- **Real lab cases:** Huang 2018 moves 0.78% (medians 0.849, 0.846, 0.842 ug/L) and EPA Fig2b moves 3.09%
-  (medians 2565, 2573, 2494 ug/L); both are below 5%, so the app warns on neither.
-- **Cost (custom example):** wall box off adds nothing. Box on adds 577 ms cold forecast-only (239 -> 816 ms),
-  656 ms cold with plan (1366 -> 2022 ms); warm cached adds 32 ms forecast-only (62 -> 94 ms) and 49 ms with
-  plan (1243 -> 1292 ms). The three quick fits use the 300x90 ensemble and no sampling plan.
-- **Exact warning words:** `WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you
-  entered. Changing it by plus or minus 25% moves the answer from X to Y ug/L. Check the wall thickness.`
-  X and Y are the lowest and highest of the three medians. Example (simulated wall x2.5, truth 16):
-  `WALL RESULT DEPENDS ON THE WALL YOU ENTERED: The forecast depends on the wall you entered. Changing it by
-  plus or minus 25% moves the answer from 1.84 to 1.97 ug/L. Check the wall thickness.`
+- **Real lab answers:** EPA Fig2b 2565 / 2573 / 2494 ug/L at 0.8x / entered / 1.25x; Huang 2018 0.849 /
+  0.846 / 0.842 ug/L.
+- **Cost (custom example):** wall box off adds nothing. Box on adds 665 ms cold forecast-only (243 -> 908 ms)
+  and 482 ms cold with plan (1190 -> 1672 ms) in the timing run; warm cached adds 0.0 ms forecast-only and
+  -26.3 ms with plan (repeat-run noise). The three quick fits use the quick 300x90 setting and no sampling
+  plan.
+- **Exact line words:** `WALL CHECK: with the wall 20% thinner the answer is X ug/L, as entered it is Y ug/L,
+  25% thicker it is Z ug/L. The spread is N% of the entered answer.` X, Y and Z are the answers at 0.8x,
+  entered and 1.25x; N is the spread as a percent of the entered answer. The wall at 0.8x is 20% thinner
+  than entered (the example words said 25% thinner, which would be 0.75x). Example (EPA Fig2b):
+  `WALL CHECK: with the wall 20% thinner the answer is 2565 ug/L, as entered it is 2573 ug/L, 25% thicker it
+  is 2494 ug/L. The spread is 3.09% of the entered answer.` Example (Huang 2018): `... 0.849 ug/L ... 0.846
+  ug/L ... 0.842 ug/L ... 0.78% ...`
 
 ### Speed measured on the same custom example
 
-Note: the `wall_uncertain` and all options on rows below were timed before the sensitivity check; the measured
-extra cost of the three quick forecasts is in the wall-sensitivity section above. Other rows are unchanged.
+Note: the `wall_uncertain` and all options on rows below were timed before the wall check; the measured
+extra cost of the three quick forecasts is in the wall-check section above. Other rows are unchanged.
 
 Single process, four example rows (three detected values and one unsampled flush), day-57 forecast. **Cold**
 clears the ensemble cache and includes building the ensemble; **warm** is the median of 5 calls after one
@@ -245,11 +251,11 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **325 passed, 2 xfailed** (92.59 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. This update replaced the wall-interval
-  warning with a wall-sensitivity check (5% cut-off; 26.7% catch rate, 40.0% false alarms on the simulated
-  wall study; both real lab cases quiet), updated the option text and assumptions, and recorded the results in
-  this report, the wall reports and the limitations register.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (89.89 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. This update removed the wall warning
+  banner and the 5% cut-off and replaced them with a plain wall check: one line in step 3 Diagnostics and one
+  field in the export with the three answers and the spread as a percent. It also updated the option text,
+  assumptions, reports and tests.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
@@ -259,9 +265,9 @@ paragraph is long (five lines at this width), but each sentence has one idea and
   true walls at x0.35, x0.5, x1.62 and x2.5 are outside it.
 - **Decision needed:** (1) keep every option off by default, or make any option a default (recommendations
   above are situation-based, not a default change); (2) whether the wall clamp tradeoff is acceptable: wrong
-  walls outside 0.8-1.25x get no real gain, the data barely narrow the wall inside the clamp, and the 5%
-  sensitivity warning catches 26.7% of wrong walls while warning on 40.0% of nominal cases (both real lab cases
-  stay below the cut-off); choose a different cut-off or warning signal if that trade-off is wrong; (3) whether
+  walls outside 0.8-1.25x get no real gain, the data barely narrow the wall inside the clamp, and the wall check
+  shows three answers and a spread with no threshold or banner; whether to keep the clamp option and the plain
+  wall check is your call; (3) whether
   the remaining under-coverage (noise 0.85-0.89, all-five 0.81, flow below 0.90 without ramp+large) is
   acceptable or needs more lab results or wider intervals; (4) whether to merge any PR in the chain or keep
   them open. `flow_uncertain` and `flow_ramp` both exist and ramp overrides flow; whether to keep both visible

@@ -13,7 +13,7 @@ const S = {
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [] },
+    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
 
@@ -417,7 +417,7 @@ function buildCustomRequest() {
     return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
   });
   return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
-    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp };
+    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -447,7 +447,7 @@ function updateRunState() {
   $("#cu-status").innerHTML = customStatusHtml();
 }
 function markStale(resetConfirm = false) {
-  const C = S.custom; C.err = null;
+  const C = S.custom; C.err = null; C.wallCheckSeq++;
   if (resetConfirm && C.flushLogOk) { C.flushLogOk = false; C.notes = [...C.notes.filter((n) => !n.startsWith("The table changed")), "The table changed: confirm the sampling and flushing history again."]; }
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   updateRunState();
@@ -480,7 +480,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
     <p class="small">Inner radius is half the inner diameter. Accepted: radius ${L.inner_radius_cm[0]}–${L.inner_radius_cm[1]} cm, wall ${L.wall_cm[0]}–${L.wall_cm[1]} cm. The wall diffusivity and partition coefficient are not measured for your pipe; they come from EPA lab pipes with radius ${mr.inner_radius_cm[0]}–${mr.inner_radius_cm[1]} cm and wall ${mr.wall_cm[0]}–${mr.wall_cm[1]} cm.</p>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Vary the wall at random from 0.8× to 1.25× the value entered (for example, 0.19–0.30 cm for an entered 0.24 cm wall; simulated). The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result. The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong. Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions. If changing the wall by plus or minus 25% moves the middle forecast by more than 5%, the app warns that the forecast depends on the wall you entered. Slower: negligible without this box; with it, three quick fixed-wall forecasts are added (about 0.7 s the first time, then fast when cached).</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Vary the wall at random from 0.8× to 1.25× the value entered (for example, 0.19–0.30 cm for an entered 0.24 cm wall; simulated). The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result. The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong. Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions. With this box ticked, the app adds three quick fixed-wall forecasts (wall at 0.8×, 1.0× and 1.25× the entered value) and shows one line in step 3 Diagnostics and one field in the export with the three answers and their spread as a percent; no warning banner and no cut-off. Slower: negligible without this box; with it, about 0.7 s the first time, then cached (about instant on repeat).</span></label>
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Fit once with the assumed noise (sigma = 0.15), compare each detected result with a fit that leaves that result out (leave-one-out residuals), raise sigma if those residuals are larger, and fit again (simulated, experimental). A high noise estimate can also mean the model fits your data badly, not only that the lab is noisy. The model-mismatch warning is still checked at the starting noise level, so raising sigma does not remove it. Slower: slightly (an extra pass over your results; a forecast-only test took about 64 ms vs 59 ms). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate.</span></label>
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble (900×270 instead of 300×90).</b> Slower: about 9× to build the ensemble (about 0.55 s vs 0.06 s in our test); a full example analysis also takes longer (about 1.55 s vs 1.2 s in our test). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default.</span></label>
     <label class="confirm cu-confirm${rampOn ? " is-overridden" : ""}"><input type="checkbox" id="cu-flowunc" ${!rampOn && C.flowUnc ? "checked" : ""} ${rampOn ? "disabled" : ""}><span><b>Water may have flowed between tests (normal use).</b> Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Slower: slightly (about 0.10 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered by this option (0.46); tick the ramp option below to add it. The forecast and the plan use the mixture. If every test starts as the previous one ends (as in a lab soak or changeout series), the app adds a warning in step 3 that flow may not be real; it does not block the run.<span id="cu-flowunc-off" class="cu-override"${rampOn ? "" : " hidden"}>Overridden by the flow ramp option below: this three-case mixture is switched off and is not used in the analysis.</span></span></label>
@@ -585,11 +585,24 @@ async function runCustom() {
 async function runCustomOnce() {
   const C = S.custom, P = customProblems();
   if (P.length) { renderCh2(); toast(P[0], true); return; }
+  const body = buildCustomRequest();
   let res;
-  try { res = await api("/api/custom/analyze", buildCustomRequest()); }
+  try { res = await api("/api/custom/analyze", body); }
   catch (e) { C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return; }
-  C.res = res; C.stale = false; C.err = null; S.hist = 0; pause();
+  C.res = res; C.stale = false; C.err = null; C.wallCheckSeq++; S.hist = 0; pause();
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
+  if (res.geometry?.wall_uncertain) {
+    const id = C.wallCheckSeq;
+    try {
+      const wc = await api("/api/custom/wall_check", body);
+      if (id === C.wallCheckSeq && C.res === res && !C.stale) { res.diagnostics.wall_check = wc.wall_check; await renderHistList(); }
+    } catch (e) {
+      if (id === C.wallCheckSeq && C.res === res && !C.stale) {
+        res.diagnostics.wall_check = { status: "error", line: "WALL CHECK: not available. " + e.message };
+        await renderHistList();
+      }
+    }
+  }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
   if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -668,6 +681,7 @@ async function renderHistList() {
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
     <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
     <p class="small cu-diag-meta"><b>Diagnostics:</b> ensemble ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios · plan sigma ${fmt(planSigma, 3)}${wallDiag}${flowDiag}</p>
+    ${S.mode === "custom" && r.geometry?.wall_uncertain ? `<p class="small cu-wall-check">${esc((d.wall_check || {}).line || "WALL CHECK: checking the three wall answers...")}</p>` : ""}
     <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test${S.mode === "custom" && r.adaptive_sigma ? " (uses the starting noise level, not the fitted noise estimate)" : ""}: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma ? " (estimated from leave-one-out residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; plan sigma = ${fmt(planSigma, 3)}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_ramp ? " (steady rising ramp mixture option on; replaces the flowing-use option)" : (S.mode === "custom" && r.flow_uncertain ? " (flowing-use mixture option on)" : "")}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && (r.flow_ramp || r.flow_uncertain) && d.structures ? ` Flow mixture: ${r.flow_ramp ? "mean starting flow fraction" : "mean estimated flow fraction"} ${fmt(d.mean_flow_fraction, 2)}${r.flow_ramp && d.mean_flow_slope != null ? `, mean flow slope ${fmt(d.mean_flow_slope, 2)} per gap` : ""}; structure list ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")}.` : ""}</p></details>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
@@ -865,6 +879,8 @@ function renderStatic() {
 async function exportPlan() {
   const r = R(); if (!r) return toast(S.mode === "custom" ? "Run the analysis first: there is no plan to export yet." : "Nothing to export yet.", true);
   if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before exporting.", true);
+  if (S.mode === "custom" && S.custom.res?.geometry?.wall_uncertain && S.custom.res.diagnostics?.wall_check?.status === "checking")
+    return toast("The wall check is still running. Try exporting again in a moment.", true);
   busy(true);
   try {
     const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });

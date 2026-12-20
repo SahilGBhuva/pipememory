@@ -70,7 +70,7 @@ No tested case gets a real gain from `wall_uncertain` under the 0.8-1.25x clamp.
 
 Under this clamp the wall option gives no measured gain in any tested case. The data barely narrow the wall, so the option stays near the fixed-wall baseline and cannot reach wrong walls outside the clamp.
 
-## Wall-sensitivity warning
+## Wall check
 
-The old wall-interval-position warning was replaced by a wall-sensitivity check. When the wall option is on, the app runs three quick fixed-wall forecasts (wall at 0.8x, 1.0x and 1.25x the entered wall) and warns when the medians differ by more than 5%. Catch rate, false alarms, real lab cases, cost and the exact warning words are in `results/wall_sensitivity_study.md` (120 simulated wall-study rows plus both real lab cases).
+The old wall-interval-position warning was removed. When the wall option is on, the app runs three quick fixed-wall forecasts (wall at 0.8x, 1.0x and 1.25x the entered wall) and shows one line in step 3 Diagnostics and one field in the export with the three answers and their spread as a percent of the entered answer. There is no cut-off, no warning and no banner. Spread by wall, real lab cases, cost and the exact line words are in `results/wall_sensitivity_study.md` (120 simulated wall-study rows plus both real lab cases).
 
