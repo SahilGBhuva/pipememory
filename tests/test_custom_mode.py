@@ -859,6 +859,25 @@ def test_ramp_option_limit_warning_on_falling_data(client):
     assert RAMP_FALL_MSG in api.json()["diagnostics"]["warnings"]
 
 
+def test_general_model_limit_line_in_step3_and_export_for_every_mode(client):
+    """Batch exposure and sealed outer wall are always stated as model limits, with no extra switch."""
+    msg = S.MODEL_LIMIT_LINE
+    assert "batch exposure" in msg and "sealed outer pipe wall" in msg and "No switch" in msg
+    custom = S.custom_analyze(OBS, **BASE, budget=0)
+    field = S.field_analyze(budget=0)
+    epa = S.epa_analyze(budget=0)
+    for r in (custom, field, epa):
+        assert msg in r["diagnostics"]["warnings"]
+        md = S.export_markdown(r)
+        assert f"- WARNING: {msg}" in md
+    api = client.post("/api/custom/analyze", json=req(budget=0))
+    assert api.status_code == 200 and msg in api.json()["diagnostics"]["warnings"]
+    exp = client.post("/api/export", json={"state": api.json()})
+    assert exp.status_code == 200 and f"- WARNING: {msg}" in exp.text
+    assert "batch" not in [k.lower() for k in api.json()["options_not_used"]]
+    assert "sealed" not in [k.lower() for k in api.json()["options_not_used"]]
+
+
 def test_api_flow_ramp_flag(client):
     on = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_ramp=True, budget=0))
     assert on.status_code == 200, on.text

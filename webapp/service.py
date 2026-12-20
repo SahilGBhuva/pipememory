@@ -355,6 +355,8 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
                    stagnation_days=(None if i == 0 else d - days[i - 1]),
                    role=("observed" if d in observed_days else ("target" if d == EPA_QOI_DAY else "holdout")))
               for i, d in enumerate(days)]
+    diagnostics = _diag(diag, ens, LAB_DL_MGL)
+    diagnostics["warnings"] = diagnostics["warnings"] + [MODEL_LIMIT_LINE]
     return dict(
         mode="epa", evidence="EXP", kind="RETROSPECTIVE LAB DATA (EPA, public domain)", sheet=sheet,
         case=_case_public(case), units="mg/L", days=days, observed_days=observed_days, points=points,
@@ -363,7 +365,7 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
                  quantiles=_qd(weighted_quantiles(P[:, :, qj], w, QUANTS)),
                  prior_quantiles=_qd(weighted_quantiles(P[:, :, qj], _uniform(ens), QUANTS)),
                  measured=_r(meas[qj]) if reveal_target else None),
-        diagnostics=_diag(diag, ens, LAB_DL_MGL),
+        diagnostics=diagnostics,
         marginals=parameter_marginals(ens), marginal_hists=_marginal_hists(ens),
         truth_protocol=dict(C0_mgL_fitted=case["C0"], soak_days=case["soak_days"], D_cm2_s=case["D"], K=case["K"],
                             note="Table 1 values (C0 and D were fitted by the paper); shown only for comparison."),
@@ -698,6 +700,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, FIELD_QOI, FIELD_WINDOW_END,
                         FIELD_STARTS, FIELD_DL_UGL, seed, t0)
+    out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
     out.update(mode="field", evidence="SIM",
                kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
                geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
@@ -1001,6 +1004,10 @@ RAMP_FALLING_FLOW_WARNING = (
     "RAMP OPTION LIMIT. The ramp option only models a rising flow fraction between tests; it has no falling-ramp "
     "case. For a falling flow the ramp option does not apply, and a flow answer is not supported. The four-case "
     "mixture still runs.")
+MODEL_LIMIT_LINE = (
+    "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. "
+    "The custom and field model assumes contaminated water stayed at a constant concentration and the outer "
+    "wall is open to the surroundings.")
 
 
 def _wall_option_not_used(wall_cm: float) -> str | None:
@@ -1271,7 +1278,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                                                            flow_uncertain=flow_uncertain_used,
                                                            flow_ramp=flow_ramp_used,
                                                            adaptive_sigma=adaptive_sigma_used)
-    out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
+    out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"] + [MODEL_LIMIT_LINE]
     assumptions = list(CUSTOM_ASSUMPTIONS)
     if flow_blocked:
         assumptions.append(FLOW_BLOCKED_STAGNANT_ASSUMPTION)
