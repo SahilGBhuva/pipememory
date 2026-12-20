@@ -211,6 +211,7 @@ The JS syntax check passed.
 - [`results/real_data_check.md`](results/real_data_check.md): real-lab check of the options on EPA Fig2b and Huang 2018.
 - [`results/summary_matrix.json`](results/summary_matrix.json): final matrix numbers.
 - [`results/bias_study.md`](results/bias_study.md): signed-error bias and upper 95% bound check.
+- [`results/sensitivity_band_study.md`](results/sensitivity_band_study.md): low/high middle answer across settings as a spread (not a probability); it did not beat the 90% interval.
 - [`results/all_five_misses.md`](results/all_five_misses.md): split of the 19 all-five misses (noise 11, flowing use 6, sealed outer 2, wall 0, batch 0).
 - [`results/noise_case_study.md`](results/noise_case_study.md), [`results/flow_case_study.md`](results/flow_case_study.md), [`results/flow_ramp_study.md`](results/flow_ramp_study.md), [`results/wall_uncertainty_option_0.80-1.25.md`](results/wall_uncertainty_option_0.80-1.25.md), [`results/large_ensemble_option.md`](results/large_ensemble_option.md): option studies.
 - [`results/benchmark_v2_analysis.md`](results/benchmark_v2_analysis.md), [`results/epa_validation_audit.md`](results/epa_validation_audit.md), [`results/independent_huang2018.md`](results/independent_huang2018.md): benchmark and validation checks.

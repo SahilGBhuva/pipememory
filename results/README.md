@@ -22,3 +22,4 @@ true answers inside the app's 90% forecast range; the target is 90%.
 Where no switch helps: sealed outer wall, batch exposure, back-to-back tests with no gap, and model
 mismatch. For these, get another lab test, measure the wall or check the pipe and flush history instead.
 See `results/all_five_misses.md` for the miss split, `results/bias_study.md` for the bias check and `results/summary.md` for the full evidence.
+`results/sensitivity_band_study.md` tests the low and high middle answer across settings; that band is a spread of settings, not a probability, and it did not beat the 90% interval.
