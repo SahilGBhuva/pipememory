@@ -17,27 +17,33 @@ You need Python 3.12 and `git`.
 The commands below use the virtual-environment path for Linux and macOS.
 
 ```bash
-git clone https://github.com/SahilGBhuva/pipememory.git
+git clone --branch freebuff/real-data-safety-fixes --single-branch https://github.com/SahilGBhuva/pipememory.git
 cd pipememory
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --port 8010
 ```
 
+This branch is the source of pull request #14. The repository's default `main` branch does not yet have this guide.
+Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.
 
 ## First answer
 
 The app opens in **EPA lab evidence** mode with real public EPA lab measurements.
 On your first visit a welcome panel appears. Click **Explore the EPA example**.
-The **Rebound forecast** chart shows the median forecast and its 90% range for the held-out day-27 target.
-The model sees the first four measured days only. The later days stay hidden.
+The summary box near the top of chapter 01 shows the first answer:
+day-27 forecast **1.64–5.58 mg/L** (90% interval, simulated) · next test: analyse the **day-20** extraction.
+The chart in the evidence panel is titled **Extraction series · EPA Fig2a**.
+It shows the median forecast line and the 90% and 50% forecast bands for the held-out day-27 target.
+The model sees the first four measured days only (days 0, 1, 2, 3). The later days stay hidden.
 Use **Take the guided demo · 7 steps** for a guided tour of the same example.
 The landing page is at `http://localhost:8010/`.
 
 ## Use your own lab data
 
-Open `http://localhost:8010/app?custom`, or click **Custom investigation** at the top of the app.
+Open `http://localhost:8010/app?custom`, or click **Custom** at the top of the app.
+On a wide screen the same button reads **Custom investigation**.
 
 1. Choose the pipe material (`HDPE` or `PEX`).
    Both use the same modelled parameter ranges. The choice records the pipe type.
@@ -47,31 +53,41 @@ Open `http://localhost:8010/app?custom`, or click **Custom investigation** at th
    The app warns when the values are outside the measured EPA pipe range.
 3. Enter one row per flush, in time order, or import a CSV.
    **Load an example** fills placeholder rows that are not real data.
-4. Set the forecast day, lab budget, decision focus and threshold.
+4. In **3 Forecast and budget**, set the forecast day, lab budget, decision focus and threshold.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
    The analysis will not run until you confirm it.
 6. Click **Run analysis**.
-   The answer appears in step 2 and the chart, and the plan appears in step 4.
+   The status line under the button and the summary box in chapter 01 show the forecast and the next test.
+   The chart is in the evidence panel, titled **Stagnation tests · your measurements**.
+   The ranked next tests are in chapter 04 **THE NEXT MEASUREMENT**.
+   The full plan and the export buttons are in chapter 06 **THE PLAN**.
 
-The CSV template is at `http://localhost:8010/api/custom/template.csv`, or use the download link in the app.
+The CSV template is at `http://localhost:8010/api/custom/template.csv`, or click **CSV template** above the table in the app.
+
+The template rows (placeholders, not real data):
 
 ```csv
 flush_day,stagnation_hours,result,detection_limit,sampled
 0,72,12.5,0.5,yes
-3,72,ND,0.5,yes
+4,24,6.0,0.5,yes
 6,24,,,no
+8,72,9.0,0.5,yes
 ```
+
+The downloaded template also starts with `#` comment lines. Replace the placeholder rows with your data.
 
 CSV rules:
 
+- Lines that start with `#` are comments and are ignored.
 - `flush_day` is the flush day. Day 0 is the first flush after contaminated water stopped entering the line.
 - `stagnation_hours` is how long the water stood before that flush. It must be more than 0 and at most 720 hours.
 - `result` is a number, `ND`, or `<DL` (for example `<0.5`).
 - `detection_limit` is the laboratory reporting limit. Every sampled row needs a positive value.
+  For a `<DL` result, the number after `<` is used if this cell is blank.
 - `sampled` is `yes` or `no`. A row with `sampled=no` still counts as a flush in the history.
-- Choose the units in the app (`µg/L` or `mg/L`). The file has no unit column.
+- Use the **Units** selector above the table in the app (`µg/L (ppb)` or `mg/L (ppm)`). The file has no unit column.
   Changing the units selector does not convert the numbers. Check them against the file.
 - Non-detects and results below the detection limit are censored below that limit.
   They are never treated as zero or as proof of absence.
@@ -81,6 +97,22 @@ CSV rules:
 - Enter every flush since day 0, including flushes that were not sampled.
   An omitted flush changes the wall inventory and can hide a model mismatch.
 
+Worked answer for this example:
+
+**Load an example** fills HDPE, inner radius 1.028 cm, wall 0.308 cm, forecast day 57, lab budget 3 and the table above in µg/L.
+Tick **I confirm the sampling and flushing history**, then click **Run analysis**.
+The page shows:
+
+- Status line: `Day-57 72-h first-draw forecast: 3.16–5.50 µg/L (90% interval, simulated). 2 warnings in step 3.`
+- Summary box: `day-57 72-h forecast 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation`
+- Export file: `median 4.259 ug/L, 90% interval 3.164 - 5.5 ug/L`
+- First ranked test: `Day 50: flush, 72-h stagnation, first draw`
+
+The status line calls chapter 03 "step 3".
+The two warnings are edge-of-range warnings for the D and T_exp ranges. They do not mean model mismatch.
+The same answer is recorded in [`results/summary.md`](results/summary.md).
+
+These rows are placeholders, not real data.
 The app sends your entries to the local server only to compute the result. It does not store them.
 
 ## What the answer numbers mean
@@ -95,7 +127,8 @@ The app sends your entries to the local server only to compute the result. It do
   The target is 90%. No setting reaches 90% on every tested case.
 - **Exceedance probability** is the modelled chance that the forecast first draw is above your threshold.
   It is a model output, not a compliance determination.
-- **Warnings** appear in step 3 Diagnostics.
+- **Warnings** appear in chapter 03 **COMPETING HISTORIES**, under Diagnostics.
+  The status line calls this "step 3".
   **MODEL MISMATCH** means no modelled history fits your measurements. Do not rely on the forecast or plan.
   Other warnings flag edge-of-range inputs, structure issues, low effective sample size and non-detects.
 - In Custom investigation, your entries are **your measurements** and are not verified.
@@ -112,7 +145,7 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
 |---|---|---|---|
 | Clean stagnant lab case: wall measured, low noise, results fit well. | Leave all switches off. Tick **Use a larger history ensemble** only for a slightly wider range and longer run time. | Defaults: control 0.88. Larger ensemble: control 0.91. It uses 243,000 histories instead of 27,000 and is about 8 times slower for a forecast-only refit. | No switch can fix a problem the data do not show. All five switches on makes the control 90% range about 50% wider (mean log width 0.354 to 0.534). |
 | Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | The app warns that a flow estimate is not real when tests have no gap. | Flow switches cannot show flow from back-to-back tests. The same data also fit stagnant gaps. Collect a test with an idle gap if flow matters. |
-| Wall thickness is not reported, or could be off by more than about 25%. | Get a better wall measurement first. Tick **My wall thickness is uncertain** only if the entered wall is likely within about 25%. | The switch varies the wall from 0.8 to 1.25 times the entered value. It shows three quick answers and their spread in step 3 and the export. Wall study: half wall 0.50 to 0.53, third wall 0.40 to 0.40, 2.5 times wall 0.90 to 0.87, nominal 0.90 to 0.90. It gave no real gain. | It cannot rescue a wall typed far wrong. The inner radius is not varied. |
+| Wall thickness is not reported, or could be off by more than about 25%. | Get a better wall measurement first. Tick **My wall thickness is uncertain** only if the entered wall is likely within about 25%. | The switch varies the wall from 0.8 to 1.25 times the entered value. It shows three quick answers and their spread in chapter 03 Diagnostics and the export. Wall study: half wall 0.50 to 0.53, third wall 0.40 to 0.40, 2.5 times wall 0.90 to 0.87, nominal 0.90 to 0.90. It gave no real gain. | It cannot rescue a wall typed far wrong. The inner radius is not varied. |
 | Results scatter widely around the fitted model (strong lab noise). | Tick **Estimate the lab noise level from my results**. | It estimates noise from leave-one-out residuals. It needs 3 detected results and never lowers the noise. 2x noise coverage rises from 0.63 to 0.85. Control rises from 0.88 to 0.90. All five changes rise from 0.37 to 0.78. | It still stays below 0.90 on 2x noise and all five changes. A high noise estimate can also mean model mismatch. Get repeat lab tests or more results to tell them apart. |
 | Clean-water flow likely between tests (normal use). | Tick **Water may have flowed between tests (normal use)**. | It mixes stagnant gaps, full-gap flow and a partial flowing gap. Flow study: coverage 0.27 to 0.90. With the larger ensemble: 0.38 to 0.91. | It has no flow-rate measurement and does not cover every time pattern. A rising ramp still fails with this switch (0.46). Tick the ramp switch if water use may rise over time. |
 | Water use may rise steadily over time (a ramp). | Tick **Flow may ramp up steadily between tests**. | It adds a rising ramp to the flow mixture and replaces the flowing-use switch. Matrix: flow coverage 0.87 with the default ensemble and 0.90 with the larger ensemble. | It cannot cover falling ramps or other flow shapes outside its four cases. It is still a simulated model, not a flow measurement. |
@@ -174,7 +207,8 @@ The JS syntax check passed.
 ## Reports and sources
 
 - [`results/README.md`](results/README.md): short what-to-turn-on guide.
-- [`results/summary.md`](results/summary.md): final summary of all seven cases and six settings.
+- [`results/summary.md`](results/summary.md): final summary of all seven cases and six settings, and the worked example answer.
+- [`results/real_data_check.md`](results/real_data_check.md): real-lab check of the options on EPA Fig2b and Huang 2018.
 - [`results/summary_matrix.json`](results/summary_matrix.json): final matrix numbers.
 - [`results/bias_study.md`](results/bias_study.md): signed-error bias and upper 95% bound check.
 - [`results/all_five_misses.md`](results/all_five_misses.md): split of the 19 all-five misses (noise 11, flowing use 6, sealed outer 2, wall 0, batch 0).
