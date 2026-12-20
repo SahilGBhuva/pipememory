@@ -453,7 +453,7 @@ function buildCustomRequest() {
     return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
   });
   return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
-    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true };
+    inner_radius_cm: +C.ra, wall_cm: +C.wall,     forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true, defer_sensitivity: true };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -511,7 +511,8 @@ function renderCustomCh2(body) {
       <li><b>Pipe:</b> pick the material and enter the inner radius and wall, or prefill them from a measured EPA lab pipe.</li>
       <li><b>Results:</b> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
       <li><b>Run:</b> choose the forecast day and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
-      <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p></div>
+      <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p>
+      <p><button class="btn" id="cu-epa2b">Load EPA Fig2b lab data</button> <span class="small">Fills the real EPA Fig2b lab rows in Custom so the five option switches can be tested (entered in mg/L, analysed in µg/L).</span></p></div>
     <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
     <div class="callout warn cu-apply"><b>Use only within the model's scope.</b><ul>
       <li>Benzene in polyethylene pipe (HDPE or PEX) only. Not copper, PVC or other contaminants.</li>
@@ -596,6 +597,7 @@ function renderCustomCh2(body) {
     markStale(true); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
   };
   $("#cu-example").onclick = loadCustomExample;
+  $("#cu-epa2b").onclick = loadEpaFig2bExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
   $("#cu-file").onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
@@ -636,13 +638,15 @@ async function runCustomOnce() {
   const C = S.custom, P = customProblems();
   if (P.length) { renderCh2(); toast(P[0], true); return; }
   const body = buildCustomRequest();
+  const id = ++C.wallCheckSeq;
   let res;
   try { res = await api("/api/custom/analyze", body); }
   catch (e) { C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return; }
-  C.res = res; C.stale = false; C.err = null; C.wallCheckSeq++; S.hist = 0; pause();
-  renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
+  C.res = res; C.stale = false; C.err = null; S.hist = 0; pause();
+  renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+  const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
+  await renderHistList(); await loadFrames(true);
   if (res.geometry?.wall_uncertain && !res.wall_blocked) {
-    const id = C.wallCheckSeq;
     try {
       const wc = await api("/api/custom/wall_check", body);
       if (id === C.wallCheckSeq && C.res === res && !C.stale) { res.diagnostics.wall_check = wc.wall_check; await renderHistList(); }
@@ -653,6 +657,14 @@ async function runCustomOnce() {
       }
     }
   }
+  const sens = await sensP;
+  if (id === C.wallCheckSeq && C.res === res && !C.stale && res.answer_rests_on) {
+    res.answer_rests_on.sensitivity = sens?.error
+      ? { status: "error", line: "Option check: not available (" + sens.error + ")." }
+      : sens;
+    res.answer_rests_on.sensitivity_line = res.answer_rests_on.sensitivity.line;
+    await renderHistList();
+  }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
   if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -661,13 +673,31 @@ async function loadCustomExample() {
   const C = S.custom;
   if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the example?`)) return;
   const g = S.meta.geometry_presets["HDPE A 3/4in"];
-  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L"; C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
+  C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
+  C.forecastDay = "57"; C.budget = "3"; C.objective = "qoi_var"; C.threshold = 5;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
     renderCh2(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
     const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge");
   }
+}
+async function loadEpaFig2bExample() {
+  const C = S.custom;
+  if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the EPA Fig2b lab data?`)) return;
+  let p;
+  try { p = await api("/api/custom/epa_fig2b"); }
+  catch (e) { toast("Could not load EPA Fig2b: " + e.message, true); return; }
+  C.material = p.material; C.ra = String(p.inner_radius_cm); C.wall = String(p.wall_cm); C.units = p.units;
+  C.forecastDay = String(p.forecast_day); C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
+  C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
+    result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
+  C.notes = [p.note]; C.flushLogOk = false; C.err = null;
+  if (C.res && !C.stale) { C.stale = true; renderCh4(); renderCh5(); }
+  renderCh2(); toast("EPA Fig2b lab data loaded (real measurements). Tick the confirmation, then Run.");
+  const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge");
 }
 async function importCsvText(text) {
   const C = S.custom;
@@ -719,6 +749,19 @@ function ringCanvas(cv, Cp, fr, scaleMax, size = 58) {
   g.strokeStyle = "rgba(27,31,28,.3)"; g.lineWidth = 0.6; g.stroke();
 }
 function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start") || fr.frames.at(-1); }
+function roText(t) { return esc(String(t ?? "").replace(/ug\/L/g, "µg/L")); }
+function restsOnHtml(r) {
+  const ro = r?.answer_rests_on; if (!ro) return "";
+  const sens = ro.sensitivity || {};
+  return `<section class="rests-on" aria-label="What this answer rests on">
+    <h3>${esc(ro.title || "What this answer rests on")}</h3>
+    <p><b>Forecast:</b> ${roText(ro.forecast_line)}</p>
+    <p>${roText(ro.options_used_line)}</p>
+    <p>${roText(ro.options_blocked_line)}</p>
+    <p>${roText(ro.warnings_line)}</p>
+    <p class="ro-sens">${roText(sens.line || ro.sensitivity_line || "")}</p>
+  </section>`;
+}
 async function renderHistList() {
   const r = R(), box = $("#hist-list"); box.innerHTML = "";
   const d = r.diagnostics;
@@ -730,7 +773,7 @@ async function renderHistList() {
     ? `${r.adaptive_sigma_blocked ? " · noise option not used (fewer than 3 detected results); sigma fixed" : ""}${r.large_ensemble_blocked ? " · larger ensemble option not used (fewer than 3 tests with results); 300×90 ensemble used" : ""}` : "";
   const flowDiag = S.mode === "custom" && d.structures ? ` · Structures: ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")} · Mean flow fraction: ${fmt(d.mean_flow_fraction, 2)}${d.mean_flow_slope != null ? ` · Mean flow slope: ${fmt(d.mean_flow_slope, 2)} per gap` : ""}` : "";
   const flowBlockedDiag = S.mode === "custom" && r.flow_blocked ? " · flow option blocked (stagnant soak protocol); stagnant answer used" : "";
-  $("#ch3-diag").innerHTML = `<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
+  $("#ch3-diag").innerHTML = `${restsOnHtml(r)}<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
     <div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">possible pasts simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
     <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
@@ -942,6 +985,8 @@ async function exportPlan() {
   if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before exporting.", true);
   if (S.mode === "custom" && S.custom.res?.geometry?.wall_uncertain && !S.custom.res?.wall_blocked && S.custom.res.diagnostics?.wall_check?.status === "checking")
     return toast("The wall check is still running. Try exporting again in a moment.", true);
+  if (S.mode === "custom" && S.custom.res?.answer_rests_on?.sensitivity?.status === "checking")
+    return toast("The option check is still running. Try exporting again in a moment.", true);
   busy(true);
   try {
     const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
@@ -1017,7 +1062,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { loadCustomExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.

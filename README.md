@@ -53,6 +53,8 @@ On a wide screen the same button reads **Custom investigation**.
    The app warns when the values are outside the measured EPA pipe range.
 3. Enter one row per flush, in time order, or import a CSV.
    **Load an example** fills placeholder rows that are not real data.
+   **Load EPA Fig2b lab data** fills the real EPA Fig2b lab rows in Custom so the five option switches can be tested.
+   Native **EPA lab evidence** mode has no option switches.
 4. In **3 Forecast and budget**, set the forecast day, lab budget, decision focus and threshold.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
@@ -107,9 +109,16 @@ The page shows:
 - Summary box: `day-57 72-h forecast 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation`
 - Export file: `median 4.259 ug/L, 90% interval 3.164 - 5.5 ug/L`
 - First ranked test: `Day 50: flush, 72-h stagnation, first draw`
+- Step 3 block **What this answer rests on**:
+  - `Forecast: Median 4.26 µg/L, 90% range 3.16–5.50 µg/L (day-57 72-h stagnation; simulated).`
+  - `Options used: none. All five option switches are off.`
+  - `Options blocked or with no effect: none.`
+  - `Warnings that matter most: 1) Exposure duration sits at the top edge of its modelled range (60% of weight in the outer 10%), so the forecast may be biased. 2) Wall diffusivity D sits at the top edge of its modelled range (46% of weight in the outer 10%), so the forecast may be biased. 1 more warning in the full list below.`
+  - `In a one-at-a-time check from all options off, the lab-noise option moved this answer the most: 90% range from 3.16–5.50 to 1.65–6.70 µg/L. The rising-flow option barely moved it: 90% range from 3.16–5.50 to 3.17–5.62 µg/L.`
 
 The status line calls chapter 03 "step 3".
 The three warnings are two edge-of-range warnings (D and T_exp) and the general `MODEL LIMIT` line. They do not mean model mismatch.
+The export has the same block under `## What this answer rests on` (numbers use `ug/L` in the export).
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
 These rows are placeholders, not real data.
@@ -131,6 +140,11 @@ The app sends your entries to the local server only to compute the result. It do
   The status line calls this "step 3".
   **MODEL MISMATCH** means no modelled history fits your measurements. Do not rely on the forecast or plan.
   Other warnings flag edge-of-range inputs, structure issues, low effective sample size and non-detects.
+- **What this answer rests on** is the block at the top of chapter 03 (step 3).
+  It gives the forecast median and 90% range, which option switches were used, which were blocked or had no effect, the top two warnings, and a one-at-a-time option check.
+  The check turns one switch on alone, with the other four off, and compares the 90% range with all five off.
+  It measures how far the range ends move, not whether an option is right for your pipe.
+  Blocked options are listed but not ranked. The export repeats the block under `## What this answer rests on`.
 - In Custom investigation, your entries are **your measurements** and are not verified.
   Every history, forecast and plan computed from them is **simulated model output**.
 
@@ -228,8 +242,8 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 110 seconds.
-Last run on 20 December 2026: 368 passed, 2 xfailed, 1 warning.
+The full suite takes about 130 seconds.
+Last run on 20 December 2026: 374 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 

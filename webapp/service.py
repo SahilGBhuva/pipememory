@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
 from copy import copy
 from functools import lru_cache
@@ -357,7 +358,7 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
               for i, d in enumerate(days)]
     diagnostics = _diag(diag, ens, LAB_DL_MGL)
     diagnostics["warnings"] = diagnostics["warnings"] + [MODEL_LIMIT_LINE]
-    return dict(
+    out = dict(
         mode="epa", evidence="EXP", kind="RETROSPECTIVE LAB DATA (EPA, public domain)", sheet=sheet,
         case=_case_public(case), units="mg/L", days=days, observed_days=observed_days, points=points,
         bands=_bands_from(P, w), prior_bands=_bands_from(P, _uniform(ens)),
@@ -374,6 +375,8 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
         holdout_eval=_holdout_eval(P, w, days, meas, observed_days),
         runtime_s=_r(time.perf_counter() - t0, 3),
     )
+    out["answer_rests_on"] = _build_answer_rests_on(out)
+    return out
 
 
 def _case_public(case):
@@ -704,6 +707,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     out.update(mode="field", evidence="SIM",
                kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
                geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
+    out["answer_rests_on"] = _build_answer_rests_on(out)
     return out
 
 
@@ -1066,7 +1070,7 @@ def _check_no_overlap(observations):
                              f"stagnation; correct the days or stagnation times.")
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=32)
 def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncertain: bool = False,
                      n_conc: int = N_CONC, flow_uncertain: bool = False, flow_ramp: bool = False):
     geom = PipeGeometry(ra, wall)
@@ -1145,12 +1149,368 @@ def _wall_check(geom, fit_obs, tests_obs, qoi, seed=0, flow_uncertain=False, flo
     return wall_check_result(medians[0.8], medians[1.0], medians[1.25])
 
 
+# ---------------------------------------------------------------------------
+# "What this answer rests on": plain block, top warnings, option sensitivity
+# ---------------------------------------------------------------------------
+OPTION_SPECS = (
+    ("wall_uncertain", "wall thickness uncertain", "wall option"),
+    ("adaptive_sigma", "lab noise estimated from my results", "lab-noise option"),
+    ("large_ensemble", "larger history ensemble", "larger-ensemble option"),
+    ("flow_uncertain", "flowing use between tests", "flowing-use option"),
+    ("flow_ramp", "rising flow between tests", "rising-flow option"),
+)
+_EDGE_WARN_RE = re.compile(
+    r"^Posterior weight piles up at the (lower|upper) edge of the (D|T_exp(?:_days)?|C_exp|K) range "
+    r"\((\d+)% of weight in the outer 10%\)")
+
+
+def _plain_num(v) -> str:
+    """Plain number for the rests-on block (2 decimals below 100, whole numbers above)."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return "–"
+    if not math.isfinite(x):
+        return "–"
+    ax = abs(x)
+    if ax >= 100:
+        return f"{x:.0f}"
+    if ax >= 10:
+        return f"{x:.1f}".rstrip("0").rstrip(".")
+    if ax >= 0.1:
+        return f"{x:.2f}"
+    if ax == 0:
+        return "0"
+    return f"{x:.3g}"
+
+
+def _plain_range(q05, q95) -> str:
+    return f"{_plain_num(q05)}–{_plain_num(q95)}"
+
+
+def _plain_warning(w: str) -> str:
+    """One plain sentence for a warning, used in the short rests-on block."""
+    if w.startswith("MODEL MISMATCH"):
+        return "Model mismatch: no modelled history fits the measurements, so do not rely on this forecast."
+    if w.startswith("STAGNANT SOAK PROTOCOL"):
+        return "Flow answer blocked: back-to-back tests have no idle gap, so the forecast uses the stagnant model."
+    if w.startswith("WALL OPTION NOT USED"):
+        return "Wall option not used: the entered wall is too far from the measured lab-pipe range, so it was kept fixed."
+    if w.startswith("NOISE OPTION NOT USED"):
+        return "Lab-noise option not used: fewer than 3 detected results were entered, so sigma stayed at 0.15."
+    if w.startswith("LARGER ENSEMBLE OPTION NOT USED"):
+        return "Larger-ensemble option not used: fewer than 3 tests have lab results, so the default ensemble was used."
+    if w.startswith("RAMP OPTION LIMIT"):
+        return "Rising-flow limit: only a rising flow is modelled; the four-case flow mixture still runs."
+    if w.startswith("OUTSIDE MEASURED RANGE"):
+        return "Outside measured range: a pipe dimension is outside the lab-pipe range behind the model, so the physics extrapolates."
+    if w.startswith("LONG HORIZON"):
+        return "Long horizon: the forecast is far beyond the latest test; normal use would change the result."
+    if w.startswith("NO ROOM FOR NEW TESTS"):
+        return "No room for new tests: no candidate test fits before the forecast day."
+    m = _EDGE_WARN_RE.match(w)
+    if m:
+        side, var, pct = m.groups()
+        var = "T_exp_days" if var.startswith("T_exp") else var
+        label = {"D": "Wall diffusivity D", "T_exp_days": "Exposure duration",
+                 "C_exp": "Exposure concentration", "K": "Partition coefficient K"}[var]
+        pos = "top" if side == "upper" else "bottom"
+        if var == "K":
+            return f"{label} sits at the {pos} edge of its modelled range; the pipe material may differ from the lab pipes."
+        return f"{label} sits at the {pos} edge of its modelled range ({pct}% of weight in the outer 10%), so the forecast may be biased."
+    if w.startswith("Posterior weight piles up at the") and "partition-coefficient" in w:
+        pos = "top" if "upper edge" in w else "bottom"
+        return f"Partition coefficient K sits at the {pos} edge of its modelled range; the pipe material may differ from the lab pipes."
+    if w.startswith("Only ~"):
+        return "Low effective sample size: only a few physics scenarios carry weight, so the numbers are coarse."
+    if w.startswith("Only ") and "detected result" in w:
+        return "Few detected results: with fewer than 3, a wrong model usually cannot be detected yet."
+    if w.startswith("STRUCTURE:"):
+        return "Structure note: the data favour another flow or wall structure; the forecast averages over the structures."
+    if w.startswith("All results are non-detects"):
+        return "All results are non-detects; this is not proof of absence."
+    if w.startswith("MODEL LIMIT"):
+        return "Model limit: no switch adds batch exposure or a sealed outer pipe wall."
+    return w
+
+
+def _warning_rank(w: str) -> tuple[int, int]:
+    if w.startswith("MODEL MISMATCH"):
+        return (0, 0)
+    if w.startswith("STAGNANT SOAK PROTOCOL"):
+        return (1, 0)
+    if "OPTION NOT USED" in w:
+        return (2, 0)
+    if w.startswith("OUTSIDE MEASURED RANGE"):
+        return (3, 0)
+    m = _EDGE_WARN_RE.match(w)
+    if m:
+        return (4, 100 - int(m.group(3)))
+    if w.startswith("Posterior weight piles up at the") and "partition-coefficient" in w:
+        return (4, 50)
+    if w.startswith("Only ~"):
+        return (5, 0)
+    if w.startswith("Only ") and "detected result" in w:
+        return (6, 0)
+    if w.startswith("STRUCTURE:"):
+        return (7, 0)
+    if w.startswith("NO ROOM FOR NEW TESTS"):
+        return (8, 0)
+    if w.startswith("LONG HORIZON"):
+        return (9, 0)
+    if w.startswith("RAMP OPTION LIMIT"):
+        return (10, 0)
+    if w.startswith("MODEL LIMIT"):
+        return (90, 0)
+    return (50, 0)
+
+
+def _warnings_line(warnings: list[str], max_n: int = 2) -> tuple[str, list[str], int]:
+    if not warnings:
+        return "Warnings that matter most: none.", [], 0
+    order = sorted(range(len(warnings)), key=lambda i: (_warning_rank(warnings[i]), i))
+    top = [_plain_warning(warnings[i]) for i in order[:max_n]]
+    text = "Warnings that matter most: " + " ".join(f"{i + 1}) {t}" for i, t in enumerate(top))
+    rest = len(warnings) - len(top)
+    if rest > 0:
+        text += f" {rest} more warning{'s' if rest != 1 else ''} in the full list below."
+    return text, top, len(warnings)
+
+
+def _forecast_q(geom, obs, sampled, qday: float, n_phys: int, seed: int, wall_uncertain: bool = False,
+                adaptive_sigma: bool = False, large: bool = False, flow_uncertain: bool = False,
+                flow_ramp: bool = False) -> tuple[float, float, float]:
+    """Forecast median and 90% range for one option combination; no plan or display work."""
+    n_conc = N_CONC
+    if large:
+        n_phys, n_conc = LARGE_ENSEMBLE
+    ens = _copy_ens(_custom_ensemble(float(geom[0]), float(geom[1]), int(n_phys), int(seed),
+                                     bool(wall_uncertain), int(n_conc), flow_uncertain=bool(flow_uncertain),
+                                     flow_ramp=bool(flow_ramp)))
+    tests_obs = [StagnationTest(float(a), float(b)) for a, b, _, _ in obs]
+    fit = [(t, v, dl) for t, (_, _, v, dl), sm in zip(tests_obs, obs, sampled) if sm]
+    update(ens, fit, SIGMA, executed=tests_obs, adaptive_sigma=bool(adaptive_sigma))
+    qoi = StagnationTest(float(qday), 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
+    uq = ens.unit_predict(tests_obs + [qoi])[:, -1]
+    pq = uq[:, None] * ens.conc[None, :]
+    q = weighted_quantiles(pq, ens.weights(), (0.05, 0.5, 0.95))
+    return float(q[0]), float(q[1]), float(q[2])
+
+
+def _range_movement(base: tuple[float, float, float], q: tuple[float, float, float]) -> float:
+    """Largest log change of either end of the 90% range when one option is switched on."""
+    def one(a, b):
+        return abs(math.log(max(a, 1e-300) / max(b, 1e-300)))
+    return max(one(q[0], base[0]), one(q[2], base[2]))
+
+
+@lru_cache(maxsize=64)
+def _option_sensitivity_cached(geom_ra, geom_wall, obs_key, qday, n_phys, seed):
+    geom = (float(geom_ra), float(geom_wall))
+    obs = [(a, b, v, dl) for a, b, v, dl, _ in obs_key]
+    sampled = [s for _, _, _, _, s in obs_key]
+    base = _forecast_q(geom, obs, sampled, qday, n_phys, seed)
+    n_detected = sum(1 for (_, _, v, _), s in zip(obs, sampled) if s and v is not None)
+    n_sampled = sum(1 for s in sampled if s)
+    stagnant = _looks_like_stagnant_lab_protocol(obs)
+    wall_blocked = _wall_option_not_used(geom[1]) is not None
+    recs = []
+    for key, _, _ in OPTION_SPECS:
+        kwargs, blocked, reason = {}, False, None
+        if key == "wall_uncertain":
+            blocked, reason = wall_blocked, "entered wall is too far from the measured lab-pipe range"
+            kwargs = dict(wall_uncertain=True)
+        elif key == "adaptive_sigma":
+            blocked, reason = n_detected < 3, "fewer than 3 detected results were entered"
+            kwargs = dict(adaptive_sigma=True)
+        elif key == "large_ensemble":
+            blocked, reason = n_sampled < 3, "fewer than 3 tests have lab results"
+            kwargs = dict(large=True)
+        elif key in ("flow_uncertain", "flow_ramp"):
+            blocked = stagnant
+            reason = "back-to-back tests have no idle gap (stagnant soak protocol)"
+            kwargs = {key: True}
+        if blocked:
+            recs.append((key, "blocked", reason, None, None))
+        else:
+            q = _forecast_q(geom, obs, sampled, qday, n_phys, seed, **kwargs)
+            recs.append((key, "used", None, q, _range_movement(base, q)))
+    return base, tuple(recs)
+
+
+def clear_option_sensitivity_cache():
+    _option_sensitivity_cached.cache_clear()
+
+
+def _option_sensitivity_payload(geom, obs, sampled, qday: float, n_phys: int = 300, seed: int = 0) -> dict:
+    obs_key = tuple((float(a), float(b), None if v is None else float(v), None if dl is None else float(dl), bool(s))
+                    for (a, b, v, dl), s in zip(obs, sampled))
+    base, recs = _option_sensitivity_cached(float(geom[0]), float(geom[1]), obs_key, float(qday),
+                                            int(n_phys), int(seed))
+    options = []
+    labels = {k: label for k, label, _ in OPTION_SPECS}
+    for key, status, reason, q, movement in recs:
+        options.append(dict(key=key, label=labels[key], short=next(sh for k, _, sh in OPTION_SPECS if k == key),
+                            status=status, blocked=status == "blocked", blocked_reason=reason,
+                            q05=(q[0] if q else None), q50=(q[1] if q else None), q95=(q[2] if q else None),
+                            movement=(_r(movement, 6) if movement is not None else None)))
+    used_indexed = [(i, o) for i, o in enumerate(options) if o["status"] == "used"]
+    most = least = None
+    if used_indexed:
+        by_move = sorted(used_indexed, key=lambda pair: (-pair[1]["movement"], pair[0]))
+        most = by_move[0][1]
+        least = by_move[-1][1]
+    base_txt = _plain_range(base[0], base[2])
+    prefix = "In a one-at-a-time check from all options off, "
+    if not used_indexed:
+        line = prefix + "no option could be used, so no option changed this answer."
+    elif len(used_indexed) == 1:
+        one = most
+        line = (prefix + f"the {one['short']} was the only option that could be used and moved this answer: "
+                f"90% range from {base_txt} to {_plain_range(one['q05'], one['q95'])} ug/L.")
+    else:
+        line = (prefix + f"the {most['short']} moved this answer the most: 90% range from {base_txt} to "
+                f"{_plain_range(most['q05'], most['q95'])} ug/L. The {least['short']} barely moved it: 90% range "
+                f"from {base_txt} to {_plain_range(least['q05'], least['q95'])} ug/L.")
+    return dict(status="done", baseline=dict(q05=base[0], q50=base[1], q95=base[2]), options=options,
+                most=(most["key"] if most else None), most_label=(most["short"] if most else None),
+                least=(least["key"] if least else None), least_label=(least["short"] if least else None),
+                method="Each option was turned on alone, with the other four off, and compared with all five off.",
+                line=line)
+
+
+def _build_answer_rests_on(r: dict, sensitivity: dict | None = None) -> dict:
+    """Build the plain "What this answer rests on" block for any mode."""
+    mode = r.get("mode")
+    q = (r.get("qoi") or {}).get("quantiles") or {}
+    units = r.get("units", "")
+    q05, q50, q95 = q.get("q05"), q.get("q50"), q.get("q95")
+    if mode == "epa":
+        day = (r.get("qoi") or {}).get("day", EPA_QOI_DAY)
+        forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
+                         f"(day-{day:g} extraction; simulated).")
+    else:
+        day = r.get("forecast_day", (r.get("qoi") or {}).get("t_start", 57))
+        forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
+                         f"(day-{float(day):g} 72-h stagnation; simulated).")
+    labels = {k: label for k, label, _ in OPTION_SPECS}
+    if mode == "custom":
+        wall_selected = bool(r.get("wall_uncertain") or (r.get("geometry") or {}).get("wall_uncertain"))
+        used_keys = []
+        if wall_selected and not r.get("wall_blocked"):
+            used_keys.append("wall_uncertain")
+        if r.get("adaptive_sigma") and not r.get("adaptive_sigma_blocked"):
+            used_keys.append("adaptive_sigma")
+        if r.get("large_ensemble") and not r.get("large_ensemble_blocked"):
+            used_keys.append("large_ensemble")
+        if r.get("flow_ramp") and not r.get("flow_blocked"):
+            used_keys.append("flow_ramp")
+        elif r.get("flow_uncertain") and not r.get("flow_blocked"):
+            used_keys.append("flow_uncertain")
+        any_selected = wall_selected or any(bool(r.get(k)) for k, _, _ in OPTION_SPECS if k != "wall_uncertain")
+        if not used_keys:
+            options_used_line = "Options used: none." + ("" if any_selected else " All five option switches are off.")
+        else:
+            options_used_line = "Options used: " + "; ".join(labels[k] for k in used_keys) + "."
+        blocked = []
+        if r.get("wall_blocked"):
+            blocked.append("wall thickness uncertain (entered wall is too far from the measured lab-pipe range, so it was kept fixed)")
+        if r.get("adaptive_sigma_blocked"):
+            blocked.append("lab noise estimated from my results (fewer than 3 detected results, so sigma stayed at 0.15)")
+        if r.get("large_ensemble_blocked"):
+            blocked.append("larger history ensemble (fewer than 3 tests have lab results, so the default ensemble was used)")
+        if r.get("flow_blocked"):
+            names = ([n for n, k in (("flowing use between tests", "flow_uncertain"),
+                                     ("rising flow between tests", "flow_ramp")) if r.get(k)] or ["flowing use between tests"])
+            blocked.append(" and ".join(names) + " (back-to-back tests have no idle gap, so the stagnant answer was used)")
+        elif r.get("flow_ramp") and r.get("flow_uncertain"):
+            blocked.append("flowing use between tests (no effect: overridden by the rising-flow option)")
+        options_blocked_line = "Options blocked or with no effect: " + ("; ".join(blocked) if blocked else "none") + "."
+    else:
+        used_keys = []
+        options_used_line = "Options used: none; this mode has no option switches."
+        options_blocked_line = "Options blocked or with no effect: none."
+    warnings = (r.get("diagnostics") or {}).get("warnings") or []
+    warnings_line, top_plain, warnings_total = _warnings_line(warnings)
+    if sensitivity is None:
+        prev = r.get("answer_rests_on") if isinstance(r.get("answer_rests_on"), dict) else None
+        sensitivity = prev.get("sensitivity") if prev else None
+    if sensitivity is None:
+        sensitivity = ({"status": "unavailable", "line": "Option check: not available in this result."}
+                       if mode == "custom" else
+                       {"status": "not_applicable",
+                        "line": "This mode has no option switches, so no option changed this answer."})
+    sensitivity = dict(sensitivity)
+    return dict(title="What this answer rests on", forecast_line=forecast_line,
+                options_used=used_keys, options_used_line=options_used_line,
+                options_blocked_line=options_blocked_line,
+                warnings_top=top_plain, warnings_total=warnings_total, warnings_line=warnings_line,
+                sensitivity=sensitivity, sensitivity_line=sensitivity.get("line", ""))
+
+
+def _prepare_custom_sensitivity(observations, units: str, material: str, inner_radius_cm,
+                                wall_cm, forecast_day, flush_log_confirmed: bool):
+    if not flush_log_confirmed:
+        raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
+                         "the analysis can run.")
+    if units not in CUSTOM_UNITS:
+        raise ValueError(f"Units must be one of {', '.join(CUSTOM_UNITS)}.")
+    geom, _ = custom_geometry(material, inner_radius_cm, wall_cm)
+    try:
+        qday = float(forecast_day)
+    except (TypeError, ValueError):
+        raise ValueError("Enter the forecast day as a number.")
+    lo, hi = CUSTOM_LIMITS["forecast_day"]
+    if not (math.isfinite(qday) and lo <= qday <= hi):
+        raise ValueError(f"Forecast day must be {lo:g}-{hi:g} days after day 0.")
+    if abs(qday - round(qday)) > 1e-9:
+        raise ValueError("Forecast day must be a whole day.")
+    if not observations:
+        raise ValueError("Enter at least one measurement, or import a CSV.")
+    _check_row_order(observations)
+    _check_no_overlap(observations)
+    obs = _parse_field_obs(observations, qoi_start=qday, factor=CUSTOM_UNITS[units], require_dl=True)
+    sampled = [o.get("sampled", True) is not False for o in observations]
+    if not any(sampled):
+        raise ValueError("At least one test must have been sampled (a value or a non-detect).")
+    return geom, obs, sampled, qday
+
+
+def custom_option_sensitivity(observations, units: str = "ug/L", material: str = "HDPE",
+                              inner_radius_cm: float | None = None, wall_cm: float | None = None,
+                              forecast_day: float = 57.0, flush_log_confirmed: bool = False,
+                              n_phys: int = 300, seed: int = 0) -> dict:
+    """One-at-a-time option check for the same data (all switches off baseline, then one switch on)."""
+    geom, obs, sampled, qday = _prepare_custom_sensitivity(
+        observations, units, material, inner_radius_cm, wall_cm, forecast_day, flush_log_confirmed)
+    return _option_sensitivity_payload(geom, obs, sampled, qday, n_phys=n_phys, seed=seed)
+
+
+def custom_epa_fig2b_preset() -> dict:
+    """Real EPA Fig2b lab rows and inputs for Custom investigation (so the option switches can be used)."""
+    case = epa_case("Fig2b")
+    rows, prev = [], 0.0
+    for d, v in zip(case["days"], case["measured_mgL"]):
+        if d == 0 or d == EPA_QOI_DAY:
+            continue
+        rows.append(dict(t_start=float(prev), tau=float(d - prev), value=float(v), dl=LAB_DL_MGL, sampled=True))
+        prev = float(d)
+    return dict(observations=rows, units="mg/L", material=case["material"],
+                inner_radius_cm=float(case["inner_radius_cm"]), wall_cm=float(case["wall_cm"]),
+                forecast_day=float(EPA_QOI_DAY - 3), budget=3, objective="qoi_var", threshold=MCL_FED_UGL,
+                label="EPA Fig2b lab data",
+                note=("Real EPA Fig2b lab rows loaded (day 0 soak water omitted; day-27 target kept out of calibration). "
+                      "Entered in mg/L and analysed in ug/L. This is the Custom copy of the EPA Fig2b case used to test "
+                      "the option switches; the five option boxes are off."))
+
+
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float | None = None,
                    wall_cm: float | None = None,
                    forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
                    adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
-                   flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False) -> dict:
+                   flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False,
+                   defer_sensitivity: bool = False) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
@@ -1308,6 +1668,11 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                options_not_used=dict(options_not_used),
                assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
+    if defer_sensitivity:
+        sensitivity = {"status": "checking", "line": "Option check: measuring each option on its own..."}
+    else:
+        sensitivity = _option_sensitivity_payload(geom, obs, sampled_rows, qday, n_phys=n_phys, seed=seed)
+    out["answer_rests_on"] = _build_answer_rests_on(out, sensitivity)
     return out
 
 
@@ -1607,6 +1972,15 @@ def export_markdown(state: dict) -> str:
         pe = q['p_exceed']; pe_s = "< 0.001" if pe < 1e-3 else "> 0.999" if pe > 0.999 else f"{pe:.2g}"
         L.append(f"\nModelled probability of exceeding {q['threshold']} {u}, under this model: {pe_s} "
                  f"(a model output, not a compliance determination).")
+    ro = state.get("answer_rests_on") or _build_answer_rests_on(state)
+    sens = ro.get("sensitivity") or {}
+    sens_line = sens.get("line") or ro.get("sensitivity_line") or "Option check: not available in this export."
+    L.append("\n## What this answer rests on\n")
+    L.append(f"- Forecast: {ro['forecast_line']}")
+    L.append(f"- {ro['options_used_line']}")
+    L.append(f"- {ro['options_blocked_line']}")
+    L.append(f"- {ro['warnings_line']}")
+    L.append(f"- {sens_line}")
     L.append("\n## Recommended supplemental measurements\n")
     if not state.get("plan"):
         L.append("No feasible candidates within the budget.")

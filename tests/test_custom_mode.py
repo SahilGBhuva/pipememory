@@ -1324,3 +1324,163 @@ def test_export_custom_labels_and_units(client):
     assert "ND (<0.0005)" in md
     assert "Pipe geometry is from the paper's SI Table S1" not in md
     assert "not certify" in md.lower()
+
+
+# ------------------------------------------- "What this answer rests on" and option check
+README_ROWS = [
+    dict(t_start=0, tau=3, value=12.5, dl=0.5, sampled=True),
+    dict(t_start=4, tau=1, value=6.0, dl=0.5, sampled=True),
+    dict(t_start=6, tau=1, value=None, dl=None, sampled=False),
+    dict(t_start=8, tau=3, value=9.0, dl=0.5, sampled=True),
+]
+README_KW = dict(units="ug/L", material="HDPE", inner_radius_cm=1.028, wall_cm=0.308,
+                 forecast_day=57.0, flush_log_confirmed=True)
+
+
+def test_rests_on_custom_example_exact_words(client):
+    r = S.custom_analyze(README_ROWS, budget=3, **README_KW)
+    ro = r["answer_rests_on"]
+    assert ro["title"] == "What this answer rests on"
+    assert ro["forecast_line"] == "Median 4.26 ug/L, 90% range 3.16–5.50 ug/L (day-57 72-h stagnation; simulated)."
+    assert ro["options_used_line"] == "Options used: none. All five option switches are off."
+    assert ro["options_blocked_line"] == "Options blocked or with no effect: none."
+    assert ro["warnings_top"] == [
+        "Exposure duration sits at the top edge of its modelled range (60% of weight in the outer 10%), so the forecast may be biased.",
+        "Wall diffusivity D sits at the top edge of its modelled range (46% of weight in the outer 10%), so the forecast may be biased.",
+    ]
+    assert ro["warnings_total"] == 3
+    assert ro["warnings_line"] == (
+        "Warnings that matter most: 1) Exposure duration sits at the top edge of its modelled range (60% of weight in the "
+        "outer 10%), so the forecast may be biased. 2) Wall diffusivity D sits at the top edge of its modelled range "
+        "(46% of weight in the outer 10%), so the forecast may be biased. 1 more warning in the full list below.")
+    sens = ro["sensitivity"]
+    assert sens["status"] == "done" and sens["most"] == "adaptive_sigma" and sens["least"] == "flow_ramp"
+    assert sens["most_label"] == "lab-noise option" and sens["least_label"] == "rising-flow option"
+    assert sens["line"] == (
+        "In a one-at-a-time check from all options off, the lab-noise option moved this answer the most: 90% range from "
+        "3.16–5.50 to 1.65–6.70 ug/L. The rising-flow option barely moved it: 90% range from 3.16–5.50 to 3.17–5.62 ug/L.")
+    assert all(o["status"] == "used" and o["movement"] is not None for o in sens["options"])
+    assert len(sens["options"]) == 5
+    assert sens["options"][0]["movement"] > sens["options"][4]["movement"]  # lab noise > rising flow
+    md = client.post("/api/export", json={"state": r}).text
+    assert "## What this answer rests on" in md
+    for line in (ro["forecast_line"], ro["options_used_line"], ro["options_blocked_line"], ro["warnings_line"], sens["line"]):
+        assert line in md
+    block = md.split("## What this answer rests on", 1)[1].split("## Recommended", 1)[0]
+    assert f"- Forecast: {ro['forecast_line']}" in block
+    assert f"- {sens['line']}" in block
+
+
+def test_rests_on_epa_fig2b_real_case_exact_words(client):
+    preset = client.get("/api/custom/epa_fig2b")
+    assert preset.status_code == 200
+    p = preset.json()
+    assert p["units"] == "mg/L" and p["inner_radius_cm"] == 0.794 and p["wall_cm"] == 0.239
+    assert p["forecast_day"] == 24.0 and p["budget"] == 3
+    assert len(p["observations"]) == 17 and all(o["sampled"] for o in p["observations"])
+    assert p["observations"][0]["t_start"] == 0.0 and p["observations"][0]["tau"] == 1.0
+    assert all(o["dl"] == S.LAB_DL_MGL for o in p["observations"])
+    body = dict(observations=p["observations"], budget=p["budget"], objective=p["objective"], threshold=p["threshold"],
+                units=p["units"], material=p["material"], inner_radius_cm=p["inner_radius_cm"], wall_cm=p["wall_cm"],
+                forecast_day=p["forecast_day"], flush_log_confirmed=True)
+    resp = client.post("/api/custom/analyze", json=body)
+    assert resp.status_code == 200, resp.text
+    r = resp.json()
+    ro = r["answer_rests_on"]
+    assert ro["forecast_line"] == "Median 2573 ug/L, 90% range 2116–2876 ug/L (day-24 72-h stagnation; simulated)."
+    assert ro["options_used_line"] == "Options used: none. All five option switches are off."
+    assert ro["options_blocked_line"] == "Options blocked or with no effect: none."
+    assert ro["warnings_top"] == [
+        "Exposure concentration sits at the top edge of its modelled range (100% of weight in the outer 10%), so the forecast may be biased.",
+        "Exposure duration sits at the top edge of its modelled range (78% of weight in the outer 10%), so the forecast may be biased.",
+    ]
+    assert ro["warnings_total"] == 5
+    sens = ro["sensitivity"]
+    assert sens["most"] == "wall_uncertain" and sens["least"] == "adaptive_sigma"
+    assert sens["line"] == (
+        "In a one-at-a-time check from all options off, the wall option moved this answer the most: 90% range from "
+        "2116–2876 to 2240–2944 ug/L. The lab-noise option barely moved it: 90% range from 2116–2876 to 2114–2877 ug/L.")
+    flow_opts = {o["key"]: o for o in sens["options"]}
+    assert flow_opts["flow_uncertain"]["blocked"] and flow_opts["flow_ramp"]["blocked"]
+    assert flow_opts["flow_uncertain"]["q05"] is None and flow_opts["flow_ramp"]["movement"] is None
+    md = client.post("/api/export", json={"state": r}).text
+    assert "## What this answer rests on" in md
+    for line in (ro["forecast_line"], ro["options_used_line"], ro["options_blocked_line"], ro["warnings_line"], sens["line"]):
+        assert line in md
+
+
+def test_sensitivity_endpoint_deferred_and_validation(client):
+    body = req(observations=README_ROWS, budget=0, defer_sensitivity=True, **README_KW)
+    pending = client.post("/api/custom/analyze", json=body)
+    assert pending.status_code == 200, pending.text
+    p = pending.json()
+    assert p["answer_rests_on"]["sensitivity"]["status"] == "checking"
+    assert "measuring each option" in p["answer_rests_on"]["sensitivity_line"]
+    md_pending = client.post("/api/export", json={"state": p}).text
+    assert "Option check: measuring each option on its own..." in md_pending
+    sens = client.post("/api/custom/sensitivity", json=body)
+    assert sens.status_code == 200, sens.text
+    j = sens.json()
+    assert j["status"] == "done" and j["most"] == "adaptive_sigma" and j["least"] == "flow_ramp"
+    assert j["line"].startswith("In a one-at-a-time check from all options off, the lab-noise option")
+    base_req = {**README_KW, "observations": README_ROWS}
+    for kw in (dict(flush_log_confirmed=False), dict(units="ppb"), dict(material="PVC"),
+               dict(forecast_day=5), dict(observations=[])):
+        b = req(**{**base_req, **kw})
+        bad = client.post("/api/custom/sensitivity", json=b)
+        assert bad.status_code == 422 and bad.json()["detail"], kw
+
+
+def test_rests_on_lists_used_blocked_and_overridden_options():
+    # One flow option on a stagnant lab protocol is blocked and not used.
+    rows = epa_fig2b_rows()
+    r = S.custom_analyze(rows, **EPA2B_KW, flow_uncertain=True, wall_uncertain=True, defer_sensitivity=True)
+    ro = r["answer_rests_on"]
+    assert ro["options_used_line"] == "Options used: wall thickness uncertain."
+    assert ro["options_blocked_line"] == (
+        "Options blocked or with no effect: flowing use between tests (back-to-back tests have no idle gap, so the "
+        "stagnant answer was used).")
+    assert ro["warnings_top"][0] == "Flow answer blocked: back-to-back tests have no idle gap, so the forecast uses the stagnant model."
+    # Both flow switches with idle gaps: rising flow is used, flowing use is overridden (no effect).
+    r2 = S.custom_analyze(OBS, **BASE, flow_uncertain=True, flow_ramp=True, defer_sensitivity=True)
+    ro2 = r2["answer_rests_on"]
+    assert ro2["options_used_line"] == "Options used: rising flow between tests."
+    assert ro2["options_blocked_line"] == (
+        "Options blocked or with no effect: flowing use between tests (no effect: overridden by the rising-flow option).")
+    # Wall far off, fewer than 3 detected results, fewer than 3 sampled tests, and a stagnant protocol: no option usable.
+    blocked_rows = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=3, tau=3, value=None, dl=0.5)]
+    r3 = S.custom_analyze(blocked_rows, **{**BASE, "wall_cm": 0.6}, budget=0,
+                          wall_uncertain=True, adaptive_sigma=True, large_ensemble=True,
+                          flow_uncertain=True, flow_ramp=True)
+    ro3 = r3["answer_rests_on"]
+    assert ro3["options_used_line"] == "Options used: none."
+    for part in ("wall thickness uncertain", "lab noise estimated from my results", "larger history ensemble",
+                 "flowing use between tests and rising flow between tests"):
+        assert part in ro3["options_blocked_line"]
+    assert ro3["sensitivity"]["most"] is None and ro3["sensitivity"]["status"] == "done"
+    assert "no option could be used" in ro3["sensitivity"]["line"]
+
+
+def test_rests_on_native_epa_and_field_blocks(client):
+    epa = S.epa_analyze("Fig2b", budget=0)
+    ro = epa["answer_rests_on"]
+    assert ro["forecast_line"] == "Median 2.37 mg/L, 90% range 1.03–3.51 mg/L (day-27 extraction; simulated)."
+    assert ro["options_used_line"] == "Options used: none; this mode has no option switches."
+    assert ro["options_blocked_line"] == "Options blocked or with no effect: none."
+    assert ro["sensitivity"]["status"] == "not_applicable"
+    assert ro["sensitivity_line"] == "This mode has no option switches, so no option changed this answer."
+    md = client.post("/api/export", json={"state": epa}).text
+    assert "## What this answer rests on" in md and ro["sensitivity_line"] in md
+    field = S.field_analyze(budget=0)
+    fro = field["answer_rests_on"]
+    assert fro["options_used_line"] == ro["options_used_line"]
+    assert fro["sensitivity_line"] == ro["sensitivity_line"]
+    assert "## What this answer rests on" in S.export_markdown(field)
+
+
+def test_rests_on_js_hooks_present():
+    js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    for text in ("What this answer rests on", "rests-on", "/api/custom/sensitivity", "defer_sensitivity: true",
+                 "/api/custom/epa_fig2b", "Load EPA Fig2b lab data", "The option check is still running"):
+        assert text in js
+    assert ".rests-on" in (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")

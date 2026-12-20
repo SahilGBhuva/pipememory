@@ -177,6 +177,7 @@ class CustomReq(BaseModel):
     flow_uncertain: bool = False
     flow_ramp: bool = False
     defer_wall_check: bool = False
+    defer_sensitivity: bool = False
 
 
 class CustomFramesReq(_FramesBase):
@@ -248,7 +249,19 @@ def custom_analyze(req: CustomReq):
                   req.threshold, req.units, req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
                   req.flush_log_confirmed, wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma,
                   large_ensemble=req.large_ensemble, flow_uncertain=req.flow_uncertain,
-                  flow_ramp=req.flow_ramp, defer_wall_check=req.defer_wall_check)
+                  flow_ramp=req.flow_ramp, defer_wall_check=req.defer_wall_check,
+                  defer_sensitivity=req.defer_sensitivity)
+
+
+@app.post("/api/custom/sensitivity")
+def custom_sensitivity(req: CustomReq):
+    return _guard(S.custom_option_sensitivity, [o.model_dump() for o in req.observations], req.units,
+                  req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day, req.flush_log_confirmed)
+
+
+@app.get("/api/custom/epa_fig2b")
+def custom_epa_fig2b():
+    return _guard(S.custom_epa_fig2b_preset)
 
 
 @app.post("/api/custom/wall_check")
