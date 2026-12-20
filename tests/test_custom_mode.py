@@ -515,6 +515,38 @@ def test_export_reports_flow_ramp(client):
     assert "steadily rising pattern" not in md_off
 
 
+def test_export_reports_ensemble_sigma_structure_and_flow_fields(client):
+    """Export shows the ensemble size, plan sigma, structure list and mean flow fraction/slope for each option."""
+    state = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_ramp=True, flow_uncertain=True,
+                                                           adaptive_sigma=True, budget=0)).json()
+    md = client.post("/api/export", json={"state": state}).text
+    d = state["diagnostics"]
+    assert (f"History ensemble size: {d['n_phys']} physics draws x {d['n_conc']} concentration levels = "
+            f"{d['n_scenarios']} scenarios") in md
+    assert f"forecast sigma = {d['sigma']}" in md and f"plan sigma = {d['plan_sigma']}" in md
+    assert "Structure list (posterior weights):" in md
+    for name in d["structures"]:
+        assert f"{name}:" in md
+    assert f"Mean flow fraction: {d['mean_flow_fraction']}" in md
+    assert f"mean flow slope per gap: {d['mean_flow_slope']}" in md
+    assert "the ramp gets half the prior weight and the other three one-sixth each (not equal weights)." in md
+    assert "this ramp mixture replaces it" in md
+    # Three-structure flow option: lists the three structures and fraction; slope is marked not modelled.
+    flow3 = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_uncertain=True, budget=0)).json()
+    md3 = client.post("/api/export", json={"state": flow3}).text
+    d3 = flow3["diagnostics"]
+    assert "Structure list (posterior weights):" in md3 and "steady rising flow ramp" not in md3
+    assert f"Mean flow fraction: {d3['mean_flow_fraction']}" in md3
+    assert "mean flow slope per gap: not modelled (no ramp structure)" in md3
+    # Default: no flow structures, but ensemble size and plan sigma are still reported.
+    state0 = client.post("/api/custom/analyze", json=req(observations=SCATTER, budget=0)).json()
+    md0 = client.post("/api/export", json={"state": state0}).text
+    assert (f"History ensemble size: 300 physics draws x 90 concentration levels = 27000 scenarios.") in md0
+    assert f"plan sigma = {state0['diagnostics']['plan_sigma']}" in md0
+    assert "Structure list: stagnant gaps only (default)" in md0
+    assert "Mean flow fraction:" not in md0
+
+
 def test_export_reports_large_ensemble(client):
     state = client.post("/api/custom/analyze", json=req(observations=SCATTER, large_ensemble=True)).json()
     md = client.post("/api/export", json={"state": state}).text

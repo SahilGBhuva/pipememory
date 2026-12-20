@@ -1244,22 +1244,40 @@ def export_markdown(state: dict) -> str:
     d = state["diagnostics"]
     opt = (" (estimated from the residuals of the entered results: option chosen by the user)"
            if state.get("adaptive_sigma") else "")
-    ens_txt = (f" (larger history ensemble, option chosen by the user: {d['n_phys']} physics draws x "
-               f"{d.get('n_conc', N_CONC)} concentration levels)" if state.get("large_ensemble") else "")
+    n_phys, n_conc = d.get("n_phys", 300), d.get("n_conc", N_CONC)
+    ens_txt = (" (larger history ensemble option chosen by the user; the default is 300 physics draws x 90 "
+               "concentration levels)" if state.get("large_ensemble") else "")
     if state.get("flow_ramp"):
-        flow_txt = (" (steady rising flow ramp allowed between tests, option chosen by the user: equal-weight "
+        flow_txt = ("flow option: steady rising flow ramp allowed between tests, option chosen by the user: "
                     "mixture of stagnant gaps, full-gap flowing use, an unknown flowing fraction of each gap, and a "
-                    "steady rising ramp across gaps)")
+                    "steady rising ramp across gaps; the ramp gets half the prior weight and the other three "
+                    "one-sixth each (not equal weights). If the flowing-use option was also ticked, this ramp "
+                    "mixture replaces it")
+    elif state.get("flow_uncertain"):
+        flow_txt = ("flow option: flowing use between tests allowed, option chosen by the user: equal-weight "
+                    "mixture of stagnant gaps, full-gap flowing use, and an unknown flowing fraction of each gap "
+                    "estimated from the results")
     else:
-        flow_txt = (" (flowing use between tests allowed, option chosen by the user: equal-weight mixture of "
-                    "stagnant gaps, full-gap flowing use, and an unknown flowing fraction of each gap estimated "
-                    "from the results)" if state.get("flow_uncertain") else "")
+        flow_txt = "flow option: none (between tests the line is assumed stagnant, the default)"
+    plan_sigma = d.get("plan_sigma", d["sigma"])
     L += ["\n## Inference\n",
-          f"- Scenarios evaluated: {d['n_scenarios']}{ens_txt}{flow_txt}; effective physics scenarios retained: "
-          f"{d['ess']}.",
-          f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.",
+          f"- Scenarios evaluated: {d['n_scenarios']}; effective physics scenarios retained: {d['ess']}.",
+          f"- History ensemble size: {n_phys} physics draws x {n_conc} concentration levels = {d['n_scenarios']} "
+          f"scenarios{ens_txt}.",
+          f"- {flow_txt[0].upper() + flow_txt[1:]}.",
+          f"- Sigma: forecast sigma = {d['sigma']}{opt}; plan sigma = {plan_sigma} (the plan scores candidate "
+          f"tests with this value).",
           f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']}: "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
+    if "structures" in d:
+        L.append("- Structure list (posterior weights): "
+                 + "; ".join(f"{k}: {v}" for k, v in d["structures"].items()) + ".")
+        slope = d.get("mean_flow_slope")
+        L.append(f"- Mean flow fraction: {d.get('mean_flow_fraction')}; mean flow slope per gap: "
+                 f"{slope if slope is not None else 'not modelled (no ramp structure)'}.")
+    else:
+        L.append("- Structure list: stagnant gaps only (default); mean flow fraction and slope are not modelled.")
+    L.append(f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.")
     for wv in d["warnings"]:
         L.append(f"- WARNING: {wv}")
     mg = state["marginals"]
