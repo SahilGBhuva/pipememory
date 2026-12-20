@@ -308,16 +308,17 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 20 December 2026: 407 passed, 2 xfailed, 1 warning in 169 seconds.
+Last run on 20 December 2026: 408 passed, 2 xfailed, 1 warning in 165 seconds.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
 The self-check tests compare the four fixed cases with their stored references, check the PASS lines and a forced FAIL line, check the build ID in the fail line, and check that the page script has no storage, history or address changes.
+The build ID falls back to the `.git_archival.txt` commit value that git writes into the downloaded ZIP, so an extracted copy without `.git` still shows its short commit.
 The self-check references are in `webapp/selfcheck.py`. To test a failing copy, change a reference value in a scratch copy only; never change the deployed copy.
 The web pages load fonts, Three.js and D3 from local files under `web/fonts` and `web/vendor`; no page needs an outside request.
-The offline tests check that the pages, fonts and vendor files are local, that the README links the install note, and that the lab kit files use Python 3.12 and ports 8000/8010.
+The offline tests check that the pages, fonts and vendor files are local, that the full license files are present, that the README links the install note, and that the lab kit files use Python 3.12 and ports 8000/8010.
 The offline browser check on 20 December 2026 blocked every non-local request and loaded the landing page, EPA, Custom (run, export, print report and bad input), Field, the self-check, the pipe demo and the three explore pages: zero outside requests; all charts drew; the export downloaded; the print report opened; bad input showed its refusal.
 The lab kit install note is [`lab_kit/INSTALL.md`](lab_kit/INSTALL.md).
 
