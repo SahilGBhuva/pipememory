@@ -40,6 +40,8 @@ This was checked with all outside requests blocked: EPA, Custom and Field charts
 
 - [ ] System print dialog: not checked yet after **Print report** opens the report.
 
+To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again; a file from a different build opens with a short note that names both builds, and a damaged or out-of-range file is refused with the bad field and its allowed range.
+
 ## 4. If port 8000 is already used
 
 Port 8000 is the default. If another program uses it, the Start file uses port **8010** instead.

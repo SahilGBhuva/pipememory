@@ -1,0 +1,401 @@
+"""Plain-text case files for sharing one PIPEMEMORY case between labs.
+
+A case file is one readable JSON document:
+  format, format_version, scenario, version, build, inputs, options, results
+
+`parse_case_text` validates the whole file before any state is changed.
+`run_case` reruns the forecast from the validated inputs and options.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+
+from webapp import service as S
+from webapp.selfcheck import build_commit
+
+CASE_FORMAT = "pipememory-case"
+CASE_FORMAT_VERSION = 1
+SCENARIOS = ("epa", "field", "custom")
+OBJECTIVES = ("qoi_var", "exceed", "eig", "history_var")
+QUANTILES = ("q05", "q25", "q50", "q75", "q95")
+MAX_FILE_BYTES = 900_000
+
+
+class CaseFileError(ValueError):
+    """A damaged or out-of-range case file. The message is a plain line."""
+
+
+def _fail(message: str):
+    raise CaseFileError(message)
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _show(v) -> str:
+    if isinstance(v, bool) or v is None:
+        return repr(v)
+    if isinstance(v, (int, float)):
+        return f"{v:g}"
+    text = repr(v)
+    return text if len(text) <= 40 else text[:37] + "..."
+
+
+def _number(obj, key, path, allowed, *, integer=False, lo=None, hi=None, lo_open=False):
+    if not isinstance(obj, dict):
+        _fail(f"Field {path} must be an object that includes {key}.")
+    if key not in obj:
+        _fail(f"Field {path} is missing; it must be {allowed}.")
+    value = obj[key]
+    if not _is_number(value):
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    if integer and abs(value - round(value)) > 1e-9:
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    if lo is not None and (value <= lo if lo_open else value < lo):
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    if hi is not None and value > hi:
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    return int(round(value)) if integer else float(value)
+
+
+def _boolean(obj, key, path):
+    if not isinstance(obj, dict):
+        _fail(f"Field {path} must be an object that includes {key}.")
+    if key not in obj:
+        _fail(f"Field {path} is missing; it must be true or false.")
+    value = obj[key]
+    if not isinstance(value, bool):
+        _fail(f"Field {path} must be true or false; got {_show(value)}.")
+    return value
+
+
+def _text(obj, key, path, allowed, *, max_len=200):
+    if not isinstance(obj, dict):
+        _fail(f"Field {path} must be an object that includes {key}.")
+    if key not in obj:
+        _fail(f"Field {path} is missing; it must be {allowed}.")
+    value = obj[key]
+    if not isinstance(value, str) or not value.strip() or len(value) > max_len:
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    return value.strip()
+
+
+def _choice(obj, key, path, allowed_values):
+    allowed = "one of " + ", ".join(allowed_values)
+    if not isinstance(obj, dict):
+        _fail(f"Field {path} must be an object that includes {key}.")
+    if key not in obj:
+        _fail(f"Field {path} is missing; it must be {allowed}.")
+    value = obj[key]
+    if not isinstance(value, str) or value not in allowed_values:
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    return value
+
+
+def _row_number(obj, key, path, allowed, *, lo=None, hi=None, lo_open=False, required=True, nullable=False):
+    if key not in obj or obj.get(key) is None:
+        if nullable:
+            return None
+        if not required:
+            return None
+        _fail(f"Field {path} is missing; it must be {allowed}.")
+    value = obj[key]
+    if not _is_number(value):
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    if lo is not None and (value <= lo if lo_open else value < lo):
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    if hi is not None and value > hi:
+        _fail(f"Field {path} must be {allowed}; got {_show(value)}.")
+    return float(value)
+
+
+def _validate_epa(inputs, options):
+    if not isinstance(inputs, dict):
+        _fail("Field inputs must be an object with sheet, observed_days and budget.")
+    if not isinstance(options, dict):
+        _fail("Field options must be an object with reveal_target, show_holdout and slow_path.")
+    sheets = [c["sheet"] for c in S.epa_cases_meta()]
+    sheet = _choice(inputs, "sheet", "inputs.sheet", sheets)
+    case = S.epa_case(sheet)
+    days = case["days"]
+    allowed_days = [d for d in days if d != S.EPA_QOI_DAY]
+    allowed_text = ", ".join(str(d) for d in allowed_days)
+    raw_days = inputs.get("observed_days")
+    if not isinstance(raw_days, list) or not raw_days:
+        _fail(f"Field inputs.observed_days must be a list of whole days; allowed days for {sheet} are "
+              f"{allowed_text} (day {S.EPA_QOI_DAY} is the held-out target).")
+    if len(raw_days) > 40:
+        _fail(f"Field inputs.observed_days has {len(raw_days)} days; it must have 1 to 40 days.")
+    observed = []
+    for i, value in enumerate(raw_days):
+        path = f"inputs.observed_days[{i}]"
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not _is_number(value) or abs(value - round(value)) > 1e-9:
+            _fail(f"Field {path} must be a whole day; allowed days for {sheet} are {allowed_text} "
+                  f"(day {S.EPA_QOI_DAY} is the held-out target); got {_show(value)}.")
+        day = int(round(value))
+        if day not in allowed_days:
+            _fail(f"Field {path} is {day}; allowed days for {sheet} are {allowed_text} "
+                  f"(day {S.EPA_QOI_DAY} is the held-out target).")
+        observed.append(day)
+    budget = _number(inputs, "budget", "inputs.budget", "a whole number from 0 to 10", integer=True, lo=0, hi=10)
+    clean_inputs = dict(sheet=sheet, observed_days=sorted(set(observed)), budget=budget)
+    clean_options = dict(
+        reveal_target=_boolean(options, "reveal_target", "options.reveal_target"),
+        show_holdout=_boolean(options, "show_holdout", "options.show_holdout"),
+        slow_path=_boolean(options, "slow_path", "options.slow_path"),
+    )
+    return clean_inputs, clean_options
+
+
+def _validate_observations(raw_rows, *, custom: bool, qday: float, factor: float):
+    if not isinstance(raw_rows, list):
+        _fail("Field inputs.observations must be a list of 1 to 40 rows.")
+    if not (1 <= len(raw_rows) <= 40):
+        _fail(f"Field inputs.observations has {len(raw_rows)} rows; it must have 1 to 40 rows.")
+    units = "mg/L" if custom and factor == 1000.0 else "µg/L"
+    max_value = S.BENZENE_SOLUBILITY_UGL / factor
+    min_dl = S.MIN_DL_UGL / factor
+    max_dl = max_value
+    rows = []
+    for i, row in enumerate(raw_rows):
+        base = f"inputs.observations[{i}]"
+        if not isinstance(row, dict):
+            _fail(f"Field {base} must be a row object with t_start, tau, sampled, value and dl.")
+        t_start = _row_number(row, "t_start", f"{base}.t_start", "a number from 0 to 365 days", lo=0, hi=365)
+        tau = _row_number(row, "tau", f"{base}.tau", "more than 0 and at most 30 days", lo=0, hi=30, lo_open=True)
+        sampled = _boolean(row, "sampled", f"{base}.sampled")
+        value_allowed = f"from 0 to {max_value:g} {units} (or null for a non-detect)"
+        dl_allowed = f"from {min_dl:g} to {max_dl:g} {units}"
+        value = _row_number(row, "value", f"{base}.value", value_allowed, lo=0, hi=max_value, nullable=True, required=False)
+        if not sampled and value is not None:
+            _fail(f"Field {base}.value must be null when sampled is false; got {_show(value)}.")
+        dl = _row_number(row, "dl", f"{base}.dl", dl_allowed, lo=min_dl, hi=max_dl, nullable=True,
+                         required=bool(custom and sampled))
+        if sampled and custom and dl is None:
+            _fail(f"Field {base}.dl is missing; it must be {dl_allowed}.")
+        source = row.get("source")
+        if source is not None:
+            if not isinstance(source, str) or len(source) > 40:
+                _fail(f"Field {base}.source must be text of at most 40 characters; got {_show(source)}.")
+        clean = dict(t_start=t_start, tau=tau, value=value, dl=dl, sampled=sampled)
+        if source is not None:
+            clean["source"] = source
+        rows.append(clean)
+    try:
+        if custom:
+            S._check_row_order(rows)
+            S._check_no_overlap(rows)
+        S._parse_field_obs(rows, qoi_start=qday, factor=factor, require_dl=custom)
+    except ValueError as e:
+        _fail(f"Field inputs.observations: {e}")
+    return rows
+
+
+def _validate_field(inputs, options):
+    if not isinstance(inputs, dict):
+        _fail("Field inputs must be an object with observations, geometry, budget, objective, threshold and forecast_stagnation_hours.")
+    if not isinstance(options, dict):
+        _fail("Field options must be an object with flush_log_ok and slow_path.")
+    geometry = _choice(inputs, "geometry", "inputs.geometry", tuple(S.GEOMETRY_PRESETS.keys()))
+    budget = _number(inputs, "budget", "inputs.budget", "a whole number from 0 to 10", integer=True, lo=0, hi=10)
+    objective = _choice(inputs, "objective", "inputs.objective", OBJECTIVES)
+    threshold = _number(inputs, "threshold", "inputs.threshold", "more than 0 and at most 1,000,000 µg/L",
+                        lo=0, hi=1e6, lo_open=True)
+    hours = _number(inputs, "forecast_stagnation_hours", "inputs.forecast_stagnation_hours",
+                    "a whole number of hours from 1 to 2000", integer=True, lo=1, hi=2000)
+    rows = _validate_observations(inputs.get("observations"), custom=False, qday=S.FIELD_QOI.t_start, factor=1.0)
+    clean_inputs = dict(observations=rows, geometry=geometry, budget=budget, objective=objective,
+                        threshold=threshold, forecast_stagnation_hours=hours)
+    clean_options = dict(
+        flush_log_ok=_boolean(options, "flush_log_ok", "options.flush_log_ok"),
+        slow_path=_boolean(options, "slow_path", "options.slow_path"),
+    )
+    return clean_inputs, clean_options
+
+
+def _validate_custom(inputs, options):
+    if not isinstance(inputs, dict):
+        _fail("Field inputs must be an object with observations, pipe inputs, forecast day, wait, budget, objective and threshold.")
+    if not isinstance(options, dict):
+        _fail("Field options must be an object with flush_log_confirmed, wall_uncertain, adaptive_sigma, "
+              "large_ensemble, flow_uncertain, flow_ramp and slow_path.")
+    units = _choice(inputs, "units", "inputs.units", tuple(S.CUSTOM_UNITS.keys()))
+    material = _choice(inputs, "material", "inputs.material", tuple(S.CUSTOM_MATERIALS.keys()))
+    ra_lo, ra_hi = S.CUSTOM_LIMITS["inner_radius_cm"]
+    wall_lo, wall_hi = S.CUSTOM_LIMITS["wall_cm"]
+    inner_radius = _number(inputs, "inner_radius_cm", "inputs.inner_radius_cm",
+                           f"from {ra_lo:g} to {ra_hi:g} cm", lo=ra_lo, hi=ra_hi)
+    wall = _number(inputs, "wall_cm", "inputs.wall_cm", f"from {wall_lo:g} to {wall_hi:g} cm", lo=wall_lo, hi=wall_hi)
+    qday_lo, qday_hi = S.CUSTOM_LIMITS["forecast_day"]
+    forecast_day = _number(inputs, "forecast_day", "inputs.forecast_day",
+                           f"a whole number of days from {qday_lo:g} to {qday_hi:g}", integer=True,
+                           lo=qday_lo, hi=qday_hi)
+    hours = _number(inputs, "forecast_stagnation_hours", "inputs.forecast_stagnation_hours",
+                    "a whole number of hours from 1 to 2000", integer=True, lo=1, hi=2000)
+    budget = _number(inputs, "budget", "inputs.budget", "a whole number from 0 to 10", integer=True, lo=0, hi=10)
+    objective = _choice(inputs, "objective", "inputs.objective", OBJECTIVES)
+    threshold = _number(inputs, "threshold", "inputs.threshold", "more than 0 and at most 1,000,000", lo=0, hi=1e6, lo_open=True)
+    rows = _validate_observations(inputs.get("observations"), custom=True, qday=forecast_day, factor=S.CUSTOM_UNITS[units])
+    clean_inputs = dict(
+        units=units, material=material, inner_radius_cm=inner_radius, wall_cm=wall,
+        forecast_day=forecast_day, forecast_stagnation_hours=hours, budget=budget,
+        objective=objective, threshold=threshold, observations=rows,
+    )
+    clean_options = dict(
+        flush_log_confirmed=_boolean(options, "flush_log_confirmed", "options.flush_log_confirmed"),
+        wall_uncertain=_boolean(options, "wall_uncertain", "options.wall_uncertain"),
+        adaptive_sigma=_boolean(options, "adaptive_sigma", "options.adaptive_sigma"),
+        large_ensemble=_boolean(options, "large_ensemble", "options.large_ensemble"),
+        flow_uncertain=_boolean(options, "flow_uncertain", "options.flow_uncertain"),
+        flow_ramp=_boolean(options, "flow_ramp", "options.flow_ramp"),
+        slow_path=_boolean(options, "slow_path", "options.slow_path"),
+    )
+    if not clean_options["flush_log_confirmed"]:
+        _fail("Field options.flush_log_confirmed must be true for a saved Custom case; got false.")
+    return clean_inputs, clean_options
+
+
+def validate_parts(scenario, inputs, options) -> tuple[dict, dict]:
+    if scenario not in SCENARIOS:
+        _fail(f"Field scenario must be one of {', '.join(SCENARIOS)}; got {_show(scenario)}.")
+    if scenario == "epa":
+        return _validate_epa(inputs, options)
+    if scenario == "field":
+        return _validate_field(inputs, options)
+    return _validate_custom(inputs, options)
+
+
+def _validate_results(results):
+    if not isinstance(results, dict):
+        _fail("Field results must be an object that holds the saved forecast.")
+    qoi = results.get("qoi")
+    if not isinstance(qoi, dict):
+        _fail("Field results.qoi is missing; it must hold the saved forecast quantiles.")
+    quantiles = qoi.get("quantiles")
+    if not isinstance(quantiles, dict):
+        _fail("Field results.qoi.quantiles is missing; it must hold q05, q25, q50, q75 and q95.")
+    for key in QUANTILES:
+        value = quantiles.get(key)
+        if not _is_number(value):
+            _fail(f"Field results.qoi.quantiles.{key} must be a number; got {_show(value)}.")
+    plan = results.get("plan")
+    if not isinstance(plan, list):
+        _fail("Field results.plan must be a list of recommended tests.")
+    if "diagnostics" in results and not isinstance(results["diagnostics"], dict):
+        _fail("Field results.diagnostics must be an object.")
+    return results
+
+
+def results_summary(result: dict) -> dict:
+    """Compact, readable copy of the forecast result stored in the case file."""
+    if not isinstance(result, dict):
+        _fail("Cannot save a case without a forecast result.")
+    _validate_results(result)
+    summary = {
+        "mode": result.get("mode"),
+        "units": result.get("units"),
+        "qoi": result["qoi"],
+        "plan": result.get("plan", []),
+        "diagnostics": result.get("diagnostics", {}),
+    }
+    hours = result.get("forecast_stagnation_hours")
+    if hours is None and isinstance(result.get("qoi"), dict):
+        hours = result["qoi"].get("stagnation_hours")
+    if hours is not None:
+        summary["forecast_stagnation_hours"] = hours
+    return summary
+
+
+def make_case(scenario, inputs, options, results, version, build) -> dict:
+    clean_inputs, clean_options = validate_parts(scenario, inputs, options)
+    summary = results_summary(results)
+    return {
+        "format": CASE_FORMAT,
+        "format_version": CASE_FORMAT_VERSION,
+        "scenario": scenario,
+        "version": version,
+        "build": build,
+        "inputs": clean_inputs,
+        "options": clean_options,
+        "results": summary,
+    }
+
+
+def save_text(scenario, inputs, options, results, version, build) -> str:
+    case = make_case(scenario, inputs, options, results, version, build)
+    return json.dumps(case, indent=2, ensure_ascii=False) + "\n"
+
+
+def parse_case_text(text: str) -> dict:
+    if not isinstance(text, str) or not text.strip():
+        _fail("Case file is damaged: the file is empty.")
+    if len(text.encode("utf-8")) > MAX_FILE_BYTES:
+        _fail(f"Case file is damaged: the file is too large (at most {MAX_FILE_BYTES:,} bytes).")
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        _fail("Case file is damaged: the text is not valid JSON.")
+    if not isinstance(data, dict):
+        _fail("Case file is damaged: the top level must be a JSON object with format, format_version, scenario, "
+              "version, build, inputs, options and results.")
+    fmt = data.get("format")
+    if fmt != CASE_FORMAT:
+        _fail(f"Field format must be {CASE_FORMAT}; got {_show(fmt)}.")
+    fv = data.get("format_version")
+    if isinstance(fv, bool) or not isinstance(fv, int) or fv != CASE_FORMAT_VERSION:
+        _fail(f"Field format_version must be {CASE_FORMAT_VERSION}; got {_show(fv)}.")
+    version = _text(data, "version", "version", "text, for example 0.1", max_len=40)
+    build = _text(data, "build", "build", "1 to 64 letters, numbers, dots or hyphens", max_len=64)
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", build):
+        _fail(f"Field build must be 1 to 64 letters, numbers, dots or hyphens; got {_show(build)}.")
+    scenario = _choice(data, "scenario", "scenario", SCENARIOS)
+    if "inputs" not in data or not isinstance(data["inputs"], dict):
+        _fail("Field inputs is missing; it must be an object with the case inputs.")
+    if "options" not in data or not isinstance(data["options"], dict):
+        _fail("Field options is missing; it must be an object with the case options.")
+    if "results" not in data:
+        _fail("Field results is missing; it must hold the saved forecast.")
+    clean_inputs, clean_options = validate_parts(scenario, data["inputs"], data["options"])
+    summary = _validate_results(data["results"])
+    return {
+        "format": CASE_FORMAT,
+        "format_version": CASE_FORMAT_VERSION,
+        "scenario": scenario,
+        "version": version,
+        "build": build,
+        "inputs": clean_inputs,
+        "options": clean_options,
+        "results": summary,
+    }
+
+
+def build_note(saved_build: str, opened_build: str) -> str | None:
+    if str(saved_build).strip().lower() != str(opened_build).strip().lower():
+        return f"Made with build {saved_build}; opened with build {opened_build}."
+    return None
+
+
+def run_case(case: dict) -> dict:
+    scenario = case["scenario"]
+    inp = case["inputs"]
+    opt = case["options"]
+    if scenario == "epa":
+        return S.epa_analyze(inp["sheet"], inp["observed_days"], budget=inp["budget"],
+                             reveal_target=opt["reveal_target"], slow_path=opt["slow_path"])
+    if scenario == "field":
+        return S.field_analyze([dict(o) for o in inp["observations"]], budget=inp["budget"],
+                               objective=inp["objective"], threshold=inp["threshold"],
+                               geometry=inp["geometry"], forecast_stagnation_hours=inp["forecast_stagnation_hours"],
+                               slow_path=opt["slow_path"])
+    return S.custom_analyze(
+        [dict(o) for o in inp["observations"]], budget=inp["budget"], objective=inp["objective"],
+        threshold=inp["threshold"], units=inp["units"], material=inp["material"],
+        inner_radius_cm=inp["inner_radius_cm"], wall_cm=inp["wall_cm"], forecast_day=inp["forecast_day"],
+        flush_log_confirmed=opt["flush_log_confirmed"], forecast_stagnation_hours=inp["forecast_stagnation_hours"],
+        wall_uncertain=opt["wall_uncertain"], adaptive_sigma=opt["adaptive_sigma"],
+        large_ensemble=opt["large_ensemble"], flow_uncertain=opt["flow_uncertain"],
+        flow_ramp=opt["flow_ramp"], slow_path=opt["slow_path"],
+    )

@@ -147,6 +147,8 @@ The same answer is recorded in [`results/summary.md`](results/summary.md).
 These rows are placeholders, not real data.
 The app sends your entries to the local server only to compute the result. It does not store them.
 
+To hand a case to another lab, click **Save case** in the header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again; a file from a different build opens with a short note that names both builds, and a damaged or out-of-range file is refused with the bad field and its allowed range.
+
 ## Field scenario
 
 Field scenario also has **How long the water stands before you take the sample** in step 02.
@@ -326,8 +328,9 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 20 December 2026: 414 passed, 2 xfailed, 1 warning in 174.90 seconds.
+Last run on 20 December 2026: 419 passed, 2 xfailed, 1 warning in 176.91 seconds.
 The JS syntax check passed.
+`tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1%, that a different build opens with its short note, and that a damaged or out-of-range file is refused with the bad field and its allowed range.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 `tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.

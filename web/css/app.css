@@ -484,12 +484,12 @@ details.more[open] > summary { margin-bottom: 10px; }
   .top .seg button { padding: 6px 12px; }
   .top .seg button small { display: none; }
 }
-@media (min-width: 761px) and (max-width: 900px) {
+@media (min-width: 761px) and (max-width: 1240px) {
   :root { --top: 96px; }
   .top { flex-wrap: wrap; height: var(--top); align-content: center; padding: 8px 12px; gap: 8px; }
   .top .spacer { display: none; }
   .top .seg { order: 3; width: 100%; justify-content: center; }
-  .top .btn { padding: 6px 10px; font-size: 12.5px; margin-left: auto; }
+  .top .btn { padding: 6px 9px; font-size: 12px; margin-left: auto; }
   .top .btn + .btn { margin-left: 0; }
 }
 
@@ -517,9 +517,37 @@ details.more[open] > summary { margin-bottom: 10px; }
   .evidence .key { flex: 1 1 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; row-gap: 2px; gap: 12px; }
 }
 
-/* self-check link: keep the three header buttons and the mode tabs inside a phone width */
+/* self-check link: keep the header buttons and the mode tabs inside a phone width */
 @media (max-width: 760px) {
   .top { gap: 6px; padding: 8px 10px; }
   .top .mark span { display: none; }
   .top .btn { padding: 6px 9px; font-size: 12px; }
+}
+
+/* ---------- case files: header buttons, save dialog, build-note line ---------- */
+.case-note { margin: 0 0 16px; }
+.case-note[hidden] { display: none; }
+.case-note.warn { border-color: var(--coral); background: rgba(184,73,42,.08); color: var(--ink); }
+dialog.case-dlg { border: 1px solid var(--rule-2); border-radius: 14px; padding: 22px 24px; background: var(--bg); color: var(--ink);
+  width: min(440px, calc(100vw - 28px)); box-sizing: border-box; box-shadow: 0 18px 50px rgba(23,27,25,.24); }
+dialog.case-dlg::backdrop { background: rgba(27,31,28,.32); }
+dialog.case-dlg h3 { font-family: var(--serif); font-size: 25px; font-weight: 500; margin: 0 0 4px; letter-spacing: -.005em; }
+dialog.case-dlg label { display: block; font-size: 13px; color: var(--ink-3); margin: 14px 0 5px; }
+dialog.case-dlg input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--rule-2); border-radius: 8px;
+  background: var(--bg-2); color: var(--ink); font-family: var(--mono); font-size: 14px; }
+dialog.case-dlg p { margin: 10px 0 16px; line-height: 1.45; }
+dialog.case-dlg .case-dlg-row { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 760px) {
+  :root { --top: 134px; }
+  .top { height: var(--top); gap: 6px; padding: 8px 10px; align-content: center; }
+  .top .btn { padding: 6px 8px; font-size: 11.5px; }
+  .case-note { margin-bottom: 14px; }
+  dialog.case-dlg { padding: 18px 18px 16px; }
+  dialog.case-dlg input { font-size: 16px; }
+}
+/* Keep all header buttons inside the window: drop the small mode tags and the long disclaimer
+   on laptop and medium desktop widths, and wrap the modes onto a second row below 1240 px. */
+@media (min-width: 761px) and (max-width: 1920px) {
+  .disclaimer { display: none; }
+  .top .seg button small { display: none; }
 }

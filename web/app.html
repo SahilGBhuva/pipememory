@@ -29,6 +29,9 @@
   <span class="disclaimer">Research prototype · does not certify water safety</span>
   <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
   <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
+  <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
+  <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
+  <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden>
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
 
@@ -78,6 +81,7 @@
     <article class="chapter" id="ch-1" data-ch="1">
       <div class="num">01 · AFTER THE HEADLINES</div>
       <h2>Flushing cleans the water. It does not clean the wall.</h2>
+      <div class="callout case-note" id="case-note" role="status" hidden></div>
       <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
       <div class="glance" id="glance" aria-live="polite"></div>
       <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
@@ -158,6 +162,15 @@
   <p id="tour-p"></p>
   <div class="row"><button class="btn" id="tour-prev">Back</button><button class="btn primary" id="tour-next">Next</button><button class="btn" id="tour-close">Close</button><div class="dots" id="tour-dots"></div></div>
 </div>
+<dialog id="case-save-dlg" class="case-dlg" aria-labelledby="case-save-h">
+  <form id="case-save-form">
+    <h3 id="case-save-h">Save case</h3>
+    <label for="case-filename">File name</label>
+    <input type="text" id="case-filename" name="filename" maxlength="80" spellcheck="false" autocomplete="off">
+    <p class="small">One plain text file. It holds the scenario, every input, every option that was on, the results, the version and the build ID. Send it to another lab; they use Open case.</p>
+    <div class="case-dlg-row"><button type="button" class="btn" id="case-save-cancel">Cancel</button><button type="submit" class="btn primary" id="case-save-ok">Save file</button></div>
+  </form>
+</dialog>
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast"></div>
 <div class="busy" id="busy">computing</div>

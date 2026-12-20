@@ -1087,6 +1087,143 @@ function download(blob, name) { const a = document.createElement("a"); a.href = 
 $("#btn-export").onclick = exportPlan; $("#btn-export-2").onclick = exportPlan;
 $("#btn-export-json").onclick = () => !R() ? toast("Nothing to export yet.", true) : download(new Blob([JSON.stringify(R(), null, 1)], { type: "application/json" }), "pipememory_state.json");
 
+// ------------------------------------------------------------------ case files (save / open)
+function caseFilename(scenario, raw) {
+  let name = String(raw ?? "").trim().replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-").replace(/\s+/g, " ");
+  name = name.replace(/^\.+/, "").replace(/[. ]+$/, "").slice(0, 80).trim();
+  if (!name) name = `pipememory-${scenario}-case.json`;
+  else if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) name += ".json";
+  return name;
+}
+function caseNote(text, err = false) {
+  const el = $("#case-note"); if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+  el.classList.toggle("warn", !!err && !!text);
+}
+function casePayload() {
+  const r = R(); if (!r) return null;
+  const slow_path = !!S.slowPath;
+  if (S.mode === "epa") {
+    return { scenario: "epa",
+      inputs: { sheet: S.epa.sheet, observed_days: [...S.epa.observed].map(Number).sort((a, b) => a - b), budget: +S.epa.budget },
+      options: { reveal_target: !!S.epa.revealTarget, show_holdout: !!S.epa.showHoldout, slow_path }, results: r };
+  }
+  if (S.mode === "field") {
+    const observations = S.field.obs.map((o) => ({
+      t_start: +o.t_start, tau: +o.tau,
+      value: o.value === "" || o.value == null ? null : +o.value,
+      dl: o.dl === "" || o.dl == null ? null : +o.dl,
+      sampled: o.sampled !== false, source: o.source || "user",
+    }));
+    return { scenario: "field",
+      inputs: { observations, geometry: S.field.geometry, budget: +S.field.budget, objective: S.field.objective,
+        threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours },
+      options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r };
+  }
+  const C = S.custom;
+  const observations = C.obs.map((o) => {
+    if (o.sampled === false) return { t_start: +o.t_start, tau: +o.hours / 24, value: null, dl: null, sampled: false, source: "user" };
+    const pr = parseResult(o.result), dl = o.dl === "" || o.dl == null ? pr.lt : +o.dl;
+    return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
+  });
+  return { scenario: "custom",
+    inputs: { units: C.units, material: C.material, inner_radius_cm: +C.ra, wall_cm: +C.wall,
+      forecast_day: +C.forecastDay, forecast_stagnation_hours: +C.waitHours, budget: +C.budget,
+      objective: C.objective, threshold: +C.threshold, observations },
+    options: { flush_log_confirmed: !!C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst,
+      large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, slow_path }, results: r };
+}
+async function downloadCase(payload, rawName) {
+  const name = caseFilename(payload.scenario, rawName);
+  try {
+    const res = await api("/api/case/save", payload);
+    download(new Blob([res.text], { type: "application/json" }), name);
+    toast(`Case saved: ${name}`);
+    return true;
+  } catch (e) {
+    caseNote(e.message, true); toast(e.message, true);
+    return false;
+  }
+}
+function openSaveDialog() {
+  const payload = casePayload();
+  if (!payload) { toast(`Run the ${S.mode === "custom" ? "analysis" : "forecast"} first: there is no case to save yet.`, true); return; }
+  if (S.mode === "custom" && S.custom.stale) { toast("Your inputs changed since the last analysis. Run the analysis again before saving.", true); return; }
+  const dlg = $("#case-save-dlg"), inp = $("#case-filename");
+  dlg._payload = payload;
+  inp.value = `pipememory-${S.mode}-case.json`;
+  if (typeof dlg.showModal === "function") { dlg.showModal(); inp.focus(); inp.select(); }
+  else { const name = prompt("File name", inp.value); if (name != null) downloadCase(payload, name); }
+}
+$("#btn-save-case").onclick = openSaveDialog;
+$("#case-save-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const dlg = $("#case-save-dlg"), payload = dlg._payload;
+  if (!payload) return;
+  const ok = await downloadCase(payload, $("#case-filename").value);
+  if (ok) dlg.close();
+};
+$("#case-save-cancel").onclick = () => $("#case-save-dlg").close();
+$("#case-save-dlg").addEventListener("close", () => { $("#case-save-dlg")._payload = null; });
+
+async function applyOpenedCase(c) {
+  const sc = c.scenario, inp = c.inputs, opt = c.options;
+  pause();
+  S.slowPath = !!opt.slow_path;
+  const sp = $("#slow-path"); if (sp) sp.checked = S.slowPath;
+  S.mode = sc; S.hist = 0; S.frames = null;
+  if (sc === "epa") {
+    S.epa.sheet = inp.sheet; S.epa.observed = [...inp.observed_days]; S.epa.budget = inp.budget;
+    S.epa.revealTarget = !!opt.reveal_target; S.epa.showHoldout = !!opt.show_holdout;
+    S.epa.revealed = []; S.epa.res = c.results; S.epa.bench = null;
+  } else if (sc === "field") {
+    S.field.obs = inp.observations.map((o) => ({ ...o }));
+    S.field.geometry = inp.geometry; S.field.budget = inp.budget; S.field.objective = inp.objective;
+    S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
+    S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results;
+  } else {
+    const C = S.custom;
+    C.obs = inp.observations.map((o) => ({
+      t_start: o.t_start, hours: String(+(o.tau * 24).toPrecision(12)),
+      sampled: o.sampled !== false,
+      result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)),
+      dl: o.sampled === false || o.dl == null ? "" : String(o.dl),
+      source: "user",
+    }));
+    C.units = inp.units; C.material = inp.material; C.ra = String(inp.inner_radius_cm); C.wall = String(inp.wall_cm);
+    C.forecastDay = String(inp.forecast_day); C.waitHours = String(inp.forecast_stagnation_hours);
+    C.budget = String(inp.budget); C.objective = inp.objective; C.threshold = String(inp.threshold);
+    C.flushLogOk = !!opt.flush_log_confirmed; C.wallUnc = !!opt.wall_uncertain; C.sigmaEst = !!opt.adaptive_sigma;
+    C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
+    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+  }
+  $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
+  $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
+  $("#mode-custom").setAttribute("aria-pressed", S.mode === "custom");
+  $("#reveal-out").innerHTML = "";
+  document.body.dataset.mode = S.mode;
+  try { const u = new URL(location.href); if (S.mode === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
+  caseNote(c.build_note || "", false);
+  renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+  await renderHistList(); await loadFrames(true);
+  const g = $("#glance"); if (g) g.scrollIntoView({ block: "center" });
+  toast("Case opened. The forecast was rerun.");
+}
+$("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
+$("#case-file").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  try {
+    let text;
+    try { text = await f.text(); } catch { throw new Error("Case not opened. The file could not be read."); }
+    const opened = await api("/api/case/open", { text });
+    await applyOpenedCase(opened);
+  } catch (err) {
+    const msg = err && err.message ? err.message : "Case not opened. The file is damaged.";
+    caseNote(msg, true); toast(msg, true);
+  } finally { e.target.value = ""; }
+};
+
 // ------------------------------------------------------------------ mode + refresh
 async function refresh() {
   try {
@@ -1158,7 +1295,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport };
+window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, casePayload, applyOpenedCase };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.

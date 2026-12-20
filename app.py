@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from webapp import casefile as CF
 from webapp import report as RPT
 from webapp import selfcheck as SC
 from webapp import service as S
@@ -201,6 +202,17 @@ class ExportReq(BaseModel):
     state: dict[str, Any]
 
 
+class CaseSaveReq(BaseModel):
+    scenario: str = Field(max_length=16)
+    inputs: dict[str, Any]
+    options: dict[str, Any]
+    results: dict[str, Any]
+
+
+class CaseOpenReq(BaseModel):
+    text: str = Field(max_length=CF.MAX_FILE_BYTES + 10_000)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -213,7 +225,8 @@ def selfcheck_run():
 
 @app.get("/api/meta")
 def meta():
-    return dict(epa_cases=S.epa_cases_meta(), sigma=S.SIGMA, lab_dl_mgL=S.LAB_DL_MGL, field_dl_ugL=S.FIELD_DL_UGL,
+    return dict(version=S.APP_VERSION, build=SC.build_commit(),
+                epa_cases=S.epa_cases_meta(), sigma=S.SIGMA, lab_dl_mgL=S.LAB_DL_MGL, field_dl_ugL=S.FIELD_DL_UGL,
                 thresholds=dict(federal_mcl_ugL=S.MCL_FED_UGL, california_mcl_ugL=S.MCL_CA_UGL),
                 field_geometry=S.FIELD_GEOMETRY, geometry_presets=S.GEOMETRY_PRESETS,
                 field_default_observations=S.field_default_observations(),
@@ -232,6 +245,32 @@ def meta():
                             dl_range_ugL=[S.MIN_DL_UGL, S.BENZENE_SOLUBILITY_UGL]),
                 limitations=S.LIMITATIONS, references=S.REFERENCES,
                 strategies=[dict(key=k, name=n, desc=d) for k, n, d in S.STRATEGIES])
+
+
+@app.post("/api/case/save")
+def case_save(req: CaseSaveReq):
+    try:
+        build = SC.build_commit()
+        text = CF.save_text(req.scenario, req.inputs, req.options, req.results, S.APP_VERSION, build)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return dict(text=text, filename=f"pipememory-{req.scenario}-case.json", version=S.APP_VERSION, build=build)
+
+
+@app.post("/api/case/open")
+def case_open(req: CaseOpenReq):
+    try:
+        case = CF.parse_case_text(req.text)
+        result = CF.run_case(case)
+    except ValueError as e:
+        detail = str(e)
+        if not detail.startswith(("Case file", "Field ")):
+            detail = "Case not opened. " + detail
+        raise HTTPException(status_code=422, detail=detail)
+    opened = SC.build_commit()
+    return dict(scenario=case["scenario"], inputs=case["inputs"], options=case["options"],
+                version=case["version"], saved_build=case["build"], opened_build=opened,
+                build_note=CF.build_note(case["build"], opened), results=result)
 
 
 @app.post("/api/epa/analyze")
