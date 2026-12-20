@@ -246,9 +246,11 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 135 seconds.
-Last run on 20 December 2026: 378 passed, 2 xfailed, 1 warning.
+The full suite takes about 130 seconds.
+Last run on 20 December 2026: 382 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
+The independent finite-difference check is in `tests/test_independent_fd_check.py`.
+It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall and long-stagnation cases.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 
