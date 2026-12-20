@@ -201,7 +201,9 @@ def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
     assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
     assert "0.25× to 3×" not in js and "0.25–3×" not in js
+    assert "wall drawn 0.8×–1.25× entered" in js
     assert "A high noise estimate can also mean the model fits your data badly" in js
+    assert "starting noise level, so raising sigma does not remove it" in js
     assert "uses the starting noise level, not the fitted noise estimate" in js
     assert "the app adds a warning in step 3 that flow may not be real" in js
 

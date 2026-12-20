@@ -15,12 +15,12 @@
    "wall": 0.35,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "coverage90": 0.9333333333333333,
-   "mean_width90_log": 0.5375107737202095,
-   "mean_abs_err_log_qoi": 0.12293607278431354,
-   "any_flag": 0.4,
-   "mismatch_flag": 0.0,
-   "mean_ess": 34.53555564526433
+   "coverage90": 0.4,
+   "mean_width90_log": 0.31830079864946015,
+   "mean_abs_err_log_qoi": 0.52325064397234,
+   "any_flag": 0.5,
+   "mismatch_flag": 0.26666666666666666,
+   "mean_ess": 43.58516691636818
   },
   {
    "wall": 0.5,
@@ -37,12 +37,12 @@
    "wall": 0.5,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "coverage90": 1.0,
-   "mean_width90_log": 0.6297125773272508,
-   "mean_abs_err_log_qoi": 0.11739603293350327,
-   "any_flag": 0.23333333333333334,
-   "mismatch_flag": 0.0,
-   "mean_ess": 42.91173330323309
+   "coverage90": 0.5333333333333333,
+   "mean_width90_log": 0.3579091226471329,
+   "mean_abs_err_log_qoi": 0.30481952287033864,
+   "any_flag": 0.3,
+   "mismatch_flag": 0.13333333333333333,
+   "mean_ess": 62.10850948145654
   },
   {
    "wall": 1.0,
@@ -59,12 +59,12 @@
    "wall": 1.0,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "coverage90": 0.9333333333333333,
-   "mean_width90_log": 0.5402449260963545,
-   "mean_abs_err_log_qoi": 0.09092995468752042,
-   "any_flag": 0.2,
+   "coverage90": 0.9,
+   "mean_width90_log": 0.3608374009459201,
+   "mean_abs_err_log_qoi": 0.08512464170732738,
+   "any_flag": 0.13333333333333333,
    "mismatch_flag": 0.0,
-   "mean_ess": 60.182913415127395
+   "mean_ess": 75.6057171545426
   },
   {
    "wall": 2.5,
@@ -82,11 +82,11 @@
    "ensemble": "uncertain_wall",
    "n": 30,
    "coverage90": 0.8666666666666667,
-   "mean_width90_log": 0.5360677794059634,
-   "mean_abs_err_log_qoi": 0.10696164199675834,
-   "any_flag": 0.16666666666666666,
+   "mean_width90_log": 0.3706489392866408,
+   "mean_abs_err_log_qoi": 0.08022483119427837,
+   "any_flag": 0.13333333333333333,
    "mismatch_flag": 0.0,
-   "mean_ess": 65.41432161608653
+   "mean_ess": 79.00428854473648
   }
  ],
  "wall_recovery": [
@@ -104,11 +104,11 @@
    "wall": 0.35,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "wall_covered90": 0.9,
-   "mean_wall_q05": 0.29781932966750196,
-   "median_wall_q50": 0.7010962681602102,
-   "mean_wall_q95": 1.7843056206116725,
-   "mean_wall_abs_err_log": 0.5794179192727533
+   "wall_covered90": 0.0,
+   "mean_wall_q05": 0.8309096145750728,
+   "median_wall_q50": 1.0085200744100753,
+   "mean_wall_q95": 1.2136342193630623,
+   "mean_wall_abs_err_log": 1.0573306199412977
   },
   {
    "wall": 0.5,
@@ -124,11 +124,11 @@
    "wall": 0.5,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "wall_covered90": 0.8666666666666667,
-   "mean_wall_q05": 0.31545656043321163,
-   "median_wall_q50": 0.6139004148808549,
-   "mean_wall_q95": 2.0094216685837254,
-   "mean_wall_abs_err_log": 0.3913268334160248
+   "wall_covered90": 0.0,
+   "mean_wall_q05": 0.8220899865791222,
+   "median_wall_q50": 1.0045422793821126,
+   "mean_wall_q95": 1.2237189141244895,
+   "mean_wall_abs_err_log": 0.6862455068373673
   },
   {
    "wall": 1.0,
@@ -144,11 +144,11 @@
    "wall": 1.0,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "wall_covered90": 0.9666666666666667,
-   "mean_wall_q05": 0.39166071008439185,
-   "median_wall_q50": 0.9413654702695023,
-   "mean_wall_q95": 2.610612945326792,
-   "mean_wall_abs_err_log": 0.201117755123624
+   "wall_covered90": 1.0,
+   "mean_wall_q05": 0.8194525248962191,
+   "median_wall_q50": 0.9927406618175783,
+   "mean_wall_q95": 1.2197713336155898,
+   "mean_wall_abs_err_log": 0.014638914914046421
   },
   {
    "wall": 2.5,
@@ -164,14 +164,14 @@
    "wall": 2.5,
    "ensemble": "uncertain_wall",
    "n": 30,
-   "wall_covered90": 0.9666666666666667,
-   "mean_wall_q05": 0.3894220258255983,
-   "median_wall_q50": 0.9974953842524368,
-   "mean_wall_q95": 2.64908711903651,
-   "mean_wall_abs_err_log": 0.9563575105776728
+   "wall_covered90": 0.0,
+   "mean_wall_q05": 0.8171618274009838,
+   "median_wall_q50": 0.988579060660852,
+   "mean_wall_q95": 1.2199568205068847,
+   "mean_wall_abs_err_log": 0.9302123594909717
   }
  ],
- "runtime_s": 288.6450972557068,
+ "runtime_s": 269.8224456310272,
  "seed": 20261214,
  "n_truths": 30,
  "wall_factors": [
@@ -181,8 +181,8 @@
   2.5
  ],
  "wall_span": [
-  0.25,
-  3.0
+  0.8,
+  1.25
  ],
  "n_phys": 300,
  "n_conc": 90,

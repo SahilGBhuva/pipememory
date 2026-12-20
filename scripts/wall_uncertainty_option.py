@@ -7,8 +7,9 @@ uncertain" (`custom_analyze(..., wall_uncertain=True)`):
 
   fixed_nominal : the app's default ensemble, one model structure (held exposure, outer-wall sink), wall at
                   the nominal value (x1.0), wall_factor_range=None
-  uncertain_wall: the same ensemble with the wall drawn log-uniformly over 0.25-3.0 x nominal
-                  (build_ensemble(..., wall_factor_range=WALL_SPAN))
+  uncertain_wall: the same ensemble with the wall drawn log-uniformly over the app's current clamp
+                  0.8-1.25 x nominal (build_ensemble(..., wall_factor_range=WALL_UNCERTAINTY_SPAN));
+                  the earlier run used 0.25-3.0 x nominal
 
 Method follows scripts/continuous_wall.py: same hidden truths and data (seed 20261214, 30 truths per wall
 factor; wall scaled to 0.35, 0.5 or 2.5 x the measured wall, outside the fixed members, plus 1.0 as a
@@ -35,17 +36,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.inference.ensemble import WALL_SPAN, Prior, build_ensemble, update, weighted_quantiles  # noqa: E402
+from src.inference.ensemble import WALL_UNCERTAINTY_SPAN, Prior, build_ensemble, update, weighted_quantiles  # noqa: E402
 from src.optimization.design import baseline_uniform  # noqa: E402
 from src.physics.pipe_wall import PipeGeometry  # noqa: E402
 from src.validation import benchmark as bm  # noqa: E402
 
 SEED, N_TRUTHS = 20261214, 30
 WALL_FACTORS = (0.35, 0.5, 1.0, 2.5)  # relative to the measured wall; 1.0 is the control (nominal wall)
-LO, HI = WALL_SPAN
+LO, HI = WALL_UNCERTAINTY_SPAN
 N_PHYS, N_CONC = 300, 90  # the app's custom-mode ensemble size
 TAG = f"{LO:.2f}-{HI:.2f}"
-ENSEMBLES = (("fixed_nominal", None), ("uncertain_wall", WALL_SPAN))
+ENSEMBLES = (("fixed_nominal", None), ("uncertain_wall", WALL_UNCERTAINTY_SPAN))
 
 
 def run(args):
@@ -117,9 +118,21 @@ def main():
          "## What this is and is not", "",
          "- **This is the single-ensemble option** offered in Custom investigation by the checkbox \"My wall "
          "thickness is uncertain\" (`custom_analyze(..., wall_uncertain=True)`): one model structure (held "
-         "exposure, outer-wall sink) with the wall drawn log-uniformly from 0.25 to 3 times the entered wall "
-         "(`build_ensemble(..., wall_factor_range=WALL_SPAN)`), compared with the same ensemble at the fixed "
+         "exposure, outer-wall sink) with the wall drawn log-uniformly from 0.8 to 1.25 times the entered wall "
+         "(`build_ensemble(..., wall_factor_range=WALL_UNCERTAINTY_SPAN)`), compared with the same ensemble at the fixed "
          "nominal wall (the app default, option off).",
+         "- **Change from the earlier run:** the earlier study used 0.25 to 3 times the entered wall. This run "
+         "uses the app's current 0.8-1.25x clamp. The `fixed_nominal` rows use the same seeds and are unchanged. "
+         "True walls 0.35, 0.5 and 2.5 lie outside the new clamp, so the option cannot reach them; this is the "
+         "expected result of keeping the draw close to the entered wall.",
+         "- **What changed vs the earlier 0.25-3x run (same seeds):** at wall x0.5 forecast coverage fell from "
+         "1.000 to 0.533 and mean log width from 0.630 to 0.358; at x0.35 coverage fell from 0.933 to 0.400 "
+         "(width 0.538 to 0.318); at x1.0 coverage went 0.933 to 0.900 (width 0.540 to 0.361); at x2.5 coverage "
+         "stayed 0.867 (width 0.536 to 0.371). Mismatch flags now equal the fixed-nominal baseline (0.267, 0.133, "
+         "0, 0). Wall recovery changed from wide intervals (at x0.5, q05/q50/q95 0.315/0.614/2.009) to a tight "
+         "interval near the entered wall (at x0.5, 0.822/1.005/1.224; at x1.0, 0.819/0.993/1.220); true walls "
+         "outside 0.8-1.25 are not covered. The earlier wide-range gains came from intervals that could reach "
+         "walls far from the entered value and are gone by design.",
          "- **This is NOT the structural mixture result.** `results/continuous_wall_0.25-3.00.md` measured the "
          "7-structure default mixture against an 8-structure mixture with one continuous-wall member "
          "(`CONTINUOUS_WALL_STRUCTURES`). Those numbers (for example coverage 0.67 -> 0.90 at wall x0.5) "
@@ -145,7 +158,8 @@ def main():
          "posterior; `wall_covered90` is the fraction of truths whose true wall factor lies inside that 90% "
          "interval. For `fixed_nominal` the wall is treated as known, so the interval is the single value 1.0 "
          "and it contains the true wall only in the x1.0 control. For `uncertain_wall` the prior spans "
-         f"{LO:g}-{HI:g}; a posterior that stays near the prior means the data did not pin the wall down.", "",
+         f"{LO:g}-{HI:g}; a posterior that stays near the prior means the data did not pin the wall down. "
+         "True walls outside that span (0.35, 0.5 and 2.5 here) cannot be covered by this option.", "",
          rec.round(3).to_markdown(index=False), "",
          "**How to read:** the option changes only the wall thickness in one structure; it adds no structure "
          "mixture, no batch exposure and no flowing use. All numbers are simulated, not field or lab evidence.", ""]
