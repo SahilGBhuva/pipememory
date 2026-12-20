@@ -463,3 +463,43 @@ details.more[open] > summary { margin-bottom: 10px; }
 .plan details.more { margin: 2px 0 6px; }
 .plan details.more .why { margin-top: 6px; }
 #ch5-intro details.more, #ch3-diag details.more { margin-top: 8px; }
+
+/* responsive header: keep Export plan and the mode tabs inside the window on laptop widths */
+@media (min-width: 761px) and (max-width: 1440px) { .top { gap: 14px; } .disclaimer { display: none; } }
+@media (min-width: 761px) and (max-width: 1180px) {
+  .top { gap: 10px; padding: 0 14px 0 18px; }
+  .top .seg button { padding: 6px 12px; }
+  .top .seg button small { display: none; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  :root { --top: 96px; }
+  .top { flex-wrap: wrap; height: var(--top); align-content: center; padding: 8px 12px; gap: 8px; }
+  .top .spacer { display: none; }
+  .top .seg { order: 3; width: 100%; justify-content: center; }
+  .top .btn { padding: 6px 10px; font-size: 12.5px; margin-left: auto; }
+  .top .btn + .btn { margin-left: 0; }
+}
+
+/* custom investigation: clear overridden state, diagnostics line and compact desktop table */
+.cu-override { display: block; margin-top: 6px; color: var(--ink); font-weight: 500; }
+.cu-override[hidden] { display: none; }
+.cu-confirm.is-overridden { opacity: .72; }
+.cu-confirm.is-overridden input { cursor: not-allowed; }
+.cu-diag-meta { color: var(--ink-2); margin: 8px 0 10px; line-height: 1.45; }
+.cu-table table.data { display: table; width: 100%; min-width: 0; table-layout: fixed; overflow: visible; }
+.cu-table table.data th, .cu-table table.data td { padding-left: 3px; padding-right: 3px; }
+.cu-table table.data th { white-space: normal; overflow-wrap: normal; word-break: normal; line-height: 1.25; font-size: 11.5px; }
+.cu-table table.data th:nth-child(1), .cu-table table.data td:nth-child(1) { width: 6%; }
+.cu-table table.data th:nth-child(2), .cu-table table.data td:nth-child(2) { width: 15%; }
+.cu-table table.data th:nth-child(3), .cu-table table.data td:nth-child(3) { width: 16%; }
+.cu-table table.data th:nth-child(4), .cu-table table.data td:nth-child(4) { width: 13%; text-align: center; }
+.cu-table table.data th:nth-child(5), .cu-table table.data td:nth-child(5) { width: 21%; }
+.cu-table table.data th:nth-child(6), .cu-table table.data td:nth-child(6) { width: 20%; }
+.cu-table table.data th:nth-child(7), .cu-table table.data td:nth-child(7) { width: 9%; text-align: center; }
+.cu-table table.data input[type=number], .cu-table table.data input[type=text] { width: 100%; min-width: 0; padding-left: 2px; padding-right: 2px; }
+.cu-table table.data td input[type=checkbox] { display: block; margin: 0 auto; }
+@media (min-width: 761px) {
+  .evidence .head { flex-wrap: wrap; row-gap: 4px; }
+  .evidence .head > span { flex: 1 1 0; white-space: normal; overflow: visible; text-overflow: clip; }
+  .evidence .key { flex: 1 1 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; row-gap: 2px; gap: 12px; }
+}

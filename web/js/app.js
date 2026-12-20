@@ -220,8 +220,8 @@ function drawEvidence() {
   const svg = d3.select("#ev-svg"); const box = $(".evidence");
   const W = box.clientWidth - 28, H = box.clientHeight - box.querySelector(".head").offsetHeight - 18;
   svg.attr("width", W).attr("height", H); svg.selectAll("*").remove();
-  const m = { l: 52, r: 16, t: 8, b: 24 };
   const epa = S.mode === "epa";
+  const m = { l: 52, r: 16, t: epa ? 8 : 24, b: 24 };
   let series, pts = [];
   if (epa) {
     series = r.days.map((d, j) => ({ x: d, ...Object.fromEntries(["q05", "q25", "q50", "q75", "q95"].map((k) => [k, r.bands[k][j]])), p05: r.prior_bands.q05[j], p95: r.prior_bands.q95[j] }));
@@ -270,12 +270,12 @@ function drawEvidence() {
       svg.append("circle").attr("class", "plan-mark").attr("cx", x(p.day)).attr("cy", yy).attr("r", 7);
       svg.append("text").attr("class", "plan-num").attr("x", x(p.day)).attr("y", yy - 10).attr("text-anchor", "middle").text(p.rank); });
   } else {
-    // limit labels sit at the left edge (the forecast glyph is on the right); the lower one drops below its line if they would touch
-    const tight = Math.abs(y(r.thresholds.california_mcl) - y(r.thresholds.federal_mcl)) < 14;
-    [[r.thresholds.federal_mcl, "5 µg/L federal MCL", -4], [r.thresholds.california_mcl, "1 µg/L CA MCL", tight ? 12 : -4]].forEach(([v, l, dy]) => {
+    // limit labels sit in a dedicated top strip so measured dots and lines never cover them
+    [[r.thresholds.federal_mcl, "5 µg/L federal MCL"], [r.thresholds.california_mcl, "1 µg/L CA MCL"]].forEach(([v]) => {
       svg.append("line").attr("class", "thr").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(v)).attr("y2", y(v));
-      svg.append("text").attr("class", "thr-l halo").attr("x", m.l + 6).attr("y", y(v) + dy).attr("text-anchor", "start").text(l);
     });
+    svg.append("text").attr("class", "thr-l halo").attr("x", m.l + 4).attr("y", 15).attr("text-anchor", "start").text("5 µg/L federal MCL");
+    svg.append("text").attr("class", "thr-l halo").attr("x", W - m.r - 4).attr("y", 15).attr("text-anchor", "end").text("1 µg/L CA MCL");
     glyph(x(QDAY() + 3), r.qoi.quantiles, `forecast · 72 h from day ${QDAY()} (simulated)`);
     let prevX = -1e9, lift = 0;
     [...r.plan].sort((a, b) => a.t_start + a.tau - (b.t_start + b.tau)).forEach((p) => { const cx = x(p.t_start + p.tau);
@@ -291,7 +291,7 @@ function drawEvidence() {
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
   $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? "Stagnation tests · your measurements" : "Stagnation tests · simulated site";
-  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : "dots = lab results (measured) · amber band = simulated forecast for a 3-day standing test started on that day";
+  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : S.mode === "custom" ? "dots = your results · amber band = simulated 72-h test forecast" : "dots = simulated results · amber band = simulated 72-h test forecast";
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
     : S.mode === "custom"
@@ -433,7 +433,7 @@ function customStatusHtml() {
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     h += `<div class="callout ${d.mismatch ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
-      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).` : ""}${r.large_ensemble ? ` Larger history ensemble used (${d.n_phys}×${d.n_conc} = ${d.n_scenarios.toLocaleString()} histories) for the forecast and the plan.` : ""}${r.flow_ramp ? " Steady rising flow ramp between tests allowed: mixture of stagnant gaps, full-gap flow, an unknown flowing fraction and a rising ramp estimated from your results (mean starting fraction " + fmt(d.mean_flow_fraction, 2) + ", mean rise " + fmt(d.mean_flow_slope, 2) + " per gap)." : ""}${!r.flow_ramp && r.flow_uncertain ? " Flowing use between tests allowed: mixture of stagnant gaps, full-gap flow and an unknown flowing fraction estimated from your results (mean fraction " + fmt(d.mean_flow_fraction, 2) + ")." : ""}
+      <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${r.geometry.wall_uncertain ? " Pipe wall thickness treated as uncertain (log-uniform, 0.25–3× the entered value)." : ""}${r.adaptive_sigma ? (r.observations.filter((o) => o.sampled !== false && o.value != null).length >= 3 ? ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).` : ` Lab noise scale option on, but fewer than 3 detected results were entered: sigma stayed ${fmt(d.sigma, 2)} for the forecast and the plan.`) : ""}${r.large_ensemble ? ` Larger history ensemble used (${d.n_phys}×${d.n_conc} = ${d.n_scenarios.toLocaleString()} histories) for the forecast and the plan.` : ""}${r.flow_ramp ? " Steady rising flow ramp between tests allowed: mixture of stagnant gaps, full-gap flow, an unknown flowing fraction and a rising ramp estimated from your results (mean starting fraction " + fmt(d.mean_flow_fraction, 2) + ", mean rise " + fmt(d.mean_flow_slope, 2) + " per gap)." : ""}${!r.flow_ramp && r.flow_uncertain ? " Flowing use between tests allowed: mixture of stagnant gaps, full-gap flow and an unknown flowing fraction estimated from your results (mean fraction " + fmt(d.mean_flow_fraction, 2) + ")." : ""}
       Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
   }
@@ -454,6 +454,7 @@ function markStale(resetConfirm = false) {
 }
 function renderCustomCh2(body) {
   const C = S.custom, M = S.meta.custom, u = UNIT_LABEL(C.units), L = M.limits, mr = M.measured_range;
+  const rampOn = !!C.flowRamp;
   $("#ch2-title").textContent = "Your pipe, your laboratory results.";
   const ra = parseFloat(C.ra), wl = parseFloat(C.wall);
   const outR = isFinite(ra) && (ra < mr.inner_radius_cm[0] || ra > mr.inner_radius_cm[1]), outW = isFinite(wl) && (wl < mr.wall_cm[0] || wl > mr.wall_cm[1]);
@@ -479,11 +480,11 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
     <p class="small">Inner radius is half the inner diameter. Accepted: radius ${L.inner_radius_cm[0]}–${L.inner_radius_cm[1]} cm, wall ${L.wall_cm[0]}–${L.wall_cm[1]} cm. The wall diffusivity and partition coefficient are not measured for your pipe; they come from EPA lab pipes with radius ${mr.inner_radius_cm[0]}–${mr.inner_radius_cm[1]} cm and wall ${mr.wall_cm[0]}–${mr.wall_cm[1]} cm.</p>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Draw it log-uniformly from 0.25× to 3× the value entered (simulated). Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions.</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Fit once with the assumed noise (sigma = 0.15), raise sigma if your detected results scatter more around that fit, and fit again (simulated, experimental). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate.</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble (900×270 instead of 300×90).</b> Slower: about 0.6 s to build and 66 ms per refit (default: about 0.2 s and 8 ms). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default.</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flowunc" ${C.flowUnc ? "checked" : ""}><span><b>Water may have flowed between tests (normal use).</b> Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered by this option (0.46); tick the ramp option below to add it. The forecast and the plan use the mixture.</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flowramp" ${C.flowRamp ? "checked" : ""}><span><b>Flow may ramp up steadily between tests.</b> Mix four cases: stagnant gaps (default), clean-water flow for the whole gap, an unknown flowing fraction of each gap, and a steady rising ramp whose flowing fraction of each gap increases from gap to gap (simulated, experimental). The ramp case gets half the prior weight and the other three one-sixth each; ticking this replaces the flowing-use mixture above whether or not that box is ticked, and it also works on its own. Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals, 100 truths, adaptive sigma off): shallow ramp 0.55 → 0.92, medium ramp 0.34 → 0.86, steep ramp 0.33 → 0.89 at 300×90; larger ensemble 0.56 → 0.95, 0.37 → 0.85, 0.36 → 0.93; stagnant control 0.88 → 0.91 (flow option 0.90), larger 0.91 → 0.92. Adaptive sigma on gives 0.86–0.95 on ramps and control 0.92–0.93. The forecast and the plan use the mixture.</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Draw it log-uniformly from 0.25× to 3× the value entered (simulated). Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions. Slower: negligible (about the same as default in our example test).</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Fit once with the assumed noise (sigma = 0.15), raise sigma if your detected results scatter more around that fit, and fit again (simulated, experimental). Slower: slightly (an extra fit; the example took about 1.25 s vs 1.2 s in our test). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate.</span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble (900×270 instead of 300×90).</b> Slower: about 9× to build the ensemble (about 0.55 s vs 0.06 s in our test); a full example analysis also takes longer (about 1.55 s vs 1.2 s in our test). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default.</span></label>
+    <label class="confirm cu-confirm${rampOn ? " is-overridden" : ""}"><input type="checkbox" id="cu-flowunc" ${!rampOn && C.flowUnc ? "checked" : ""} ${rampOn ? "disabled" : ""}><span><b>Water may have flowed between tests (normal use).</b> Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Slower: slightly (about 0.10 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered by this option (0.46); tick the ramp option below to add it. The forecast and the plan use the mixture.<span id="cu-flowunc-off" class="cu-override"${rampOn ? "" : " hidden"}>Overridden by the flow ramp option below: this three-case mixture is switched off and is not used in the analysis.</span></span></label>
+    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flowramp" ${C.flowRamp ? "checked" : ""}><span><b>Flow may ramp up steadily between tests.</b> Mix four cases: stagnant gaps (default), clean-water flow for the whole gap, an unknown flowing fraction of each gap, and a steady rising ramp whose flowing fraction of each gap increases from gap to gap (simulated, experimental). The ramp case gets half the prior weight and the other three one-sixth each; when ticked, it overrides and switches off the flowing-use option above, whether or not that box was ticked first, and it also works on its own. Slower: slightly (about 0.11 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals, 100 truths, adaptive sigma off): shallow ramp 0.55 → 0.92, medium ramp 0.34 → 0.86, steep ramp 0.33 → 0.89 at 300×90; larger ensemble 0.56 → 0.95, 0.37 → 0.85, 0.36 → 0.93; stagnant control 0.88 → 0.91 (flow option 0.90), larger 0.91 → 0.92. Adaptive sigma on gives 0.86–0.95 on ramps and control 0.92–0.93. The forecast and the plan use the mixture.</span></label>
     ${outR || outW ? `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>` : ""}
 
     <h3 class="cu-h"><span>2</span>Flushes and laboratory results</h3>
@@ -531,8 +532,18 @@ function renderCustomCh2(body) {
   $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
   $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); };
   $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); };
+  const syncFlowOptions = () => {
+    const fu = $("#cu-flowunc"), ramp = $("#cu-flowramp"), note = $("#cu-flowunc-off"), lab = fu?.closest("label");
+    if (!fu || !ramp) return;
+    if (C.flowRamp) C.flowUnc = false;
+    fu.checked = !!C.flowUnc; fu.disabled = !!C.flowRamp;
+    ramp.checked = !!C.flowRamp;
+    lab?.classList.toggle("is-overridden", !!C.flowRamp);
+    if (note) note.hidden = !C.flowRamp;
+  };
   $("#cu-flowunc").onchange = (e) => { C.flowUnc = e.target.checked; markStale(); };
-  $("#cu-flowramp").onchange = (e) => { C.flowRamp = e.target.checked; markStale(); };
+  $("#cu-flowramp").onchange = (e) => { C.flowRamp = e.target.checked; if (C.flowRamp) C.flowUnc = false; syncFlowOptions(); markStale(); };
+  syncFlowOptions();
   $("#cu-units").onchange = (e) => { set("units", e.target.value); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`); };
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
@@ -648,11 +659,14 @@ function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-
 async function renderHistList() {
   const r = R(), box = $("#hist-list"); box.innerHTML = "";
   const d = r.diagnostics;
+  const planSigma = d.plan_sigma ?? d.sigma;
+  const flowDiag = S.mode === "custom" && d.structures ? ` · Structures: ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")} · Mean flow fraction: ${fmt(d.mean_flow_fraction, 2)}${d.mean_flow_slope != null ? ` · Mean flow slope: ${fmt(d.mean_flow_slope, 2)} per gap` : ""}` : "";
   $("#ch3-diag").innerHTML = `<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
     <div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">possible pasts simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
     <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
-    <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma ? " (estimated from the residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_ramp ? " (steady rising ramp mixture option on)" : (S.mode === "custom" && r.flow_uncertain ? " (flowing-use mixture option on)" : "")}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && (r.flow_ramp || r.flow_uncertain) && d.structures ? ` Flowing-use mixture: ${r.flow_ramp ? "mean starting flowing fraction" : "mean estimated flowing fraction"} ${fmt(d.mean_flow_fraction, 2)}${r.flow_ramp && d.mean_flow_slope != null ? `, mean ramp rise per gap ${fmt(d.mean_flow_slope, 2)}` : ""}; structure weights ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join(", ")}.` : ""}</p></details>
+    <p class="small cu-diag-meta"><b>Diagnostics:</b> ensemble ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios · plan sigma ${fmt(planSigma, 3)}${flowDiag}</p>
+    <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma ? " (estimated from the residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; plan sigma = ${fmt(planSigma, 3)}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_ramp ? " (steady rising ramp mixture option on; replaces the flowing-use option)" : (S.mode === "custom" && r.flow_uncertain ? " (flowing-use mixture option on)" : "")}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && (r.flow_ramp || r.flow_uncertain) && d.structures ? ` Flow mixture: ${r.flow_ramp ? "mean starting flow fraction" : "mean estimated flow fraction"} ${fmt(d.mean_flow_fraction, 2)}${r.flow_ramp && d.mean_flow_slope != null ? `, mean flow slope ${fmt(d.mean_flow_slope, 2)} per gap` : ""}; structure list ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")}.` : ""}</p></details>
     ${d.warnings.map((w) => `<div class="callout warn">${w}</div>`).join("")}`;
   for (const [i, h] of r.histories.entries()) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
@@ -712,7 +726,7 @@ function drawCandidates() {
     svg.selectAll("text.r").data(c.filter((d) => rank[d.day])).join("text").attr("class", "plan-num").attr("x", (d) => x(d.day) + x.bandwidth() / 2).attr("y", (d) => y(Math.max(0, d.reduction)) - 4).attr("text-anchor", "middle").text((d) => rank[d.day]);
   } else {
     const starts = [...new Set(r.candidates.map((c) => c.t_start))].sort((a, b) => a - b), taus = [...new Set(r.candidates.map((c) => c.tau))].sort((a, b) => a - b);
-    const H = 44 + taus.length * 24, m = { l: 48, r: 6, t: 18, b: 22 };
+    const H = 56 + taus.length * 24, m = { l: 48, r: 6, t: 32, b: 22 };
     svg.attr("width", W).attr("height", H);
     const x = d3.scaleBand(starts, [m.l, W - m.r]).padding(0.08), y = d3.scaleBand(taus, [m.t, H - m.b]).padding(0.1);
     const mx = d3.max(r.candidates, (d) => d.reduction) || 1, col = d3.scaleLinear([0, mx], ["rgba(67,198,182,0.05)", "rgba(67,198,182,0.85)"]);
@@ -720,7 +734,8 @@ function drawCandidates() {
     const every = Math.max(1, Math.ceil(22 / x.bandwidth())); // thin the day labels when cells are narrow (phones)
     svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(starts.filter((_, i) => i % every === 0)).tickSizeOuter(0));
     svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).tickFormat(TAU_LABEL).tickSizeOuter(0));
-    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("darker = more useful (expected) · across: flush day · down: standing");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 10).text("darker = more useful (expected)");
+    svg.append("text").attr("class", "axlabel").attr("x", m.l).attr("y", 21).text("across: flush day · down: standing");
     svg.selectAll("rect.c").data(r.candidates).join("rect").attr("x", (d) => x(d.t_start)).attr("y", (d) => y(d.tau)).attr("width", x.bandwidth()).attr("height", y.bandwidth())
       .attr("fill", (d) => col(Math.max(0, d.reduction))).attr("stroke", (d) => (chosen[`${d.t_start}|${d.tau}`] ? "var(--teal)" : "none")).attr("stroke-width", 1.5)
       .on("mousemove", (e, d) => showTip(e, `<b>Flush day ${d.t_start}, ${TAU_LABEL(d.tau)} stagnation</b><br>information value ${fmt(d.reduction)} (relative)<br>information ${fmt(d.eig_bits)} bits`)).on("mouseleave", hideTip);
