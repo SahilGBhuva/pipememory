@@ -198,9 +198,9 @@ line. The check and ensembles are cached and it runs only when the wall switch i
 ### Speed measured on the same custom example
 
 The default forecast for these four rows (HDPE A 3/4in, inner radius 1.028 cm, wall 0.308 cm, forecast day 57,
-budget 3) is **median 4.259 ug/L, 90% interval 3.164-5.500 ug/L**, with no model mismatch and two
-prior-edge warnings (D and T_exp). The app shows 3.16-5.50 ug/L and ranks day 50 with a 72-h stagnation as
-the next test. These rows are placeholders, not real data; the same worked answer is in the top README.
+budget 3) is **median 4.259 ug/L, 90% interval 3.164-5.500 ug/L**, with no model mismatch and three warnings:
+two prior-edge warnings (D and T_exp) and the general MODEL LIMIT line. The app shows 3.16-5.50 ug/L and ranks
+day 50 with a 72-h stagnation as the next test. These rows are placeholders, not real data; the same worked answer is in the top README.
 
 Note: the `wall_uncertain` and all options on rows below were timed before the wall check; the measured
 extra cost of the three quick forecasts is in the wall-check section above. Other rows are unchanged.

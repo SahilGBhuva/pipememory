@@ -33,7 +33,8 @@
         "WALL OPTION NOT USED. The entered wall thickness (0.6 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.48-0.75 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
         "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 136.8 > 99.9% threshold 16.3. Predictions are not reliable.",
         "Posterior weight piles up at the lower edge of the D range (77% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-        "Posterior weight piles up at the upper edge of the T_exp range (51% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+        "Posterior weight piles up at the upper edge of the T_exp range (51% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true,
       "equals_option_off": true,
@@ -62,7 +63,8 @@
         "WALL OPTION NOT USED. The entered wall thickness (0.12 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.096-0.15 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
         "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 141.5 > 99.9% threshold 16.3. Predictions are not reliable.",
         "Posterior weight piles up at the lower edge of the D range (72% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-        "Posterior weight piles up at the upper edge of the T_exp range (55% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+        "Posterior weight piles up at the upper edge of the T_exp range (55% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true
     },
@@ -88,7 +90,8 @@
       "warnings_extra": [
         "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 134.8 > 99.9% threshold 16.3. Predictions are not reliable.",
         "Posterior weight piles up at the lower edge of the D range (94% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-        "Posterior weight piles up at the upper edge of the T_exp range (94% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+        "Posterior weight piles up at the upper edge of the T_exp range (94% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": false
     },
@@ -117,7 +120,8 @@
       "q95": 6.004,
       "plan_keys": [],
       "warnings_extra": [
-        "NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on."
+        "NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true,
       "equals_option_off": true
@@ -145,7 +149,8 @@
         "NOISE OPTION NOT USED. Only 2 detected results were entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
         "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 140.5 > 99.9% threshold 16.3. Predictions are not reliable.",
         "Posterior weight piles up at the lower edge of the D range (74% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-        "Posterior weight piles up at the upper edge of the T_exp range (54% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+        "Posterior weight piles up at the upper edge of the T_exp range (54% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true
     },
@@ -173,7 +178,8 @@
       "q95": 6.004,
       "plan_keys": [],
       "warnings_extra": [
-        "LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on."
+        "LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true,
       "equals_option_off": true
@@ -198,7 +204,8 @@
       "q95": 4.189,
       "plan_keys": [],
       "warnings_extra": [
-        "LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on."
+        "LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true
     },
@@ -226,7 +233,8 @@
       "q95": 1.614,
       "plan_keys": [],
       "warnings_extra": [
-        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true,
       "equals_option_off": true
@@ -251,7 +259,8 @@
       "q95": 1.614,
       "plan_keys": [],
       "warnings_extra": [
-        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
       ],
       "export_has_message": true
     },
@@ -312,7 +321,7 @@
     "sealed_all_options_cov90": 0.84,
     "n": 100,
     "before": "No batch switch and no sealed-wall switch existed. The default held-exposure + sink-wall model ran without a warning naming batch exposure or a sealed wall. In saved simulated runs, defaults covered 86% of batch truths and 80% of sealed-wall truths; all options on covered 93% and 84%.",
-    "after": "No switch was removed and no switch was added. Still no batch or sealed option, so no option-specific message was added. Batch/sealed remain limitations, not app switches."
+    "after": "No switch was removed and no switch was added. Still no batch or sealed option; every run now shows the general MODEL LIMIT line in step 3 and the export, which says no switch adds batch exposure or a sealed outer pipe wall. Batch/sealed remain limitations, not app switches."
   },
-  "runtime_s": 2.23
+  "runtime_s": 2.17
 }

@@ -412,7 +412,7 @@ function customProblems() {
     if (!hOk) P.push(o.hours === "" || !isFinite(h) ? `Row ${n}: enter the stagnation time in hours (more than 0, at most 720).` : `Row ${n}: stagnation must be more than 0 and at most 720 hours.`);
     if (aOk && hOk) {
       timed.push({ n, a, tau: h / 24 });
-      if (Number.isInteger(d) && a + h / 24 > d + 1e-9) P.push(`Row ${n}: this test ends after the forecast day (${d}); move the forecast day later.`);
+      if (Number.isInteger(d) && d >= 1 && d <= 365 && a + h / 24 > d + 1e-9) P.push(`Row ${n}: this test ends after the forecast day (${d}); move the forecast day later.`);
     }
     if (!o.sampled) return;
     const pr = parseResult(o.result);
@@ -825,8 +825,9 @@ function renderGlance() {
   const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
   if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
   const q = r.qoi.quantiles, p = r.plan[0];
+  const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
-  const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : "no test adds information";
+  const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? "your measurements" : "a simulated site";
   g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
 }
@@ -840,12 +841,18 @@ function renderCh4() {
     : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (the model's 90% range: a forecast, not a measurement). If the model is right, the chance of exceeding ${LS().threshold} µg/L is ${(() => { const v = r.qoi.p_exceed; return v == null || !isFinite(v) ? "unknown" : v < 0.01 ? "below 1%" : v > 0.99 ? "above 99%" : "about " + Math.round(100 * v) + "%"; })()}.</span>`;
   drawCandidates();
   const B = +(epa ? S.epa.budget : LS().budget), n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
-  const reason = r.plan_meta?.stop_reason || "no further test is expected to reduce uncertainty";
+  const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
+  const reason = r.plan_meta?.stop_reason || (noRoom ? "no candidate test fits before the forecast day" : "no further test is expected to reduce uncertainty");
+  const early = n < B
+    ? (noRoom && !r.plan_meta?.stop_reason
+      ? "<b>No new test fits:</b> no candidate test fits before the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan."
+      : `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.`)
+    : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information.";
   const unit = epa ? "analyses" : "tests";
   const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
       <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
       <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
-      <div class="ps-r">${n < B ? `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.` : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information."}</div></div>`;
+      <div class="ps-r">${early}</div></div>`;
   const byDate = epa ? [] : [...r.plan].sort((x, y) => x.t_start - y.t_start);
   const orderNote = !epa && byDate.some((p, i) => p !== r.plan[i]) ? `<p class="small"><b>Numbers show usefulness, not the order to do them.</b> Every test flushes the pipe, so carry them out by date: ${byDate.map((p) => "day " + p.t_start).join(", ")}.</p>` : "";
   $("#plan").innerHTML = sum + orderNote + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>

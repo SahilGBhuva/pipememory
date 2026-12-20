@@ -81,7 +81,7 @@ The downloaded template also starts with `#` comment lines. Replace the placehol
 CSV rules:
 
 - Lines that start with `#` are comments and are ignored.
-- `flush_day` is the flush day. Day 0 is the first flush after contaminated water stopped entering the line.
+- `flush_day` is the flush day and can be a decimal day (for example 1.5). Day 0 is the first flush after contaminated water stopped entering the line.
 - `stagnation_hours` is how long the water stood before that flush. It must be more than 0 and at most 720 hours.
 - `result` is a number, `ND`, or `<DL` (for example `<0.5`).
 - `detection_limit` is the laboratory reporting limit. Every sampled row needs a positive value.
@@ -103,13 +103,13 @@ Worked answer for this example:
 Tick **I confirm the sampling and flushing history**, then click **Run analysis**.
 The page shows:
 
-- Status line: `Day-57 72-h first-draw forecast: 3.16–5.50 µg/L (90% interval, simulated). 2 warnings in step 3.`
+- Status line: `Day-57 72-h first-draw forecast: 3.16–5.50 µg/L (90% interval, simulated). 3 warnings in step 3.`
 - Summary box: `day-57 72-h forecast 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation`
 - Export file: `median 4.259 ug/L, 90% interval 3.164 - 5.5 ug/L`
 - First ranked test: `Day 50: flush, 72-h stagnation, first draw`
 
 The status line calls chapter 03 "step 3".
-The two warnings are edge-of-range warnings for the D and T_exp ranges. They do not mean model mismatch.
+The three warnings are two edge-of-range warnings (D and T_exp) and the general `MODEL LIMIT` line. They do not mean model mismatch.
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
 These rows are placeholders, not real data.
@@ -200,19 +200,23 @@ The form checks your entries before it calls the solver. A refused entry disable
 | What you enter | What the app does | What you see |
 |---|---|---|
 | Wall thickness or inner radius missing, not a number, or outside the pipe range (wall 0.1–1 cm; inner radius 0.3–3 cm). | Refuses. | A message says which value is wrong; the button stays disabled. The API also refuses missing geometry. |
-| Flush days out of order, two flushes on the same day or overlapping, or a flush day not a whole day from 0 to 365. | Refuses. | A message names the rows or the day field. |
+| Flush days out of order, two flushes on the same day or overlapping, or a flush day outside 0 to 365 days. | Refuses. | A message names the rows or the day field. |
 | Stagnation zero, negative, not a number, or over 720 hours. | Refuses. | A message names the row. |
-| Result not a number, `ND`, or `<DL`; detection limit not positive, not a number, or outside `1.0e-6` to `1.8e+6 µg/L`; `<x` that disagrees with the detection limit; result above `1.8e+6 µg/L`. | Refuses. | A message names the row and the limit. |
+| A result that is not a number, `ND`, or `<DL`; a detection limit that is not positive or a number, or is outside `1.0e-6` to `1.8e+6 µg/L`; `<x` that disagrees with the detection limit; a result above `1.8e+6 µg/L`. | Refuses. | A message names the row and the limit. |
 | Empty table. | Refuses. | A message asks for at least one row or a CSV import. |
+| No row is sampled (every row is a flush only). | Refuses. | A message says at least one row must have a lab result (sampled). |
+| A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
-| Only one row in the table. | Warns and runs. | A warning says there are fewer than 3 detected results. |
+| Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
 | Lab noise estimate is on with fewer than 3 detected results. | Runs with sigma fixed at 0.15. The switch stays on. | A warning says `NOISE OPTION NOT USED` and gives the count. Step 3 and the export show it. |
 | Larger history ensemble is on with fewer than 3 tests that have lab results. | Runs with the default 300x90 ensemble. The switch stays on. | A warning says `LARGER ENSEMBLE OPTION NOT USED` and gives the count. Step 3 and the export show it. |
 | Flow ramp is on and the detected results do not rise, with idle gaps. | Still runs the four-case mixture; it is not blocked. | A warning says `RAMP OPTION LIMIT` and says the ramp option has no falling case. Step 3 and the export show it. |
-| The protocol was a one-time batch soak, or the outer wall is sealed. | No switch exists for batch exposure or a sealed outer wall. The app keeps the held-exposure + sink-wall default. | No option message; these remain limitations. Ask an engineer or get another lab test. |
-| Result below its own detection limit (including a very small value such as `1e-300`). | Warns and runs. | A message says it is treated as a non-detect (censored below the limit), not a measured value. |
+| Forecast day is too soon for any new test to finish 3 days before it. | Runs with a forecast and no plan. | A warning says `NO ROOM FOR NEW TESTS` and asks you to move the forecast day later. Step 3 and the export show it. |
+| Forecast day is more than 120 days after the latest test. | Runs. | A warning says `LONG HORIZON` and notes that the model assumes the line stays stagnant for the whole time. Step 3 and the export show it. |
+| The protocol was a one-time batch soak, or the outer wall is sealed. | No switch exists for batch exposure or a sealed outer wall. The app keeps the held-exposure + sink-wall default. | Every run shows the `MODEL LIMIT` line in step 3 and the export: no switch adds batch exposure or a sealed outer wall. Ask an engineer or get another lab test. |
+| Result below its own detection limit (including a very small value such as `1e-300`). | Warns and runs. | A message says it is treated as a non-detect (censored below the limit), not a measured value. If all results are non-detects, a further warning says a non-detect is not proof of absence. |
 | Large result inside the hard limit, up to `1.8e+6 µg/L`. | Runs with warnings. | The results show solver warnings, such as model mismatch or posterior edge warnings. |
 | Lab budget 0. | Runs with a note. | The plan says the lab budget is 0, so no test is recommended. |
 | Units switched after data are entered. | Warns, unticks the confirmation, and asks you to confirm again. No hard block. | A note says numbers were not converted, and the confirmation step appears again. After you confirm again, the run uses the numbers as typed. |
@@ -224,8 +228,8 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 95 seconds.
-Last run on 20 December 2026: 367 passed, 2 xfailed, 1 warning.
+The full suite takes about 110 seconds.
+Last run on 20 December 2026: 368 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 

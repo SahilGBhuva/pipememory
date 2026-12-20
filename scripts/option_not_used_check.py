@@ -209,8 +209,9 @@ def run():
                 f"{agg[('sealed_outer', 'defaults')]['cov90']:.0%} of sealed-wall truths; all options on covered "
                 f"{agg[('batch_exposure', 'all_options')]['cov90']:.0%} and "
                 f"{agg[('sealed_outer', 'all_options')]['cov90']:.0%}."),
-        after=("No switch was removed and no switch was added. Still no batch or sealed option, so no option-specific "
-               "message was added. Batch/sealed remain limitations, not app switches."),
+        after=("No switch was removed and no switch was added. Still no batch or sealed option; every run now shows "
+               "the general MODEL LIMIT line in step 3 and the export, which says no switch adds batch exposure or a "
+               "sealed outer pipe wall. Batch/sealed remain limitations, not app switches."),
     )
 
     out["runtime_s"] = round(time.perf_counter() - t0, 2)
@@ -260,9 +261,9 @@ def _markdown(o):
       f"(structures: {_yn(r['has_structures'])}); warning added in step 3: {_yn(r['message_in_step3'])} and export: "
       f"{_yn(r['message_in_export'])}; absent on short series: {_yn(r['warning_absent_on_short_series'])} | RAMP OPTION LIMIT |")
     b = o["batch_sealed"]
-    A(f"| Batch exposure | Batch soak truth (no switch exists) | {b['before']} | {b['after']} | No option exists |")
+    A(f"| Batch exposure | Batch soak truth (no switch exists) | {b['before']} | {b['after']} | MODEL LIMIT |")
     A(f"| Sealed outer wall | Sealed outer wall truth (no switch exists) | Same as above: no sealed switch; default model ran. | "
-      f"{b['after']} | No option exists |")
+      f"{b['after']} | MODEL LIMIT |")
     A("")
     A("Batch and sealed simulated coverage is from the saved `results/summary_matrix.json` (100 truths per scenario): "
       f"batch default {b['batch_default_cov90']:.2f}, all options {b['batch_all_options_cov90']:.2f}; sealed default "
@@ -300,15 +301,20 @@ def _markdown(o):
     A("")
     A(f"> {m['ramp_limit']}")
     A("")
+    A("**General model limit (every run):**")
+    A("")
+    A(f"> {S.MODEL_LIMIT_LINE}")
+    A("")
     A("## Export and live browser check")
     A("")
-    A("The live browser run used 2 back-to-back rows (`0 d / 72 h / 12.0 ug/L`, `3 d / 72 h / 6.0 ug/L`), wall "
-      "0.6 cm, wall/noise/large/ramp switches on, budget 0 and forecast day 40. Step 3 showed all six warnings "
+    A("The earlier live browser run used 2 back-to-back rows (`0 d / 72 h / 12.0 ug/L`, `3 d / 72 h / 6.0 ug/L`), wall "
+      "0.6 cm, wall/noise/large/ramp switches on, budget 0 and forecast day 40. Step 3 showed all six option warnings "
       "together, including the soak block, wall, noise and larger-ensemble messages. The UI export was triggered "
       "and the returned Markdown contained the soak, wall, noise and larger-ensemble lines. Screenshots: "
       "`screenshots/option-messages-390.png` (390 px), `screenshots/option-messages-1280.png` (1280 px) and "
       "`screenshots/option-messages-export-1280.png` (export at 1280 px). The ramp-limit line was checked through "
-      "the service/API and tests, not in those three pictures.")
+      "the service/API and tests, not in those three pictures. Every run now also shows the general MODEL LIMIT "
+      "line in step 3 and the export (checked through the service/API and tests).")
     A("")
     A("## Case details from this script")
     A("")

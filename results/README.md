@@ -21,6 +21,8 @@ true answers inside the app's 90% forecast range; the target is 90%.
 
 Where no switch helps: sealed outer wall, batch exposure, back-to-back tests with no gap, and model
 mismatch. For these, get another lab test, measure the wall or check the pipe and flush history instead.
+Every run also shows a general `MODEL LIMIT` line in step 3 and the export: no switch adds batch exposure or a
+sealed outer pipe wall.
 `results/option_not_used_check.md` lists the failure case for every switch, the before/after behaviour and the
 exact not-used messages.
 See `results/all_five_misses.md` for the miss split, `results/bias_study.md` for the bias check and `results/summary.md` for the full evidence.
