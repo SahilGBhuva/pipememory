@@ -547,6 +547,37 @@ class FitDiagnostics:
 
 
 EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
+# Wall-edge warning: the middle 90% interval must touch a clamp limit (outer 5% of the log span) AND the
+# middle estimate must sit within 0.15x of that same limit. This replaced the old rule that warned whenever the
+# interval came near either limit, which fired on every wall-study case (including all nominal walls).
+WALL_LIMIT_TOUCH = 0.05
+WALL_MEDIAN_BAND = 0.15
+WALL_EDGE_PREFIX = "WALL RESULT NEAR THE EDGE OF THE RANGE"
+
+
+def wall_edge_warning(q05: float, q50: float, q95: float, lo: float, hi: float,
+                      touch_band: float = WALL_LIMIT_TOUCH, median_band: float = WALL_MEDIAN_BAND):
+    """Return the wall-edge warning for quantiles of the wall factor, or None when the wall is not stuck.
+
+    A warning needs two conditions on the same limit: the 90% interval tail touches the outer ``touch_band``
+    of the log clamp range, and the median sits within ``median_band`` of that limit (in wall-factor units).
+    """
+    if hi <= lo or q95 < q05:
+        return None
+    a_w, b_w = np.log(lo), np.log(hi)
+    u05 = (np.log(max(q05, 1e-12)) - a_w) / (b_w - a_w)
+    u95 = (np.log(max(q95, 1e-12)) - a_w) / (b_w - a_w)
+    near_lo = bool(u05 <= touch_band and q50 <= lo + median_band)
+    near_hi = bool(u95 >= 1.0 - touch_band and q50 >= hi - median_band)
+    if not (near_lo or near_hi):
+        return None
+    where = "both limits" if near_lo and near_hi else ("the lower limit" if near_lo else "the upper limit")
+    return (
+        f"{WALL_EDGE_PREFIX}: the middle 90% of the wall estimates runs from "
+        f"{q05:.2f}× to {q95:.2f}× the wall you entered, with the middle estimate at {q50:.2f}× stuck near "
+        f"{where} of the {lo:g}× to {hi:g}× range. The entered wall may be off. The estimate stays close to the "
+        "wall you entered, so a wrong wall entry gives a wrong result. Check the wall thickness before relying "
+        "on the forecast.")
 
 
 def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
@@ -654,19 +685,10 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
         lo_w, hi_w = ens.wall_factor_range
         wp = w.sum(axis=1)
         wp = wp / wp.sum()
-        q05_w, q95_w = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.95)))
-        a_w, b_w = np.log(lo_w), np.log(hi_w)
-        u05 = (np.log(max(q05_w, 1e-12)) - a_w) / (b_w - a_w)
-        u95 = (np.log(max(q95_w, 1e-12)) - a_w) / (b_w - a_w)
-        near_lo, near_hi = bool(u05 <= EDGE_BAND), bool(u95 >= 1.0 - EDGE_BAND)
-        if near_lo or near_hi:
-            where = "both limits" if near_lo and near_hi else ("the lower limit" if near_lo else "the upper limit")
-            warns.append(
-                f"WALL RESULT NEAR THE EDGE OF THE RANGE: the middle 90% of the wall estimates runs from "
-                f"{q05_w:.2f}× to {q95_w:.2f}× the wall you entered, close to {where} of the "
-                f"{lo_w:g}× to {hi_w:g}× range. The entered wall may be off. The estimate stays close to the wall "
-                "you entered, so a wrong wall entry gives a wrong result. Check the wall thickness before relying "
-                "on the forecast.")
+        q05_w, q50_w, q95_w = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.5, 0.95)))
+        msg = wall_edge_warning(q05_w, q50_w, q95_w, lo_w, hi_w)
+        if msg is not None:
+            warns.append(msg)
     if obs and ens.struct is not None:
         sp = structure_posterior(ens)
         prior_default = float(np.mean(ens.struct == 0))

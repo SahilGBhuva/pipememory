@@ -14,7 +14,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
-from src.inference.ensemble import StagnationTest, update, weighted_quantiles
+from src.inference.ensemble import (WALL_LIMIT_TOUCH, WALL_MEDIAN_BAND, StagnationTest, update,
+                                    wall_edge_warning, weighted_quantiles)
 from src.optimization.design import Designer
 from webapp import service as S
 
@@ -194,31 +195,48 @@ def test_wall_uncertain_stays_near_entered_wall_on_real_epa_case():
     assert r["geometry"]["wall_uncertain"] is True and r["geometry"]["wall_cm"] == 0.239
     assert any("between 0.8 and 1.25 times" in a for a in r["assumptions"])
     assert any("wrong wall entry gives a wrong result" in a for a in r["assumptions"])
+    assert any("cannot rescue a wall typed far wrong" in a for a in r["assumptions"])
     q = r["qoi"]["quantiles"]
     assert q["q05"] <= 2804.0 <= q["q95"]  # measured day-27 truth 2.804 mg/L stays inside
 
 
-def test_wall_uncertain_warns_when_wall_result_nears_clamp_edge():
-    """Huang 2018 wall-only fit puts the upper end of the 90% wall interval near the 1.25x clamp; warn."""
+def test_wall_edge_warning_needs_limit_touch_and_stuck_median():
+    """Warn only when the 90% interval touches a limit AND the median sits within the band of that limit."""
+    assert WALL_LIMIT_TOUCH == 0.05 and WALL_MEDIAN_BAND == 0.15
+    # Wide interval near both edges but median centred: no warning (nominal-wall case).
+    assert wall_edge_warning(0.819, 0.993, 1.220, 0.8, 1.25) is None
+    assert wall_edge_warning(0.843, 0.969, 1.221, 0.8, 1.25) is None  # Huang 2018 wall-only fit
+    # Interval touches upper limit, median not near it: no warning.
+    assert wall_edge_warning(0.82, 1.02, 1.24, 0.8, 1.25) is None
+    # Simulated wrong-wall rows with median near the touched lower limit: warn.
+    for q05, q50, q95 in ((0.807, 0.936, 1.216), (0.801, 0.876, 1.201), (0.801, 0.930, 1.211)):
+        w = wall_edge_warning(q05, q50, q95, 0.8, 1.25)
+        assert w is not None
+        assert w.startswith("WALL RESULT NEAR THE EDGE OF THE RANGE:")
+        assert "with the middle estimate at" in w and "the lower limit of the 0.8× to 1.25× range" in w
+        assert "The entered wall may be off." in w
+        assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in w
+    # Upper-limit trigger speaks about the upper limit.
+    w = wall_edge_warning(0.85, 1.12, 1.24, 0.8, 1.25)
+    assert w is not None and "stuck near the upper limit" in w
+
+
+def test_wall_uncertain_warning_quiet_when_median_stays_centred():
+    """Huang 2018 wall-only fit has a wide wall interval but a centred median; the narrowed rule stays quiet."""
     rows = huang_hdpe_rows()
-    off = S.custom_analyze(rows, **HUANG_KW)
     on = S.custom_analyze(rows, **HUANG_KW, wall_uncertain=True)
-    assert not any(w.startswith("WALL RESULT NEAR THE EDGE") for w in off["diagnostics"]["warnings"])
-    hits = [w for w in on["diagnostics"]["warnings"] if w.startswith("WALL RESULT NEAR THE EDGE")]
-    assert len(hits) == 1
-    w = hits[0]
-    assert "The entered wall may be off." in w
-    assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in w
-    assert "the upper limit of the 0.8× to 1.25× range" in w
+    assert not any(w.startswith("WALL RESULT NEAR THE EDGE") for w in on["diagnostics"]["warnings"])
     md = S.export_markdown(on)
-    assert "WARNING: WALL RESULT NEAR THE EDGE OF THE RANGE" in md
+    assert "WARNING: WALL RESULT NEAR THE EDGE OF THE RANGE" not in md
 
 
 def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
     assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
     assert "The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result." in js
-    assert "If the wall result sits near the edge of this range, the app warns that the entered wall may be off." in js
+    assert "The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong." in js
+    assert "If the wall result is stuck at the limit of this range, the app warns that the entered wall may be off." in js
+    assert "If the wall result sits near the edge of this range, the app warns that the entered wall may be off." not in js
     assert "0.25× to 3×" not in js and "0.25–3×" not in js
     assert "wall drawn 0.8×–1.25× entered" in js
     assert "A high noise estimate can also mean the model fits your data badly" in js

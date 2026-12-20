@@ -36,7 +36,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.inference.ensemble import WALL_UNCERTAINTY_SPAN, Prior, build_ensemble, update, weighted_quantiles  # noqa: E402
+from src.inference.ensemble import (WALL_LIMIT_TOUCH, WALL_MEDIAN_BAND, WALL_UNCERTAINTY_SPAN, Prior,  # noqa: E402
+                                    build_ensemble, update, wall_edge_warning, weighted_quantiles)
 from src.optimization.design import baseline_uniform  # noqa: E402
 from src.physics.pipe_wall import PipeGeometry  # noqa: E402
 from src.validation import benchmark as bm  # noqa: E402
@@ -74,10 +75,11 @@ def run(args):
         wp = w.sum(axis=1)
         wp = wp / wp.sum()
         q05, q50, q95 = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.5, 0.95)))
+        edge_warn = wall_edge_warning(q05, q50, q95, LO, HI) if span else None
         rows.append(dict(truth=k, wall=wall, ensemble=name, regime="in_prior",
                          mismatch_flag=d.mismatch,
-                         range_flag=any("edge of the" in ww for ww in d.warnings),
-                         any_flag=bool(d.mismatch or any("edge of the" in ww for ww in d.warnings)),
+                         range_flag=edge_warn is not None,
+                         any_flag=bool(d.mismatch or edge_warn is not None),
                          ess=float(d.ess),
                          wall_q05=q05, wall_q50=q50, wall_q95=q95,
                          wall_covered90=bool(q05 - 1e-12 <= wall <= q95 + 1e-12),
@@ -86,16 +88,46 @@ def run(args):
     return rows
 
 
+def _edge_flags(q05, q50, q95, touch_band=WALL_LIMIT_TOUCH, median_band=WALL_MEDIAN_BAND):
+    return wall_edge_warning(q05, q50, q95, LO, HI, touch_band=touch_band, median_band=median_band) is not None
+
+
+def _band_counts(df, median_band):
+    u = df[df.ensemble == "uncertain_wall"]
+    out = {}
+    for name, mask in (("nominal", u.wall == 1.0), ("wrong", u.wall != 1.0)):
+        s = u[mask]
+        flags = [_edge_flags(a, b, c, median_band=median_band)
+                 for a, b, c in zip(s.wall_q05, s.wall_q50, s.wall_q95)]
+        out[name] = (int(sum(flags)), len(flags))
+    return out
+
+
 def main():
     t0 = time.time()
-    jobs = [(w, k) for w in WALL_FACTORS for k in range(N_TRUTHS)]
-    rows = []
-    with ProcessPoolExecutor(max_workers=6) as ex:
-        for r in ex.map(run, jobs, chunksize=2):
-            rows.extend(r)
-    df = pd.DataFrame(rows)
     out = ROOT / "results"
-    df.to_csv(out / f"wall_uncertainty_option_{TAG}_rows.csv", index=False)
+    rows_path = out / f"wall_uncertainty_option_{TAG}_rows.csv"
+    reuse = "--reuse" in sys.argv[1:]
+    if reuse and rows_path.exists():
+        df = pd.read_csv(rows_path)
+        prev = json.loads((out / f"wall_uncertainty_option_{TAG}.json").read_text()) if (out /
+                f"wall_uncertainty_option_{TAG}.json").exists() else {}
+        rt = float(prev.get("runtime_s", 0.0))
+        u = df.ensemble == "uncertain_wall"
+        df.loc[u, "range_flag"] = [_edge_flags(a, b, c) for a, b, c in zip(
+            df.loc[u, "wall_q05"], df.loc[u, "wall_q50"], df.loc[u, "wall_q95"])]
+        df.loc[~u, "range_flag"] = False
+        df["range_flag"] = df["range_flag"].astype(bool)
+        df["any_flag"] = df["mismatch_flag"].astype(bool) | df["range_flag"]
+    else:
+        jobs = [(w, k) for w in WALL_FACTORS for k in range(N_TRUTHS)]
+        rows = []
+        with ProcessPoolExecutor(max_workers=6) as ex:
+            for r in ex.map(run, jobs, chunksize=2):
+                rows.extend(r)
+        df = pd.DataFrame(rows)
+        rt = time.time() - t0
+    df.to_csv(rows_path, index=False)
     agg = df.groupby(["wall", "ensemble"]).agg(
         n=("truth", "size"), coverage90=("covered90", "mean"), mean_width90_log=("width90_log", "mean"),
         mean_abs_err_log_qoi=("abs_err_log_qoi", "mean"), any_flag=("any_flag", "mean"),
@@ -104,14 +136,60 @@ def main():
         n=("truth", "size"), wall_covered90=("wall_covered90", "mean"),
         mean_wall_q05=("wall_q05", "mean"), median_wall_q50=("wall_q50", "median"),
         mean_wall_q95=("wall_q95", "mean"), mean_wall_abs_err_log=("wall_abs_err_log", "mean")).reset_index()
-    rt = time.time() - t0
+    base = agg[agg.ensemble == "fixed_nominal"].set_index("wall")
+    unc = agg[agg.ensemble == "uncertain_wall"].set_index("wall")
+    gain_rows = []
+    for w, label, gain in (
+            (1.0, "Nominal control, x1.0 (inside clamp)", "Nothing: baseline kept"),
+            (0.5, "Half wall, x0.5 (outside clamp)", "Nothing: within noise"),
+            (0.35, "Third wall, x0.35 (outside clamp)", "Nothing"),
+            (2.5, "Thick wall, x2.5 (outside clamp)", "Nothing: slightly worse")):
+        b, u = base.loc[w], unc.loc[w]
+        delta = int(round((u.coverage90 - b.coverage90) * N_TRUTHS))
+        cov = f"{b.coverage90:.3f} -> {u.coverage90:.3f}"
+        if delta:
+            cov += f" ({delta:+d} truth{'s' if abs(delta) != 1 else ''} of 30)"
+        gain_rows.append(dict(case=label, coverage=cov, real_gain=gain,
+                              width_fixed=float(b.mean_width90_log), width_uncertain=float(u.mean_width90_log),
+                              abs_err_fixed=float(b.mean_abs_err_log_qoi),
+                              abs_err_uncertain=float(u.mean_abs_err_log_qoi)))
+    gain_rows.extend([
+        dict(case="Small wall error inside 0.8-1.25x but not x1.0", coverage="Not tested separately",
+             real_gain="No measured gain; only possible small help"),
+        dict(case="Thicker-wall all-options matrix row, true x1.62 (0.5 cm)",
+             coverage="All options 0.92 vs 0.88 for flow-ramp + large",
+             real_gain="Nothing from the wall option: true wall is outside the clamp; all options also adds "
+                       "adaptive sigma")])
+    # Old rule (before 2026-12-20 narrowing): warn whenever q05 or q95 enters the outer 10% of the log span.
+    u_all = df[df.ensemble == "uncertain_wall"]
+    old_flag = []
+    for a, c in zip(u_all.wall_q05, u_all.wall_q95):
+        u05 = (np.log(max(a, 1e-12)) - np.log(LO)) / (np.log(HI) - np.log(LO))
+        u95 = (np.log(max(c, 1e-12)) - np.log(LO)) / (np.log(HI) - np.log(LO))
+        old_flag.append(u05 <= 0.10 or u95 >= 0.90)
+    old_s = pd.Series(old_flag, index=u_all.index)
+    old_counts = dict(nominal=(int(old_s[u_all.wall == 1.0].sum()), int((u_all.wall == 1.0).sum())),
+                      wrong=(int(old_s[u_all.wall != 1.0].sum()), int((u_all.wall != 1.0).sum())))
+    band_rows = []
+    for bband in (0.10, 0.15, 0.20):
+        c = _band_counts(df, bband)
+        band_rows.append(dict(median_band=bband, nominal_warned=c["nominal"][0], nominal_n=c["nominal"][1],
+                              false_alarm_rate=c["nominal"][0] / c["nominal"][1],
+                              wrong_warned=c["wrong"][0], wrong_n=c["wrong"][1],
+                              missed_rate=1.0 - c["wrong"][0] / c["wrong"][1]))
+    kept = next(r for r in band_rows if abs(r["median_band"] - WALL_MEDIAN_BAND) < 1e-12)
+    kept_flags = pd.Series([_edge_flags(a, b, c) for a, b, c in zip(
+        u_all.wall_q05, u_all.wall_q50, u_all.wall_q95)], index=u_all.index)
+    by_wall = {f"x{w:g}": int(kept_flags[u_all.wall == w].sum()) for w in WALL_FACTORS if w != 1.0}
     (out / f"wall_uncertainty_option_{TAG}.json").write_text(json.dumps(
         dict(aggregate=agg.to_dict(orient="records"), wall_recovery=rec.to_dict(orient="records"),
              runtime_s=rt, seed=SEED, n_truths=N_TRUTHS, wall_factors=list(WALL_FACTORS),
-             wall_span=[LO, HI], n_phys=N_PHYS, n_conc=N_CONC, note="single-ensemble app option; NOT the structural mixture"),
+             wall_span=[LO, HI], n_phys=N_PHYS, n_conc=N_CONC,
+             note="single-ensemble app option; NOT the structural mixture",
+             gain_table=gain_rows,
+             edge_warning=dict(touch_band=WALL_LIMIT_TOUCH, median_band=WALL_MEDIAN_BAND,
+                               old_rule=old_counts, band_tests=band_rows, kept=kept, kept_by_wrong_wall=by_wall)),
         indent=1, default=float))
-    base = agg[agg.ensemble == "fixed_nominal"].set_index("wall")
-    unc = agg[agg.ensemble == "uncertain_wall"].set_index("wall")
     L = ["# The app's uncertain-wall option: simulated coverage and wall-thickness recovery (L17 follow-up)", "",
          f"Generated by `scripts/wall_uncertainty_option.py` (seed {SEED}, {N_TRUTHS} truths per wall thickness, "
          f"runtime {rt:.0f} s). **All truths simulated [SYN].**", "",
@@ -162,7 +240,32 @@ def main():
          "True walls outside that span (0.35, 0.5 and 2.5 here) cannot be covered by this option.", "",
          rec.round(3).to_markdown(index=False), "",
          "**How to read:** the option changes only the wall thickness in one structure; it adds no structure "
-         "mixture, no batch exposure and no flowing use. All numbers are simulated, not field or lab evidence.", ""]
+         "mixture, no batch exposure and no flowing use. All numbers are simulated, not field or lab evidence.", "",
+         "## Measured gain under the clamp (all rows simulated [SYN])", "",
+         "No tested case gets a real gain from `wall_uncertain` under the 0.8-1.25x clamp. A real gain here "
+         "means more than one extra covered truth in 30.", "",
+         "| Case (true wall vs entered wall) | 90% coverage, fixed -> `wall_uncertain` | Real gain? |",
+         "|---|---|---|",
+         *[f"| {r['case']} | {r['coverage']} | {r['real_gain']} |" for r in gain_rows], "",
+         "Under this clamp the wall option gives no measured gain in any tested case. The data barely narrow "
+         "the wall, so the option stays near the fixed-wall baseline and cannot reach wrong walls outside the clamp.", "",
+         "## Edge-warning band test (all rows simulated [SYN])", "",
+         f"Old rule: warning fired on {old_counts['nominal'][0]}/{old_counts['nominal'][1]} nominal-wall cases and "
+         f"{old_counts['wrong'][0]}/{old_counts['wrong'][1]} wrong-wall cases. New rule: the middle 90% of wall "
+         f"estimates must touch a clamp limit (outer {WALL_LIMIT_TOUCH:.0%} of the log range) and the median must sit "
+         "within a band of that same limit.", "",
+         "| Median band around limit | Nominal warned | False-alarm rate | Wrong-wall warned | Missed rate |",
+         "|---|---:|---:|---:|---:|",
+         *[f"| {r['median_band']:.2f}x | {r['nominal_warned']}/{r['nominal_n']} | "
+           f"{r['false_alarm_rate']:.1%} | {r['wrong_warned']}/{r['wrong_n']} | {r['missed_rate']:.1%} |"
+           for r in band_rows], "",
+         f"Kept band: **{WALL_MEDIAN_BAND:g}x**. False-alarm rate **{kept['false_alarm_rate']:.1%}** "
+         f"({kept['nominal_warned']}/{kept['nominal_n']} nominal); missed rate **{kept['missed_rate']:.1%}** "
+         f"({kept['wrong_n'] - kept['wrong_warned']}/{kept['wrong_n']} wrong-wall). It warns on "
+         f"{kept['wrong_warned']}/{kept['wrong_n']} wrong-wall cases "
+         f"({', '.join(f'{k}: {v}/30' for k, v in by_wall.items())}). The old rule warned on all 120. "
+         "Most wrong-wall cases are missed because the median wall estimate stays near 1.0 even when the true "
+         "wall is wrong; a median-near-limit rule cannot separate them. Silence is not proof the wall is right.", ""]
     (out / f"wall_uncertainty_option_{TAG}.md").write_text("\n".join(L) + "\n")
     print(agg.round(3).to_string())
     print(rec.round(3).to_string())

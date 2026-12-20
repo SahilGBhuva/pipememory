@@ -12,8 +12,11 @@ No default changed, no new setting added, and no PR merged.
 > (4,200 simulated fits; all rows simulated [SYN]). The dedicated wall-option study was rerun with the same
 > clamp: `results/wall_uncertainty_option_0.80-1.25.md` (coverage is now close to the fixed-wall baseline,
 > because walls far outside 0.8-1.25x cannot be reached). The app now says plainly that the wall estimate
-> stays close to the entered wall and warns when the wall estimates near the clamp edge. See
-> `results/real_data_check.md` for the real-lab after-fix numbers. All defaults are unchanged.
+> stays close to the entered wall and that the switch mostly helps only when the wall you entered is close
+> to the real wall. It warns only when the middle 90% wall interval touches a clamp limit and the middle
+> estimate sits within 0.15x of that limit: on the simulated wall study this warns on 0/30 nominal-wall and
+> 4/90 wrong-wall cases (false-alarm rate 0%, missed rate 95.6%). See `results/real_data_check.md` for the
+> real-lab after-fix numbers. All defaults are unchanged.
 
 - Matrix run: `scripts/summary_matrix.py`, 4,200 fits, 239 s. Raw rows: `results/summary_matrix_rows.csv`;
   numbers: `results/summary_matrix.json`.
@@ -111,7 +114,7 @@ flow-ramp + large is not wall recovery. All-five remains below 0.90 even with ev
 
 | Option (checkbox) | What problem it fixes | Which case it fixes | Measured gain (90% coverage unless noted) | Speed cost on the example | Default |
 |---|---|---|---|---|---|
-| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | Only near-correct walls within 0.8-1.25x; wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
+| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | No tested case gives a real gain under the clamp (table below); wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
 | `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. MODEL MISMATCH is still checked at the starting noise level, so mismatch now shows in 0.26 of 2x-noise, 0.55 of flowing-use and 0.59 of all-five paired truths (0 before; coverage unchanged). Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
 | `large_ensemble` — **Use a larger history ensemble (900x270 instead of 300x90)** | Fixed 300x90 prior loses resolution as the posterior narrows; also the main cause of the control drop after the plan. | `well_specified` (control and after-plan control); mild gain on wall, sealed, batch and flow. | Matrix: control 0.88 -> 0.91, batch 0.86 -> 0.90, wall 0.83 -> 0.86, sealed 0.80 -> 0.81, flow 0.27 -> 0.38, noise unchanged 0.63, all-five 0.37 -> 0.38. Control width 0.354 -> 0.359 (+1.4%), abs error 0.090 -> 0.092. After-plan control (500 truths, off otherwise) 0.856 -> 0.874. | 487.4 vs 58.6 ms forecast-only warm (about 8x); 1.51 vs 1.13 s with plan; cold 1.06 vs 0.26 s. | Off |
 | `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; flow with adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
@@ -119,6 +122,24 @@ flow-ramp + large is not wall recovery. All-five remains below 0.90 even with ev
 
 All five options are off by default. `flow_ramp` replaces `flow_uncertain` when both are on. `wall_uncertain`
 and `flow_ramp` combine with adaptive sigma and the larger ensemble (the all-options block above).
+
+### Measured gain from `wall_uncertain` under the clamp (all rows simulated [SYN])
+
+No tested case gets a real gain from `wall_uncertain` under the 0.8-1.25x clamp. A real gain means more than
+one extra covered truth in 30.
+
+| Case (true wall vs entered wall) | 90% coverage, fixed -> `wall_uncertain` | Real gain? |
+|---|---|---|
+| Nominal control, x1.0 (inside clamp) | 0.900 -> 0.900 | Nothing: baseline kept |
+| Half wall, x0.5 | 0.500 -> 0.533 (+1 truth of 30) | Nothing: within noise |
+| Third wall, x0.35 | 0.400 -> 0.400 | Nothing |
+| Thick wall, x2.5 | 0.900 -> 0.867 (-1 truth of 30) | Nothing: slightly worse |
+| Small wall error inside 0.8-1.25x but not x1.0 | Not tested separately | No measured gain; only possible small help |
+| Thicker-wall all-options matrix row, true x1.62 (0.5 cm) | All options 0.92 vs 0.88 for flow-ramp + large | Nothing from the wall option: true wall is outside the clamp; all options also adds adaptive sigma |
+
+Under this clamp the wall option gives no measured gain in any tested case. The data barely narrow the wall,
+so the option stays near the fixed-wall baseline. The wall-range edge warning also misses most wrong-wall
+cases (86/90); silence is not proof the entered wall is right.
 
 ### Speed measured on the same custom example
 
@@ -193,9 +214,10 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **323 passed, 2 xfailed** (84.40 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. This update reran the matrix with the
-  0.8-1.25x wall span and made the wall option text and warning honest in the app.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **324 passed, 2 xfailed** (86.30 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. This update narrowed the wall-edge warning
+  (median band 0.15x; false-alarm rate 0%, missed rate 95.6% on the simulated wall study), added the plain
+  option-text line about wrong walls, and recorded the no-gain table in this report and the limitations register.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
@@ -205,11 +227,11 @@ paragraph is long (five lines at this width), but each sentence has one idea and
   true walls at x0.35, x0.5, x1.62 and x2.5 are outside it.
 - **Decision needed:** (1) keep every option off by default, or make any option a default (recommendations
   above are situation-based, not a default change); (2) whether the wall clamp tradeoff is acceptable: wrong
-  walls outside 0.8-1.25x get no real gain, and the data barely narrow the wall inside the clamp; (3) whether
-  the remaining under-coverage (noise 0.85-0.89, all-five 0.81, flow below 0.90 without ramp+large) is
-  acceptable or needs more lab results or wider intervals; (4) whether to merge any PR in the chain or keep
-  them open. `flow_uncertain` and `flow_ramp` both exist and ramp overrides flow; whether to keep both visible
-  is your call.
+  walls outside 0.8-1.25x get no real gain, the data barely narrow the wall inside the clamp, and the narrowed
+  edge warning misses 86/90 wrong-wall cases (false-alarm rate 0%); (3) whether the remaining under-coverage
+  (noise 0.85-0.89, all-five 0.81, flow below 0.90 without ramp+large) is acceptable or needs more lab results
+  or wider intervals; (4) whether to merge any PR in the chain or keep them open. `flow_uncertain` and
+  `flow_ramp` both exist and ramp overrides flow; whether to keep both visible is your call.
 
 ## Sources
 

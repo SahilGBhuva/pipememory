@@ -7,7 +7,7 @@
    "coverage90": 0.4,
    "mean_width90_log": 0.3134002841105014,
    "mean_abs_err_log_qoi": 0.5193915659440662,
-   "any_flag": 0.5333333333333333,
+   "any_flag": 0.26666666666666666,
    "mismatch_flag": 0.26666666666666666,
    "mean_ess": 45.28170513223165
   },
@@ -18,7 +18,7 @@
    "coverage90": 0.4,
    "mean_width90_log": 0.31830079864946015,
    "mean_abs_err_log_qoi": 0.52325064397234,
-   "any_flag": 0.5,
+   "any_flag": 0.26666666666666666,
    "mismatch_flag": 0.26666666666666666,
    "mean_ess": 43.58516691636818
   },
@@ -29,7 +29,7 @@
    "coverage90": 0.5,
    "mean_width90_log": 0.3465110483248481,
    "mean_abs_err_log_qoi": 0.3143190243166749,
-   "any_flag": 0.3,
+   "any_flag": 0.13333333333333333,
    "mismatch_flag": 0.13333333333333333,
    "mean_ess": 65.52029084921371
   },
@@ -40,7 +40,7 @@
    "coverage90": 0.5333333333333333,
    "mean_width90_log": 0.3579091226471329,
    "mean_abs_err_log_qoi": 0.30481952287033864,
-   "any_flag": 0.3,
+   "any_flag": 0.2,
    "mismatch_flag": 0.13333333333333333,
    "mean_ess": 62.10850948145654
   },
@@ -51,7 +51,7 @@
    "coverage90": 0.9,
    "mean_width90_log": 0.35661735912258635,
    "mean_abs_err_log_qoi": 0.08387814394346299,
-   "any_flag": 0.16666666666666666,
+   "any_flag": 0.0,
    "mismatch_flag": 0.0,
    "mean_ess": 72.55151633540342
   },
@@ -62,7 +62,7 @@
    "coverage90": 0.9,
    "mean_width90_log": 0.3608374009459201,
    "mean_abs_err_log_qoi": 0.08512464170732738,
-   "any_flag": 0.13333333333333333,
+   "any_flag": 0.0,
    "mismatch_flag": 0.0,
    "mean_ess": 75.6057171545426
   },
@@ -73,7 +73,7 @@
    "coverage90": 0.9,
    "mean_width90_log": 0.3548629949523169,
    "mean_abs_err_log_qoi": 0.07611597951372524,
-   "any_flag": 0.13333333333333333,
+   "any_flag": 0.0,
    "mismatch_flag": 0.0,
    "mean_ess": 76.5816486897516
   },
@@ -84,7 +84,7 @@
    "coverage90": 0.8666666666666667,
    "mean_width90_log": 0.3706489392866408,
    "mean_abs_err_log_qoi": 0.08022483119427837,
-   "any_flag": 0.13333333333333333,
+   "any_flag": 0.06666666666666667,
    "mismatch_flag": 0.0,
    "mean_ess": 79.00428854473648
   }
@@ -186,5 +186,110 @@
  ],
  "n_phys": 300,
  "n_conc": 90,
- "note": "single-ensemble app option; NOT the structural mixture"
+ "note": "single-ensemble app option; NOT the structural mixture",
+ "gain_table": [
+  {
+   "case": "Nominal control, x1.0 (inside clamp)",
+   "coverage": "0.900 -> 0.900",
+   "real_gain": "Nothing: baseline kept",
+   "width_fixed": 0.35661735912258635,
+   "width_uncertain": 0.3608374009459201,
+   "abs_err_fixed": 0.08387814394346299,
+   "abs_err_uncertain": 0.08512464170732738
+  },
+  {
+   "case": "Half wall, x0.5 (outside clamp)",
+   "coverage": "0.500 -> 0.533 (+1 truth of 30)",
+   "real_gain": "Nothing: within noise",
+   "width_fixed": 0.3465110483248481,
+   "width_uncertain": 0.3579091226471329,
+   "abs_err_fixed": 0.3143190243166749,
+   "abs_err_uncertain": 0.30481952287033864
+  },
+  {
+   "case": "Third wall, x0.35 (outside clamp)",
+   "coverage": "0.400 -> 0.400",
+   "real_gain": "Nothing",
+   "width_fixed": 0.3134002841105014,
+   "width_uncertain": 0.31830079864946015,
+   "abs_err_fixed": 0.5193915659440662,
+   "abs_err_uncertain": 0.52325064397234
+  },
+  {
+   "case": "Thick wall, x2.5 (outside clamp)",
+   "coverage": "0.900 -> 0.867 (-1 truth of 30)",
+   "real_gain": "Nothing: slightly worse",
+   "width_fixed": 0.3548629949523169,
+   "width_uncertain": 0.3706489392866408,
+   "abs_err_fixed": 0.07611597951372524,
+   "abs_err_uncertain": 0.08022483119427837
+  },
+  {
+   "case": "Small wall error inside 0.8-1.25x but not x1.0",
+   "coverage": "Not tested separately",
+   "real_gain": "No measured gain; only possible small help"
+  },
+  {
+   "case": "Thicker-wall all-options matrix row, true x1.62 (0.5 cm)",
+   "coverage": "All options 0.92 vs 0.88 for flow-ramp + large",
+   "real_gain": "Nothing from the wall option: true wall is outside the clamp; all options also adds adaptive sigma"
+  }
+ ],
+ "edge_warning": {
+  "touch_band": 0.05,
+  "median_band": 0.15,
+  "old_rule": {
+   "nominal": [
+    30,
+    30
+   ],
+   "wrong": [
+    90,
+    90
+   ]
+  },
+  "band_tests": [
+   {
+    "median_band": 0.1,
+    "nominal_warned": 0,
+    "nominal_n": 30,
+    "false_alarm_rate": 0.0,
+    "wrong_warned": 1,
+    "wrong_n": 90,
+    "missed_rate": 0.9888888888888889
+   },
+   {
+    "median_band": 0.15,
+    "nominal_warned": 0,
+    "nominal_n": 30,
+    "false_alarm_rate": 0.0,
+    "wrong_warned": 4,
+    "wrong_n": 90,
+    "missed_rate": 0.9555555555555556
+   },
+   {
+    "median_band": 0.2,
+    "nominal_warned": 15,
+    "nominal_n": 30,
+    "false_alarm_rate": 0.5,
+    "wrong_warned": 40,
+    "wrong_n": 90,
+    "missed_rate": 0.5555555555555556
+   }
+  ],
+  "kept": {
+   "median_band": 0.15,
+   "nominal_warned": 0,
+   "nominal_n": 30,
+   "false_alarm_rate": 0.0,
+   "wrong_warned": 4,
+   "wrong_n": 90,
+   "missed_rate": 0.9555555555555556
+  },
+  "kept_by_wrong_wall": {
+   "x0.35": 0,
+   "x0.5": 2,
+   "x2.5": 2
+  }
+ }
 }
