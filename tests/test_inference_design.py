@@ -5,7 +5,7 @@ import pytest
 from src.inference.ensemble import (CONTINUOUS_WALL_STRUCTURES, SOAK, Prior, StagnationTest, build_ensemble,
                                     build_structural_ensemble, check_schedule, forecast, lab_chain_tests,
                                     normalise_obs, obs_loglik, parameter_marginals, predictive_summary,
-                                    structure_posterior, update)
+                                    structure_posterior, update, weighted_quantiles)
 from src.optimization.design import (Designer, baseline_conventional, baseline_max_concentration,
                                      baseline_max_variance, baseline_random, baseline_uniform, feasible)
 from src.physics.pipe_wall import (PipeGeometry, PipeState, WallModel, cm2s_to_cm2day, extraction_history,
@@ -203,6 +203,35 @@ def test_adaptive_sigma_raises_sigma_and_widens_the_interval_on_scattered_data()
     w1 = predictive_summary(e1, q)["quantiles"]
     w2 = predictive_summary(e2, q)["quantiles"]
     assert np.log(w2[0.95] / w2[0.05]) > np.log(w1[0.95] / w1[0.05])
+
+
+def test_adaptive_sigma_uses_leave_one_out_residuals():
+    """The residual estimate holds each detected result out, so it is not shrunk by the in-sample fit."""
+    e = _noise_ensemble()
+    obs = _scattered_obs(e, factor=0.3)
+    tests = [o[0] for o in obs]
+    P = e.unit_predict(tests)[:, None, :] * e.conc[None, :, None]
+    # Old in-sample estimate: each residual uses the fit that already includes that result.
+    ll = [obs_loglik(P[:, :, k], v, dl, SIGMA) for k, (_, v, dl) in enumerate(obs)]
+    total = sum(ll[1:], ll[0])
+    w = np.exp(total - total.max())
+    w /= w.sum()
+    r_in = np.array([np.log(v) - np.log(weighted_quantiles(P[:, :, k], w, [0.5])[0])
+                     for k, (_, v, _) in enumerate(obs)])
+    in_sample = float(np.sqrt(np.sum(r_in ** 2) / (len(r_in) - 1)))
+    # Manual leave-one-out estimate with the finite-sample adjustment.
+    r_loo = []
+    for k, (_, v, _) in enumerate(obs):
+        lw = total - ll[k]
+        wk = np.exp(lw - lw.max())
+        wk /= wk.sum()
+        med = weighted_quantiles(P[:, :, k], wk, [0.5])[0]
+        r_loo.append(np.log(v) - np.log(med))
+    r_loo = np.asarray(r_loo)
+    loo = float(np.sqrt(np.mean(r_loo ** 2)) * np.sqrt((len(r_loo) - 1) / len(r_loo)))
+    d = update(_noise_ensemble(), obs, SIGMA, adaptive_sigma=True)
+    assert d.sigma_used == pytest.approx(loo, rel=1e-9)
+    assert d.sigma_used > in_sample
 
 
 def test_adaptive_sigma_never_shrinks_and_needs_three_detections():

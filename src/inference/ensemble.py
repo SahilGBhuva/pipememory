@@ -476,21 +476,34 @@ def obs_loglik(pred: np.ndarray, value, dl: float, sigma: float, likelihood: str
     return -0.5 * z ** 2 - np.log(sigma * np.sqrt(2 * np.pi)) - np.log(value)
 
 
-def _residual_sigma(P, obs, w, sigma: float, min_detections: int = 3) -> float:
-    """Log-noise SD estimated from the residuals of the current fit (experimental, limitation L19).
+def _residual_sigma(P, obs, sigma: float, min_detections: int = 3) -> float:
+    """Log-noise SD estimated from leave-one-out residuals (experimental, limitation L19).
 
-    P: predictions at the observed tests (P, C, n_obs); w: posterior weights (P, C). For each detected
-    observation the residual is log(value) - log(posterior median prediction). The estimate is the sample SD
-    of those residuals and is never taken below `sigma` (it cannot shrink the assumed noise). Fewer than
-    `min_detections` detected results keep the assumed sigma.
+    P: predictions at the observed tests (P, C, n_obs). Each detected observation is compared with the
+    posterior median prediction of a first normal fit at `sigma` that LEAVES THAT OBSERVATION OUT (the
+    leave-one-out residual), so fitting the same result does not shrink the residual toward zero. The
+    estimate is the root-mean-square of those residuals times the finite-sample adjustment sqrt((n-1)/n)
+    and is never taken below `sigma` (it cannot shrink the assumed noise). Fewer than `min_detections`
+    detected results keep the assumed sigma. Non-detects enter the leave-one-out fits as censored terms.
     """
-    det = [(k, v) for k, (_, v, _) in enumerate(obs) if v is not None]
+    det = [k for k, (_, v, _) in enumerate(obs) if v is not None]
     if len(det) < min_detections:
         return sigma
-    r = [np.log(v) - np.log(max(float(weighted_quantiles(P[:, :, k], w, [0.5])[0]), PRED_FLOOR))
-         for k, v in det]
+    ll = [obs_loglik(P[:, :, k], v, dl, sigma) for k, (_, v, dl) in enumerate(obs)]
+    total = ll[0].copy()
+    for part in ll[1:]:
+        total += part
+    r = []
+    for k in det:
+        v = obs[k][1]
+        lw = total - ll[k]
+        lw = lw - lw.max()
+        w = np.exp(lw)
+        w /= w.sum()
+        med = float(weighted_quantiles(P[:, :, k], w, [0.5])[0])
+        r.append(np.log(v) - np.log(max(med, PRED_FLOOR)))
     r = np.asarray(r, dtype=float)
-    est = float(np.sqrt(np.sum(r ** 2) / (len(r) - 1)))
+    est = float(np.sqrt(np.mean(r ** 2)) * np.sqrt((len(r) - 1) / len(r)))
     return max(sigma, est) if np.isfinite(est) else sigma
 
 
@@ -554,8 +567,10 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     sigma_floor: the log-error SD actually used is max(sigma, sigma_floor) (pass 0 to disable).
     likelihood: "normal" (default, the log-normal error model) or "student_t" (heavy-tailed log error
     with df degrees of freedom and scale sigma; experimental, limitation L19).
-    adaptive_sigma: if True, estimate the log-noise SD from the residuals of a first normal fit and refit
-    with the larger value (experimental, limitation L19). Never shrinks sigma below the value given.
+    adaptive_sigma: if True, estimate the log-noise SD from leave-one-out residuals of a first normal fit
+    (each detected result is predicted by a fit that leaves it out; root-mean-square with the
+    sqrt((n-1)/n) finite-sample adjustment) and refit with the larger value (experimental, limitation L19).
+    Never shrinks sigma below the value given.
     """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
@@ -580,7 +595,7 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
             for k, (t, v, dl) in enumerate(obs):
                 lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
             ens.log_w = lw0
-            est = _residual_sigma(P, obs, ens.weights(), sigma)
+            est = _residual_sigma(P, obs, sigma)
             if est > sigma * (1 + 1e-9):
                 warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}.")
                 sigma = est

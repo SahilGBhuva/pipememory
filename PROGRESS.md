@@ -1,6 +1,6 @@
 # PROGRESS
 
-Last updated: Sat Dec 19 2026. Repo: https://github.com/SahilGBhuva/pipememory (branch `main`, clean).
+Last updated: Sun Dec 20 2026. Repo: https://github.com/SahilGBhuva/pipememory (branch `main`, clean).
 
 Evidence labels used everywhere:
 - **[REPRO]** numerical reproduction of the paper's *published model curves*. This is code verification, not physics validation.
@@ -158,7 +158,8 @@ Evidence labels used everywhere:
   `flow_slope_range`, mixed fractional flow order per structure, and optional `structure_weights`; diagnostics
   add `structures`, `mean_flow_fraction` and `mean_flow_slope`; assumption text, status/detail and export
   updated. (`results/flow_ramp_study.md`, `scripts/flow_ramp_study.py`).
-- Tests: **315 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+- **[SYN] 2x-noise error split and leave-one-out scale fix (L19, 2026-12-20):** on the same 100 truths, seed 20261212 (`scripts/noise_case_study.py`, 109 s, 3 scenarios x 3 ensembles): raw log errors are Gaussian (excess kurtosis 0.076, max |z| 3.30, |z|>3 in 4/600) and the test-to-test SD does not differ significantly (Levene p 0.371, Bartlett p 0.072); bias is small (-0.024 log). The problem is the scale estimate: old in-sample adaptive sigma averages 0.259 vs true 0.30, 67% of truths below 0.30, 17% at the 0.15 floor; misses have sigma 0.196 vs 0.277 covered and are mostly above the interval (16/22); coverage by sigma quartile is 0.56, 0.72, 0.88, 0.96. Candidates (noise / control 90% coverage, 90% width, abs error) with other options off and on (on = flow_ramp 300x90 + large_ensemble 900x270 + old adaptive): C1a raw per-test LOO scales 0.78/0.92 off, 0.80/0.95 on (noise paired 4 gained/5 lost on; too noisy); C1b shrunk per-test LOO scales (nu=4) 0.83/0.90 off (width 0.674/0.425, abs 0.164/0.090), 0.85/0.93 on (width 0.813/0.541, abs 0.197/0.108; noise paired 6/2); C2 8-point sigma grid around adaptive estimate 0.82/0.89 off (0.628/0.407, 0.159/0.090), 0.83/0.93 on (0.731/0.484, 0.184/0.104; noise paired 2/0); C3 Student-t df=3 0.77/0.89 off (0.523/0.419, 0.175/0.092), 0.85/0.93 on (0.786/0.520, 0.187/0.104; noise paired 4/0); C3 + improved scale all-on 0.88/0.93 at width 0.914/0.598. **Kept:** fix the existing opt-in `adaptive_sigma` estimator to use leave-one-out residuals (each detected result predicted by a fit leaving it out; RMS x sqrt((n-1)/n)); default off unchanged. Results off -> on: base noise 0.63 -> 0.85 (22 gained/0 lost; width 0.348 -> 0.677, abs 0.164 -> 0.158), control 0.88 -> 0.90 (2 gained/0 lost; width 0.354 -> 0.420, abs 0.090 -> 0.089); flow_ramp 300x90 adaptive old -> new noise 0.82 -> 0.88, control 0.92 -> 0.93 (width 0.646 -> 0.828, 0.436 -> 0.531; all-five 0.76 -> 0.80, default all-five 0.37 -> 0.78); all options on (ramp 900x270 + large + adaptive) noise 0.81 -> 0.87 (6 gained/0 lost; width 0.648 -> 0.812, abs 0.183 -> 0.191), control 0.93 -> 0.93 (width 0.444 -> 0.535, abs 0.104 -> 0.107). Engine sigma matches the study row exactly on truth 0 (0.266199). Still below 0.90: with six results (~five residual df) the scale sampling uncertainty remains; oracle true sigma 0.30 gives 0.90; heavier tails, a sigma grid and per-test scales do not beat the simpler fix without more width. (`results/noise_case_study.md`, `.json`, `_rows.csv`, `_split_rows.csv`, `_split_data.json`; `scripts/noise_case_study.py`.)
+- Tests: **317 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-20).
 
 ## Open issues (documented, not fixed)
 
@@ -178,8 +179,10 @@ Evidence labels used everywhere:
   opt-in): control 0.88 → 0.90, flowing use 0.27 → 0.88, all five 0.37 → 0.60; costs 7× draws and +19% interval
   width, part of the gain is in-set, and it does not fix 2× noise (0.63); (b) noise scale, now an opt-in checkbox in
   Custom investigation (off by default; `results/adaptive_sigma_option.md`, `results/noise_scale_study.md`): the
-  residual-sigma estimate raises 90% coverage 0.63 → 0.78 at 2× noise and 0.27 → 0.70 at flowing use while the control
-  stays 0.89 (was 0.88; width +6.5%); no truth lost coverage. Student-t (df 4) alone gives 0.77 / 0.52 and the combined
+  improved leave-one-out residual-sigma estimate raises 90% coverage 0.63 → 0.85 at 2× noise (0.82 → 0.88 with flow_ramp,
+  0.81 → 0.87 all options on) and all-five 0.37 → 0.78 while the control stays 0.90 (was 0.88; width +19%);
+  no truth lost coverage in noise (22 gained/0 lost off; 6/0 all on). The old in-sample estimate gave 0.78 at 2× noise;
+  per-test scales, a sigma grid and Student-t df=3 did not beat the kept fix without extra width (`results/noise_case_study.md`). Student-t (df 4) alone gives 0.77 / 0.52 and the combined
   version 0.83 / 0.75 at 2.4× the fit time; Student-t stays engine-only. With the flag on the plan scores candidate
   tests with the fitted sigma; off keeps 0.15. A decision is needed on whether the checkbox stays an experiment or
   becomes the default. A second opt-in checkbox (larger history ensemble 900×270, off by default;

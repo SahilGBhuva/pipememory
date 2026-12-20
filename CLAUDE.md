@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **308 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`).
+- **317 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`, run 2026-12-20).
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
@@ -596,14 +596,34 @@ Also:
   Engine additions opt-in (`flow_slope_range`, mixed per-structure flow order, `structure_weights`); diagnostics
   `structures`, `mean_flow_fraction`, `mean_flow_slope`; assumption/status/detail/export updated
   (`results/flow_ramp_study.md`, `scripts/flow_ramp_study.py`).
+- 2x-noise follow-up and leave-one-out scale fix (L19, 2026-12-20): error split on the same 100 truths (seed
+  20261212) shows raw log errors are Gaussian (excess kurtosis 0.08, max |z| 3.30, |z|>3 4/600) and test-to-test
+  SD is equal (Levene p 0.371, Bartlett p 0.072); bias is small (-0.024 log). The old in-sample adaptive sigma
+  averages 0.259 vs true 0.30 (67% below, 17% at the 0.15 floor; misses sigma 0.196 vs 0.277 covered, 16/22 above
+  the interval; coverage by sigma quartile 0.56/0.72/0.88/0.96). Candidates (noise/control 90% coverage) with
+  other options off and on (on = flow_ramp 300x90 + large_ensemble 900x270 + old adaptive): C1a raw per-test LOO
+  scales 0.78/0.92 off, 0.80/0.95 on (noise paired 4 gained/5 lost on; too noisy); C1b shrunk per-test LOO scales
+  (nu=4) 0.83/0.90 off, 0.85/0.93 on; C2 8-point sigma grid around adaptive estimate 0.82/0.89 off, 0.83/0.93 on;
+  C3 Student-t df=3 0.77/0.89 off, 0.85/0.93 on; C3 + improved scale all-on 0.88/0.93 (width 0.914/0.598).
+  **Kept:** fix the existing opt-in `adaptive_sigma` estimator to use leave-one-out residuals (each detected result
+  predicted by a fit leaving it out; RMS x sqrt((n-1)/n)); default off unchanged. Results: flags off noise
+  0.63 -> 0.85 (22 gained/0 lost; width 0.348 -> 0.677, abs 0.164 -> 0.158), control 0.88 -> 0.90 (width 0.354 ->
+  0.420, abs 0.090 -> 0.089); flow_ramp 300x90 adaptive old -> new noise 0.82 -> 0.88, control 0.92 -> 0.93
+  (width 0.646 -> 0.828, 0.436 -> 0.531; all-five 0.76 -> 0.80); all options on noise 0.81 -> 0.87 (6 gained/
+  0 lost; width 0.648 -> 0.812, abs 0.183 -> 0.191), control 0.93 -> 0.93 (width 0.444 -> 0.535). Engine sigma
+  matches the study row exactly on truth 0 (0.266199). Still below 0.90: no candidate gets there without much
+  wider intervals; with six results (~5 residual df) the scale sampling uncertainty remains (oracle true sigma
+  0.30 gives 0.90). (`results/noise_case_study.md`, `scripts/noise_case_study.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
-  mismatch; decomposed; the noise-scale option, the larger-ensemble option and the flowing-use option are opt-in
-  checkboxes in Custom investigation, default off; the other fix options and whether to change a default need a
-  decision; a steady rising ramp has a new opt-in four-structure option (`flow_ramp`, ramp prior weight 1/2,
-  ramp coverage 0.85–0.95, control 0.91–0.93, but falling ramps, within-gap ramps and other time-varying flow
-  shapes still under-cover and the solver has no flow-rate parameter).
+  mismatch; decomposed; the noise-scale option (now with leave-one-out residuals: noise 0.85 flags off, 0.82 ->
+  0.88 with flow_ramp adaptive at 300x90, 0.81 -> 0.87 all options on; control 0.90-0.93; still below 0.90 from
+  scale uncertainty with six results), the larger-ensemble option and the flowing-use/ramp options are opt-in
+  checkboxes in Custom investigation, default off; whether to change any default still needs a decision; a steady
+  rising ramp has a new opt-in four-structure option (`flow_ramp`, ramp prior weight 1/2, ramp coverage 0.85–0.95,
+  control 0.91–0.93, but falling ramps, within-gap ramps and other time-varying flow shapes still under-cover and
+  the solver has no flow-rate parameter).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions
