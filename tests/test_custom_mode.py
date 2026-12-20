@@ -300,6 +300,44 @@ def test_custom_option_text_shows_clamped_wall_range_and_plain_check_text():
     assert "Flow answer blocked" in js
     assert "the stagnant answer here is the one to use" in js
     assert "the app adds a warning in step 3 that flow may not be real" not in js
+    assert "this option is not used and a warning says so" in js
+    assert "a warning says that a falling flow is not modelled" in js
+    assert "An option was not used" in js and "wall option not used" in js and "noise option not used" in js
+    assert "larger ensemble option not used" in js
+
+
+WALL_FAR_MSG = ("WALL OPTION NOT USED. The entered wall thickness (0.6 cm) is too far from the measured lab-pipe range "
+                "0.16-0.337 cm: the 0.8-1.25x wall range (0.48-0.75 cm) cannot reach it. The wall option did not "
+                "apply; the forecast and the plan kept the entered wall fixed. The switch stays on.")
+
+
+def test_wall_option_not_used_for_far_off_wall(client):
+    """Wall option on with a far-off wall: block it, keep fixed wall, warn in step 3 and export."""
+    far = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.6}, wall_uncertain=True, budget=0)
+    off = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.6}, budget=0)
+    assert far["wall_blocked"] is True and far["geometry"]["wall_uncertain"] is True
+    assert far["geometry"]["wall_uncertain_used"] is False and "wall_check" not in far["diagnostics"]
+    assert WALL_FAR_MSG in far["diagnostics"]["warnings"]
+    assert far["options_not_used"]["wall_uncertain"] == WALL_FAR_MSG
+    assert far["qoi"]["quantiles"] == off["qoi"]["quantiles"] and far["plan"] == off["plan"]
+    assert not any("wall thickness is treated as uncertain" in a.lower() for a in far["assumptions"])
+    md = S.export_markdown(far)
+    assert f"WARNING: {WALL_FAR_MSG}" in md and "WALL CHECK:" not in md
+    thin = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.12}, wall_uncertain=True, budget=0)
+    assert thin["wall_blocked"] is True
+    assert "0.8-1.25x wall range (0.096-0.15 cm) cannot reach it" in thin["options_not_used"]["wall_uncertain"]
+    edge = S.custom_analyze(OBS, **{**BASE, "wall_cm": 0.34}, wall_uncertain=True, budget=0)
+    assert edge["wall_blocked"] is False and edge["geometry"]["wall_uncertain_used"] is True
+    assert "wall_check" in edge["diagnostics"]
+    with pytest.raises(ValueError, match="Enter the wall thickness in cm"):
+        S.custom_analyze(OBS, **{**BASE, "wall_cm": None}, wall_uncertain=True)
+    api = client.post("/api/custom/analyze", json=req(wall_cm=0.6, wall_uncertain=True, budget=0))
+    assert api.status_code == 200
+    body = api.json()
+    assert body["wall_blocked"] is True and WALL_FAR_MSG in body["diagnostics"]["warnings"]
+    assert "wall_check" not in body["diagnostics"]
+    bad = client.post("/api/custom/wall_check", json=req(wall_cm=0.6, wall_uncertain=True))
+    assert bad.status_code == 422 and "WALL OPTION NOT USED" in bad.json()["detail"]
 
 
 def test_api_wall_uncertain_flag(client):
@@ -408,6 +446,36 @@ def test_adaptive_sigma_needs_three_detected_results():
     assert not any("Noise level estimated" in w for w in on["diagnostics"]["warnings"])
 
 
+NOISE_ONE_MSG = ("NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed "
+                 "to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch "
+                 "stays on.")
+
+
+def test_noise_option_not_used_with_single_result(client):
+    """Noise option on with one detected result: not used, sigma fixed, warning in step 3 and export."""
+    one = [dict(t_start=0, tau=3, value=12.0, dl=0.5)]
+    on = S.custom_analyze(one, **BASE, adaptive_sigma=True, budget=0)
+    off = S.custom_analyze(one, **BASE, budget=0)
+    assert on["adaptive_sigma"] is True and on["adaptive_sigma_blocked"] is True
+    assert on["adaptive_sigma_used"] is False and on["diagnostics"]["sigma"] == S.SIGMA
+    assert NOISE_ONE_MSG in on["diagnostics"]["warnings"]
+    assert on["options_not_used"]["adaptive_sigma"] == NOISE_ONE_MSG
+    assert on["qoi"]["quantiles"] == off["qoi"]["quantiles"] and on["plan"] == off["plan"]
+    assert not any("Lab error scale" in a for a in on["assumptions"])
+    md = S.export_markdown(on)
+    assert f"WARNING: {NOISE_ONE_MSG}" in md
+    assert "estimated from the residuals of the entered results, each result held out in turn" not in md
+    two = S.custom_analyze(OBS, **BASE, adaptive_sigma=True, budget=0)
+    assert two["adaptive_sigma_blocked"] is True and two["adaptive_sigma_used"] is False
+    assert ("NOISE OPTION NOT USED. Only 2 detected results were entered." in
+            two["options_not_used"]["adaptive_sigma"])
+    api = client.post("/api/custom/analyze", json=req(observations=one, adaptive_sigma=True, budget=0))
+    assert api.status_code == 200
+    body = api.json()
+    assert body["adaptive_sigma"] is True and body["adaptive_sigma_blocked"] is True
+    assert NOISE_ONE_MSG in body["diagnostics"]["warnings"]
+
+
 def test_api_adaptive_sigma_flag(client):
     on = client.post("/api/custom/analyze", json=req(observations=SCATTER, adaptive_sigma=True))
     assert on.status_code == 200, on.text
@@ -483,6 +551,42 @@ def test_large_ensemble_used_for_forecast_plan_and_diagnostics():
     assert on["current_objective"] == pytest.approx(des.expected_objective([]), rel=2e-3)
     assert on["plan"][-1]["expected_objective_after"] == pytest.approx(plan.steps[-1].expected_objective, rel=2e-3)
     assert on["current_objective"] != off["current_objective"]
+
+
+LARGE_ONE_MSG = ("LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are "
+                 "needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the "
+                 "default 300x90 ensemble instead. The switch stays on.")
+
+
+def test_larger_ensemble_not_used_with_few_tests(client):
+    """Larger ensemble on with 1 or 2 tests: not used, default 300x90 kept, warning in step 3 and export."""
+    one = [dict(t_start=0, tau=3, value=12.0, dl=0.5)]
+    on = S.custom_analyze(one, **BASE, large_ensemble=True, budget=0)
+    off = S.custom_analyze(one, **BASE, budget=0)
+    assert on["large_ensemble"] is True and on["large_ensemble_blocked"] is True
+    assert on["large_ensemble_used"] is False
+    d = on["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
+    assert LARGE_ONE_MSG in d["warnings"] and on["options_not_used"]["large_ensemble"] == LARGE_ONE_MSG
+    assert on["qoi"]["quantiles"] == off["qoi"]["quantiles"] and on["plan"] == off["plan"]
+    assert not any("larger history ensemble" in a.lower() for a in on["assumptions"])
+    md = S.export_markdown(on)
+    assert f"WARNING: {LARGE_ONE_MSG}" in md
+    assert "History ensemble size: 300 physics draws x 90 concentration levels = 27000 scenarios" in md
+    assert "History ensemble size: 900 physics draws x 270" not in md
+    two_rows = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=3, value=6.0, dl=0.5)]
+    two = S.custom_analyze(two_rows, **BASE, large_ensemble=True, budget=0)
+    assert two["large_ensemble_blocked"] is True
+    assert ("LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered." in
+            two["options_not_used"]["large_ensemble"])
+    three = S.custom_analyze(OBS, **BASE, large_ensemble=True, budget=0)
+    assert three["large_ensemble_blocked"] is False and three["large_ensemble_used"] is True
+    assert three["diagnostics"]["ensemble"] == "900x270"
+    api = client.post("/api/custom/analyze", json=req(observations=one, large_ensemble=True, budget=0))
+    assert api.status_code == 200
+    body = api.json()
+    assert body["large_ensemble"] is True and body["large_ensemble_blocked"] is True
+    assert body["diagnostics"]["ensemble"] == "300x90" and LARGE_ONE_MSG in body["diagnostics"]["warnings"]
 
 
 def test_both_options_use_the_larger_ensemble_and_estimated_sigma():
@@ -732,6 +836,27 @@ def test_flow_option_stagnant_block_not_triggered_with_idle_gaps():
     r2 = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True, budget=0)
     assert r2["flow_blocked"] is False and "structures" in r2["diagnostics"]
     assert not any("STAGNANT SOAK PROTOCOL" in w for w in r2["diagnostics"]["warnings"])
+
+
+RAMP_FALL_MSG = ("RAMP OPTION LIMIT. The ramp option only models a rising flow fraction between tests; it has no "
+                  "falling-ramp case. For a falling flow the ramp option does not apply, and a flow answer is not "
+                  "supported. The four-case mixture still runs.")
+FALLING_GAPS = [dict(t_start=0, tau=3, value=20.0, dl=0.5), dict(t_start=4, tau=3, value=10.0, dl=0.5),
+                dict(t_start=8, tau=3, value=5.0, dl=0.5), dict(t_start=12, tau=3, value=2.5, dl=0.5)]
+
+
+def test_ramp_option_limit_warning_on_falling_data(client):
+    """Ramp option on a falling series with idle gaps: mixture still runs, plain limit line in step 3 and export."""
+    r = S.custom_analyze(FALLING_GAPS, **BASE, flow_ramp=True, budget=0)
+    assert r["flow_blocked"] is False and "structures" in r["diagnostics"]
+    assert RAMP_FALL_MSG in r["diagnostics"]["warnings"]
+    assert not any("RAMP OPTION" in v for v in r["options_not_used"].values())
+    md = S.export_markdown(r)
+    assert f"WARNING: {RAMP_FALL_MSG}" in md
+    assert RAMP_FALL_MSG not in S.custom_analyze(SCATTER, **BASE, flow_ramp=True, budget=0)["diagnostics"]["warnings"]
+    api = client.post("/api/custom/analyze", json=req(observations=FALLING_GAPS, flow_ramp=True, budget=0))
+    assert api.status_code == 200
+    assert RAMP_FALL_MSG in api.json()["diagnostics"]["warnings"]
 
 
 def test_api_flow_ramp_flag(client):

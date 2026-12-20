@@ -206,6 +206,12 @@ The form checks your entries before it calls the solver. A refused entry disable
 | Empty table. | Refuses. | A message asks for at least one row or a CSV import. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
 | Only one row in the table. | Warns and runs. | A warning says there are fewer than 3 detected results. |
+| A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
+| Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
+| Lab noise estimate is on with fewer than 3 detected results. | Runs with sigma fixed at 0.15. The switch stays on. | A warning says `NOISE OPTION NOT USED` and gives the count. Step 3 and the export show it. |
+| Larger history ensemble is on with fewer than 3 tests that have lab results. | Runs with the default 300x90 ensemble. The switch stays on. | A warning says `LARGER ENSEMBLE OPTION NOT USED` and gives the count. Step 3 and the export show it. |
+| Flow ramp is on and the detected results do not rise, with idle gaps. | Still runs the four-case mixture; it is not blocked. | A warning says `RAMP OPTION LIMIT` and says the ramp option has no falling case. Step 3 and the export show it. |
+| The protocol was a one-time batch soak, or the outer wall is sealed. | No switch exists for batch exposure or a sealed outer wall. The app keeps the held-exposure + sink-wall default. | No option message; these remain limitations. Ask an engineer or get another lab test. |
 | Result below its own detection limit (including a very small value such as `1e-300`). | Warns and runs. | A message says it is treated as a non-detect (censored below the limit), not a measured value. |
 | Large result inside the hard limit, up to `1.8e+6 µg/L`. | Runs with warnings. | The results show solver warnings, such as model mismatch or posterior edge warnings. |
 | Lab budget 0. | Runs with a note. | The plan says the lab budget is 0, so no test is recommended. |
@@ -219,13 +225,14 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 95 seconds.
-Last run on 20 December 2026: 363 passed, 2 xfailed, 1 warning.
+Last run on 20 December 2026: 367 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 
 ## Reports and sources
 
 - [`results/README.md`](results/README.md): short what-to-turn-on guide.
+- [`results/option_not_used_check.md`](results/option_not_used_check.md): failure case for every switch, before/after table and the exact not-used messages.
 - [`results/summary.md`](results/summary.md): final summary of all seven cases and six settings, and the worked example answer.
 - [`results/real_data_check.md`](results/real_data_check.md): real-lab check of the options on EPA Fig2b and Huang 2018.
 - [`results/summary_matrix.json`](results/summary_matrix.json): final matrix numbers.

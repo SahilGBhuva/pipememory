@@ -986,6 +986,40 @@ FLOW_BLOCKED_STAGNANT_ASSUMPTION = (
     "the forecast and the plan use the stagnant model instead. The flow switch stays on, and other selected "
     "options still apply.")
 
+WALL_OPTION_NOT_USED = (
+    "WALL OPTION NOT USED. The entered wall thickness ({wall:g} cm) is too far from the measured lab-pipe range "
+    "{lo:g}-{hi:g} cm: the 0.8-1.25x wall range ({blo:g}-{bhi:g} cm) cannot reach it. The wall option did not "
+    "apply; the forecast and the plan kept the entered wall fixed. The switch stays on.")
+ADAPTIVE_SIGMA_NOT_USED = (
+    "NOISE OPTION NOT USED. {count} At least 3 detected results are needed to estimate the lab noise level, so "
+    "sigma stayed at {sigma:g} for the forecast and the plan. The switch stays on.")
+LARGE_ENSEMBLE_NOT_USED = (
+    "LARGER ENSEMBLE OPTION NOT USED. {count} At least 3 tests with lab results are needed before the larger "
+    "900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. "
+    "The switch stays on.")
+RAMP_FALLING_FLOW_WARNING = (
+    "RAMP OPTION LIMIT. The ramp option only models a rising flow fraction between tests; it has no falling-ramp "
+    "case. For a falling flow the ramp option does not apply, and a flow answer is not supported. The four-case "
+    "mixture still runs.")
+
+
+def _wall_option_not_used(wall_cm: float) -> str | None:
+    """Return the not-used line when the 0.8-1.25x wall band cannot reach the measured lab-pipe range."""
+    lo, hi = MEASURED_RANGE["wall_cm"]
+    blo, bhi = wall_cm * WALL_UNCERTAINTY_SPAN[0], wall_cm * WALL_UNCERTAINTY_SPAN[1]
+    if bhi < lo - 1e-12 or blo > hi + 1e-12:
+        return WALL_OPTION_NOT_USED.format(wall=wall_cm, lo=lo, hi=hi, blo=blo, bhi=bhi)
+    return None
+
+
+def _count_line(n: int, thing: str, plural: str | None = None) -> str:
+    """Plain sentence for a small count, e.g. 'Only 2 detected results were entered.'"""
+    if n == 0:
+        return f"No {plural or thing + 's'} were entered."
+    if n == 1:
+        return f"Only 1 {thing} was entered."
+    return f"Only {n} {plural or thing + 's'} were entered."
+
 
 def _looks_like_stagnant_lab_protocol(obs) -> bool:
     """True when every test starts exactly as the previous one ends (no idle gap), like a lab changeout chain."""
@@ -1171,10 +1205,40 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                          f"{dl / factor:g} {units}. It is treated as a non-detect (censored below "
                          f"{dl / factor:g} {units}), not as a measured value.")
     flow_blocked = bool((flow_ramp or flow_uncertain) and _looks_like_stagnant_lab_protocol(obs))
+    flow_uncertain_used = flow_uncertain and not flow_blocked
+    flow_ramp_used = flow_ramp and not flow_blocked
+    sampled_rows = [o.get("sampled", True) is not False for o in observations]
+    n_detected = sum(1 for (_, _, v, _), sm in zip(obs, sampled_rows) if sm and v is not None)
+    wall_msg = _wall_option_not_used(geom[1]) if wall_uncertain else None
+    wall_blocked = wall_msg is not None
+    wall_uncertain_used = wall_uncertain and not wall_blocked
+    sigma_blocked = bool(adaptive_sigma and n_detected < 3)
+    adaptive_sigma_used = adaptive_sigma and not sigma_blocked
+    large_blocked = bool(large_ensemble and sum(sampled_rows) < 3)
+    large_ensemble_used = large_ensemble and not large_blocked
+    options_not_used: dict[str, str] = {}
     if flow_blocked:
         warns.append(STAGNANT_PROTOCOL_WARNING)
+        options_not_used["flow"] = STAGNANT_PROTOCOL_WARNING
+    if wall_blocked:
+        warns.append(wall_msg)
+        options_not_used["wall_uncertain"] = wall_msg
+    if sigma_blocked:
+        msg = ADAPTIVE_SIGMA_NOT_USED.format(count=_count_line(n_detected, "detected result"), sigma=SIGMA)
+        warns.append(msg)
+        options_not_used["adaptive_sigma"] = msg
+    if large_blocked:
+        msg = LARGE_ENSEMBLE_NOT_USED.format(count=_count_line(sum(sampled_rows), "test", "tests"))
+        warns.append(msg)
+        options_not_used["large_ensemble"] = msg
+    detected_values = [v for (_, _, v, _), sm in zip(obs, sampled_rows) if sm and v is not None]
+    falling_series = (len(detected_values) >= 2
+                      and all(b <= a for a, b in zip(detected_values, detected_values[1:]))
+                      and any(b < a for a, b in zip(detected_values, detected_values[1:])))
+    if flow_ramp_used and falling_series:
+        warns.append(RAMP_FALLING_FLOW_WARNING)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
-    sampled_dl = [dl for (_, _, _, dl), o in zip(obs, observations) if o.get("sampled", True) is not False]
+    sampled_dl = [dl for (_, _, _, dl), sm in zip(obs, sampled_rows) if sm]
     dl_future = sampled_dl[-1] if sampled_dl else FIELD_DL_UGL
     qoi = StagnationTest(qday, 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
     now = max(a + b for a, b, _, _ in obs)
@@ -1189,26 +1253,24 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
         warns.append("NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day "
                      "(a test must finish 3 days before it). Move the forecast day later to get a plan.")
     n_conc = N_CONC
-    if large_ensemble:
+    if large_ensemble_used:
         n_phys, n_conc = LARGE_ENSEMBLE
-    flow_uncertain_used = flow_uncertain and not flow_blocked
-    flow_ramp_used = flow_ramp and not flow_blocked
-    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain, n_conc,
+    ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain_used, n_conc,
                                      flow_uncertain=flow_uncertain_used, flow_ramp=flow_ramp_used))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
-                        seed, t0, adaptive_sigma=adaptive_sigma)
+                        seed, t0, adaptive_sigma=adaptive_sigma_used)
     out["diagnostics"]["flow_blocked"] = flow_blocked
-    if wall_uncertain:
+    out["diagnostics"]["options_not_used"] = dict(options_not_used)
+    if wall_uncertain_used:
         if defer_wall_check:
             out["diagnostics"]["wall_check"] = {"status": "checking", "line": WALL_CHECK_PENDING}
         else:
-            sampled = [o.get("sampled", True) is not False for o in observations]
             tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
-            fit_obs = [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s]
+            fit_obs = [(t, v, dl) for t, (_, _, v, dl), sm in zip(tests_obs, obs, sampled_rows) if sm]
             out["diagnostics"]["wall_check"] = _wall_check(geom, fit_obs, tests_obs, qoi, seed=seed,
                                                            flow_uncertain=flow_uncertain_used,
                                                            flow_ramp=flow_ramp_used,
-                                                           adaptive_sigma=adaptive_sigma)
+                                                           adaptive_sigma=adaptive_sigma_used)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
     assumptions = list(CUSTOM_ASSUMPTIONS)
     if flow_blocked:
@@ -1219,19 +1281,24 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     elif flow_uncertain:
         assumptions = [a for a in assumptions if not a.startswith("Between tests the line is assumed stagnant")]
         assumptions.append(FLOW_UNCERTAINTY_ASSUMPTION)
-    assumptions += [WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain else []
-    assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma else []
-    assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble else []
+    assumptions += [WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain_used else []
+    assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma_used else []
+    assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
                geometry=dict(name=f"Custom {material}", material=material, material_label=CUSTOM_MATERIALS[material],
                              inner_radius_cm=geom[0], wall_cm=geom[1], wall_uncertain=wall_uncertain,
+                             wall_uncertain_used=wall_uncertain_used,
                              measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
                forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma,
-               large_ensemble=large_ensemble, flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
-               flow_blocked=flow_blocked,
+               adaptive_sigma_used=adaptive_sigma_used, large_ensemble=large_ensemble,
+               large_ensemble_used=large_ensemble_used,
+               flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
+               wall_blocked=wall_blocked, adaptive_sigma_blocked=sigma_blocked,
+               large_ensemble_blocked=large_blocked, flow_blocked=flow_blocked,
+               options_not_used=dict(options_not_used),
                assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
@@ -1250,6 +1317,9 @@ def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE",
     if units not in CUSTOM_UNITS:
         raise ValueError(f"Units must be one of {', '.join(CUSTOM_UNITS)}.")
     geom, _ = custom_geometry(material, inner_radius_cm, wall_cm)
+    wall_msg = _wall_option_not_used(geom[1])
+    if wall_msg is not None:
+        raise ValueError(wall_msg)
     try:
         qday = float(forecast_day)
     except (TypeError, ValueError):
@@ -1468,10 +1538,10 @@ def export_markdown(state: dict) -> str:
             L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | {v} | {o['dl']} |")
     d = state["diagnostics"]
     opt = (" (estimated from the residuals of the entered results, each result held out in turn: option chosen by "
-           "the user)" if state.get("adaptive_sigma") else "")
+           "the user)" if state.get("adaptive_sigma") and not state.get("adaptive_sigma_blocked") else "")
     n_phys, n_conc = d.get("n_phys", 300), d.get("n_conc", N_CONC)
     ens_txt = (" (larger history ensemble option chosen by the user; the default is 300 physics draws x 90 "
-               "concentration levels)" if state.get("large_ensemble") else "")
+               "concentration levels)" if state.get("large_ensemble") and not state.get("large_ensemble_blocked") else "")
     if state.get("flow_blocked") or d.get("flow_blocked"):
         flow_txt = ("flow option: requested but blocked. Every test starts as the previous test ends, with no idle gap "
                     "(a stagnant soak protocol). A flow answer is not supported by this protocol, so the forecast and "
@@ -1511,7 +1581,8 @@ def export_markdown(state: dict) -> str:
         L.append("- Flow option blocked: the tests form a stagnant soak protocol, so the flow answer is not supported "
                  "and the stagnant answer is the one to use.")
     L.append(f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.")
-    if state.get("mode") == "custom" and state.get("geometry", {}).get("wall_uncertain"):
+    if state.get("mode") == "custom" and state.get("geometry", {}).get("wall_uncertain") \
+            and not state.get("wall_blocked"):
         L.append(f"- {(d.get('wall_check') or {}).get('line') or WALL_CHECK_PENDING}")
     for wv in d["warnings"]:
         L.append(f"- WARNING: {wv}")

@@ -1,0 +1,318 @@
+{
+  "generated_by": "scripts/option_not_used_check.py",
+  "messages": {
+    "wall": "WALL OPTION NOT USED. The entered wall thickness (0.6 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.48-0.75 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
+    "noise_1": "NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+    "noise_2": "NOISE OPTION NOT USED. Only 2 detected results were entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+    "large_1": "LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+    "large_2": "LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+    "flow": "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+    "ramp_limit": "RAMP OPTION LIMIT. The ramp option only models a rising flow fraction between tests; it has no falling-ramp case. For a falling flow the ramp option does not apply, and a flow answer is not supported. The four-case mixture still runs."
+  },
+  "wall": {
+    "far_off": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "WALL OPTION NOT USED. The entered wall thickness (0.6 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.48-0.75 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 1.346,
+      "q50": 1.881,
+      "q95": 2.253,
+      "plan_keys": [],
+      "warnings_extra": [
+        "WALL OPTION NOT USED. The entered wall thickness (0.6 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.48-0.75 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
+        "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 136.8 > 99.9% threshold 16.3. Predictions are not reliable.",
+        "Posterior weight piles up at the lower edge of the D range (77% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "Posterior weight piles up at the upper edge of the T_exp range (51% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+      ],
+      "export_has_message": true,
+      "equals_option_off": true,
+      "before": "Ran the wall check and forecast with the wall drawn over 0.8-1.25x the entered 0.6 cm (0.48-0.75 cm), around a wall far from the measured lab pipes; assumptions claimed the wall was treated as uncertain; no option-specific warning."
+    },
+    "thin_far_off": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "WALL OPTION NOT USED. The entered wall thickness (0.12 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.096-0.15 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 1.382,
+      "q50": 1.924,
+      "q95": 2.066,
+      "plan_keys": [],
+      "warnings_extra": [
+        "WALL OPTION NOT USED. The entered wall thickness (0.12 cm) is too far from the measured lab-pipe range 0.16-0.337 cm: the 0.8-1.25x wall range (0.096-0.15 cm) cannot reach it. The wall option did not apply; the forecast and the plan kept the entered wall fixed. The switch stays on.",
+        "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 141.5 > 99.9% threshold 16.3. Predictions are not reliable.",
+        "Posterior weight piles up at the lower edge of the D range (72% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "Posterior weight piles up at the upper edge of the T_exp range (55% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+      ],
+      "export_has_message": true
+    },
+    "edge_still_used": {
+      "blocked": false,
+      "switch_on": true,
+      "used": true,
+      "message": null,
+      "message_in_step3": false,
+      "message_in_export": false,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 1.635,
+      "q50": 1.712,
+      "q95": 2.051,
+      "plan_keys": [],
+      "warnings_extra": [
+        "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 134.8 > 99.9% threshold 16.3. Predictions are not reliable.",
+        "Posterior weight piles up at the lower edge of the D range (94% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "Posterior weight piles up at the upper edge of the T_exp range (94% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+      ],
+      "export_has_message": false
+    },
+    "missing_wall_refused": "Enter the wall thickness in cm (0.1-1).",
+    "before": "0.6 cm: wall check and forecast used the 0.8-1.25x band; assumptions claimed wall uncertain. 0.12 cm: same. Missing wall: refused before run with the existing wall-geometry message.",
+    "after": "0.6 cm and 0.12 cm: switch stays on, option blocked, fixed entered wall used, exact warning in step 3 and export. 0.34 cm: band reaches the measured range, option still used. Missing wall: refused before run; no run or step 3 exists."
+  },
+  "noise": {
+    "one_detected": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 2.303,
+      "q50": 3.622,
+      "q95": 6.004,
+      "plan_keys": [],
+      "warnings_extra": [
+        "NOISE OPTION NOT USED. Only 1 detected result was entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on."
+      ],
+      "export_has_message": true,
+      "equals_option_off": true
+    },
+    "two_detected": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "NOISE OPTION NOT USED. Only 2 detected results were entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 1.376,
+      "q50": 1.916,
+      "q95": 2.058,
+      "plan_keys": [],
+      "warnings_extra": [
+        "NOISE OPTION NOT USED. Only 2 detected results were entered. At least 3 detected results are needed to estimate the lab noise level, so sigma stayed at 0.15 for the forecast and the plan. The switch stays on.",
+        "MODEL MISMATCH: no modelled history reproduces the observations at the starting noise level (sigma = 0.15); best chi-square 140.5 > 99.9% threshold 16.3. Predictions are not reliable.",
+        "Posterior weight piles up at the lower edge of the D range (74% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+        "Posterior weight piles up at the upper edge of the T_exp range (54% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+      ],
+      "export_has_message": true
+    },
+    "before": "With one detected result the run still completed with sigma 0.15, but the assumptions claimed the lab noise level was estimated from the residuals; only the generic 'Only 1 detected result(s)' warning appeared, with no option-specific warning.",
+    "after": "Switch stays on; with fewer than 3 detected results the noise option is blocked, sigma stays at 0.15 for forecast and plan, and an exact warning appears in step 3 and the export."
+  },
+  "large_ensemble": {
+    "one_test": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 2.303,
+      "q50": 3.622,
+      "q95": 6.004,
+      "plan_keys": [],
+      "warnings_extra": [
+        "LARGER ENSEMBLE OPTION NOT USED. Only 1 test was entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on."
+      ],
+      "export_has_message": true,
+      "equals_option_off": true
+    },
+    "two_tests": {
+      "blocked": true,
+      "switch_on": true,
+      "used": false,
+      "message": "LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on.",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": false,
+      "has_structures": false,
+      "q05": 1.797,
+      "q50": 2.662,
+      "q95": 4.189,
+      "plan_keys": [],
+      "warnings_extra": [
+        "LARGER ENSEMBLE OPTION NOT USED. Only 2 tests were entered. At least 3 tests with lab results are needed before the larger 900x270 history ensemble is used, so the forecast and the plan used the default 300x90 ensemble instead. The switch stays on."
+      ],
+      "export_has_message": true
+    },
+    "before": "With one or two tests the run still switched to the larger 900x270 ensemble (243,000 scenarios) and reported it; no option-specific warning.",
+    "after": "Switch stays on; with fewer than 3 tests the larger ensemble option is blocked, the default 300x90 ensemble (27,000 scenarios) is used for forecast and plan, and an exact warning appears in step 3 and the export."
+  },
+  "flow_soak": {
+    "flow_uncertain_on_soak": {
+      "blocked": true,
+      "switch_on": false,
+      "used": false,
+      "message": "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": true,
+      "has_structures": false,
+      "q05": 0.9785,
+      "q50": 1.19,
+      "q95": 1.614,
+      "plan_keys": [],
+      "warnings_extra": [
+        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+      ],
+      "export_has_message": true,
+      "equals_option_off": true
+    },
+    "flow_ramp_on_soak": {
+      "blocked": true,
+      "switch_on": false,
+      "used": false,
+      "message": "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+      "message_in_step3": true,
+      "message_in_export": true,
+      "n_phys": 300,
+      "n_conc": 90,
+      "n_scenarios": 27000,
+      "ensemble": "300x90",
+      "sigma": 0.15,
+      "plan_sigma": 0.15,
+      "flow_blocked": true,
+      "has_structures": false,
+      "q05": 0.9785,
+      "q50": 1.19,
+      "q95": 1.614,
+      "plan_keys": [],
+      "warnings_extra": [
+        "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+      ],
+      "export_has_message": true
+    },
+    "before": "Before the earlier block, a flow switch on a back-to-back soak ran the flow mixture and produced a false flow picture (e.g. real EPA all-five ramp weight 0.57 with no flow present; see results/stagnant_flow_check.md). No block and no stagnant-protocol warning.",
+    "after": "Switch stays on; the flow option is blocked, the stagnant answer is used (equal to the run with the flow switch off), and STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED appears in step 3 and export. Both flow switches are blocked on the same soak protocol."
+  },
+  "ramp_falling": {
+    "rows": [
+      {
+        "t_start": 0,
+        "tau": 3,
+        "value": 20.0,
+        "dl": 0.5
+      },
+      {
+        "t_start": 4,
+        "tau": 3,
+        "value": 10.0,
+        "dl": 0.5
+      },
+      {
+        "t_start": 8,
+        "tau": 3,
+        "value": 5.0,
+        "dl": 0.5
+      },
+      {
+        "t_start": 12,
+        "tau": 3,
+        "value": 2.5,
+        "dl": 0.5
+      }
+    ],
+    "flow_blocked": false,
+    "has_structures": true,
+    "message": "RAMP OPTION LIMIT. The ramp option only models a rising flow fraction between tests; it has no falling-ramp case. For a falling flow the ramp option does not apply, and a flow answer is not supported. The four-case mixture still runs.",
+    "message_in_step3": true,
+    "message_in_export": true,
+    "not_in_options_not_used": true,
+    "warning_absent_on_short_series": true,
+    "before": "The ramp switch ran the four-case mixture on a falling series with idle gaps and gave no warning that its rising-ramp case does not model falling flow (in a simulated falling-ramp truth case the ramp structure still got posterior weight 0.39).",
+    "after": "The four-case mixture still runs (not blocked), and RAMP OPTION LIMIT appears in step 3 and export to say the ramp option does not model falling flow. The run is not added to options_not_used."
+  },
+  "batch_sealed": {
+    "app_switches": [
+      "cu-wallunc",
+      "cu-sigmaest",
+      "cu-largeens",
+      "cu-flowunc",
+      "cu-flowramp"
+    ],
+    "batch_switch_found": false,
+    "sealed_switch_found": false,
+    "default_model": "held exposure concentration + sink outer wall (no batch, no sealed wall)",
+    "batch_default_cov90": 0.86,
+    "batch_all_options_cov90": 0.93,
+    "sealed_default_cov90": 0.8,
+    "sealed_all_options_cov90": 0.84,
+    "n": 100,
+    "before": "No batch switch and no sealed-wall switch existed. The default held-exposure + sink-wall model ran without a warning naming batch exposure or a sealed wall. In saved simulated runs, defaults covered 86% of batch truths and 80% of sealed-wall truths; all options on covered 93% and 84%.",
+    "after": "No switch was removed and no switch was added. Still no batch or sealed option, so no option-specific message was added. Batch/sealed remain limitations, not app switches."
+  },
+  "runtime_s": 2.23
+}
