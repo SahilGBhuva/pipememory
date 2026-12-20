@@ -1,0 +1,50 @@
+{
+ "defaults": {
+  "budget0_cold_ms": 264.0,
+  "budget0_warm_ms": 58.6,
+  "budget3_cold_ms": 1250.8,
+  "budget3_warm_ms": 1128.7
+ },
+ "wall_uncertain": {
+  "budget0_cold_ms": 254.4,
+  "budget0_warm_ms": 59.1,
+  "budget3_cold_ms": 1260.8,
+  "budget3_warm_ms": 1138.3
+ },
+ "adaptive_sigma": {
+  "budget0_cold_ms": 215.4,
+  "budget0_warm_ms": 64.0,
+  "budget3_cold_ms": 1387.0,
+  "budget3_warm_ms": 1260.4
+ },
+ "large_ensemble": {
+  "budget0_cold_ms": 1058.4,
+  "budget0_warm_ms": 487.4,
+  "budget3_cold_ms": 1952.2,
+  "budget3_warm_ms": 1510.1
+ },
+ "flow_uncertain": {
+  "budget0_cold_ms": 286.7,
+  "budget0_warm_ms": 96.5,
+  "budget3_cold_ms": 1218.0,
+  "budget3_warm_ms": 1102.3
+ },
+ "flow_ramp": {
+  "budget0_cold_ms": 296.9,
+  "budget0_warm_ms": 110.5,
+  "budget3_cold_ms": 1321.9,
+  "budget3_warm_ms": 1195.0
+ },
+ "flow_ramp_large": {
+  "budget0_cold_ms": 1214.5,
+  "budget0_warm_ms": 674.4,
+  "budget3_cold_ms": 2264.1,
+  "budget3_warm_ms": 1845.7
+ },
+ "all_options": {
+  "budget0_cold_ms": 1299.2,
+  "budget0_warm_ms": 737.1,
+  "budget3_cold_ms": 4051.8,
+  "budget3_warm_ms": 3534.4
+ }
+}

@@ -694,9 +694,9 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
     schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
     (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L.
-    adaptive_sigma=True (custom option, L19) estimates sigma from the residuals of a first fit and refits; the
-    estimated sigma is also used to score candidate tests in the sampling plan (the Designer). With the flag off
-    both use SIGMA."""
+    adaptive_sigma=True (custom option, L19) estimates sigma from leave-one-out residuals of a first fit (each
+    detected result is predicted by a fit that leaves it out) and refits; the estimated sigma is also used to
+    score candidate tests in the sampling plan (the Designer). With the flag off both use SIGMA."""
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     # Every flush must be in the schedule (executed); only sampled tests carry data.
     # Omitting unsampled flushes biases the history and can hide model mismatch.
@@ -846,12 +846,15 @@ CUSTOM_ASSUMPTIONS = [
 WALL_UNCERTAINTY_ASSUMPTION = ("Pipe wall thickness is treated as uncertain (option chosen by the user): each modelled "
                                "history draws it log-uniformly from 0.25 to 3 times the wall thickness entered.")
 # Opt-in (limitation L19, experimental): the lab error scale may be larger than the assumed sigma = 0.15. The fit
-# starts at 0.15, estimates sigma from the residuals of a first fit (detected results only, at least 3), raises sigma
+# starts at 0.15, estimates sigma from leave-one-out residuals of a first fit (each detected result is predicted by a
+# fit that leaves it out; root-mean-square with the sqrt((n-1)/n) adjustment; at least 3 detections), raises sigma
 # if the residuals are larger, and refits. Sigma is never lowered.
 ADAPTIVE_SIGMA_ASSUMPTION = ("Lab error scale (sigma) is estimated from the residuals of the entered results (option "
-                             "chosen by the user): the fit starts at sigma = 0.15, raises it when the detected results "
-                             "scatter more around a first fit (never lowers it; at least 3 detected results needed), and "
-                             "fits again. The same sigma is used when the plan scores candidate tests.")
+                             "chosen by the user): the fit starts at sigma = 0.15, and each detected result is compared "
+                             "with a fit that leaves that result out (leave-one-out residuals). Their root-mean-square, "
+                             "with the finite-sample adjustment sqrt((n-1)/n), raises sigma when it is larger (never "
+                             "lowers it; at least 3 detected results needed), and the fit is repeated. The same sigma is "
+                             "used when the plan scores candidate tests.")
 # Opt-in (follow-up to the control after-plan study): a larger, finer prior ensemble for the forecast and the plan.
 # 900 physics draws x 270 concentration levels = 243,000 scenarios instead of the default 300 x 90 = 27,000.
 LARGE_ENSEMBLE_ASSUMPTION = ("Options chosen by the user: the forecast and the sampling plan use a larger history "
@@ -970,9 +973,10 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
     over WALL_SPAN (0.25-3.0 x the entered value), the opt-in treatment for an uncertain pipe wall (L17).
 
-    adaptive_sigma=False (default) keeps the assumed lab noise sigma = SIGMA. True estimates sigma from the
-    residuals of a first fit and fits again (never below SIGMA; at least 3 detected results), the experimental L19
-    option for lab noise larger than assumed.
+    adaptive_sigma=False (default) keeps the assumed lab noise sigma = SIGMA. True estimates sigma from
+    leave-one-out residuals of a first fit (each detected result is predicted by a fit with that result left out;
+    root-mean-square times sqrt((n-1)/n)) and fits again (never below SIGMA; at least 3 detected results), the
+    experimental L19 option for lab noise larger than assumed.
 
     large_ensemble=False (default) keeps the 300x90 scenario ensemble (27,000 scenarios). True uses the larger
     900x270 ensemble (243,000 scenarios) for the forecast, the sampling plan and the diagnostics. It is slower and
@@ -1242,8 +1246,8 @@ def export_markdown(state: dict) -> str:
             v = o["value"] if o["value"] is not None else f"ND (<{o['dl']})"
             L.append(f"| {o['t_start']:g} | {o['tau'] * 24:.0f} | {v} | {o['dl']} |")
     d = state["diagnostics"]
-    opt = (" (estimated from the residuals of the entered results: option chosen by the user)"
-           if state.get("adaptive_sigma") else "")
+    opt = (" (estimated from the residuals of the entered results, each result held out in turn: option chosen by "
+           "the user)" if state.get("adaptive_sigma") else "")
     n_phys, n_conc = d.get("n_phys", 300), d.get("n_conc", N_CONC)
     ens_txt = (" (larger history ensemble option chosen by the user; the default is 300 physics draws x 90 "
                "concentration levels)" if state.get("large_ensemble") else "")

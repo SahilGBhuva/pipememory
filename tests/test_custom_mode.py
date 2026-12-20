@@ -243,8 +243,9 @@ def test_api_adaptive_sigma_flag(client):
 def test_export_reports_adaptive_sigma(client):
     state = client.post("/api/custom/analyze", json=req(observations=SCATTER, adaptive_sigma=True)).json()
     md = client.post("/api/export", json={"state": state}).text
-    assert "estimated from the residuals of the entered results" in md
+    assert "estimated from the residuals of the entered results, each result held out in turn" in md
     assert "Lab error scale (sigma) is estimated from the residuals" in md
+    assert "each detected result is compared with a fit that leaves that result out" in md
     assert "The same sigma is used when the plan scores candidate tests." in md
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
     md_off = client.post("/api/export", json={"state": off}).text

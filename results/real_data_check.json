@@ -1,0 +1,407 @@
+{
+  "generated_by": "scripts/real_data_check.py",
+  "evidence": "REAL-LAB only (no simulated truths or simulated observations used)",
+  "note": "No real flowing field measurements exist in this repository. Both cases are laboratory batch-soak experiments with stagnant gaps; the flow options cannot be validated on real field flow data.",
+  "sigma": 0.15,
+  "dl_mgL": 0.24,
+  "width_definition": "log width = ln(q95/q05), dimensionless",
+  "contradiction_check": {
+    "known_wall_case": "EPA Fig2b measured wall 0.239 cm; measured lab-pipe wall range behind model 0.160-0.337 cm",
+    "wall_uncertain_range_cm": [
+      0.05975,
+      0.717
+    ],
+    "wall_only_posterior_cm": [
+      0.1957,
+      0.2122,
+      0.3893,
+      0.4939,
+      0.7018
+    ],
+    "wall_only_mass_outside_known_range": 0.5767,
+    "all_five_posterior_cm": [
+      0.2118,
+      0.2531,
+      0.3917,
+      0.5614,
+      0.6755
+    ],
+    "all_five_mass_outside_known_range": 0.5542,
+    "wall_contradicts_known_range": true,
+    "epa_all_five_interval_covers_truth": false,
+    "epa_all_five_flow_picture": {
+      "mean_flow_fraction": 0.3702,
+      "structures": {
+        "stagnant gaps (default)": 0.1328,
+        "full-gap flowing use": 0.1949,
+        "partial flowing use (fraction of each gap)": 0.1843,
+        "steady rising flow ramp (start fraction and slope per gap)": 0.4881
+      }
+    },
+    "huang_all_five_flow_picture": {
+      "mean_flow_fraction": 0.3105,
+      "structures": {
+        "stagnant gaps (default)": 0.1576,
+        "full-gap flowing use": 0.1545,
+        "partial flowing use (fraction of each gap)": 0.1676,
+        "steady rising flow ramp (start fraction and slope per gap)": 0.5203
+      }
+    },
+    "huang_wall_note": "Huang 2018 does not report wall thickness; cannot test wall truth there."
+  },
+  "cases": [
+    {
+      "id": "epa_fig2b",
+      "evidence": "REAL-LAB",
+      "source": "data/processed/epa_fig2_long.csv; Haupert et al. 2023 (EPA)",
+      "truth": {
+        "sheet": "Fig2b",
+        "label": "HDPE A \u00bd\" \u00b7 8-week soak",
+        "material": "HDPE",
+        "inner_radius_cm": 0.794,
+        "wall_cm": 0.239,
+        "soak_days": 56,
+        "C0_mgL": 268.0,
+        "target_day": 27,
+        "measured_target_mgL": 2.8036,
+        "flow": "none: sealed lab pipe segments; stagnant gaps (1-4 days) between clean-water changeouts",
+        "wall_range_note": "measured lab-pipe wall range behind the model K,D priors: 0.16-0.337 cm"
+      },
+      "custom_input": {
+        "mode": "Custom investigation",
+        "rows": 17,
+        "sampled_rows": 17,
+        "input_units": "mg/L",
+        "target_forecast_day": 24.0,
+        "target_value": "72-h stagnation test starting day 24; first draw day 27",
+        "omission": "Day-0 soak water omitted in Custom (Custom has no soak-water term); native EPA mode includes it."
+      },
+      "custom_runs": {
+        "custom_default": {
+          "median": 2.573,
+          "q05": 2.116,
+          "q95": 2.876,
+          "log_width": 0.3069,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 7.947,
+          "chi2": 13.42,
+          "chi2_threshold": 40.79,
+          "mismatch": false,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Posterior weight piles up at the upper edge of the T_exp range (78% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~8 effective physics scenarios remain; results are coarse."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.298,
+          "units": "mg/L",
+          "measured_covered": true
+        },
+        "custom_recommended_larger_only": {
+          "median": 2.546,
+          "q05": 2.141,
+          "q95": 2.847,
+          "log_width": 0.285,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 43.42,
+          "chi2": 13.07,
+          "chi2_threshold": 40.79,
+          "mismatch": false,
+          "ensemble": "900x270",
+          "n_scenarios": 243000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Posterior weight piles up at the upper edge of the T_exp range (84% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 1.12,
+          "units": "mg/L",
+          "measured_covered": true
+        },
+        "custom_adaptive_only": {
+          "median": 2.572,
+          "q05": 2.114,
+          "q95": 2.877,
+          "log_width": 0.3082,
+          "sigma": 0.1536,
+          "plan_sigma": 0.1536,
+          "ess": 8.968,
+          "chi2": 12.8,
+          "chi2_threshold": 40.79,
+          "mismatch": false,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.153597.",
+            "Posterior weight piles up at the upper edge of the T_exp range (77% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~9 effective physics scenarios remain; results are coarse."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.113,
+          "units": "mg/L",
+          "measured_covered": true
+        },
+        "custom_wall_only": {
+          "median": 2.404,
+          "q05": 2.289,
+          "q95": 2.884,
+          "log_width": 0.2311,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 10.86,
+          "chi2": 15.26,
+          "chi2_threshold": 40.79,
+          "mismatch": false,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Posterior weight piles up at the upper edge of the T_exp range (61% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (98% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~11 effective physics scenarios remain; results are coarse."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.291,
+          "units": "mg/L",
+          "wall_posterior": {
+            "entered_wall_cm": 0.239,
+            "option_range_cm": [
+              0.05975,
+              0.717
+            ],
+            "posterior_wall_q05_q25_q50_q75_q95_cm": [
+              0.1957,
+              0.2122,
+              0.3893,
+              0.4939,
+              0.7018
+            ],
+            "posterior_mass_below_measured_range": 0.001143,
+            "posterior_mass_above_measured_range": 0.5755,
+            "posterior_mass_outside_measured_range": 0.5767,
+            "measured_lab_pipe_wall_range_cm": [
+              0.16,
+              0.337
+            ],
+            "note": "Wall thickness is not printed by the app result; this is the posterior over the same physics draws."
+          },
+          "measured_covered": true
+        },
+        "custom_all_five": {
+          "median": 2.56,
+          "q05": 2.227,
+          "q95": 2.799,
+          "log_width": 0.2286,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 18.43,
+          "chi2": 13.04,
+          "chi2_threshold": 40.79,
+          "mismatch": false,
+          "ensemble": "900x270",
+          "n_scenarios": 243000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Posterior weight piles up at the upper edge of the T_exp range (73% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~18 effective physics scenarios remain; results are coarse."
+          ],
+          "structures": {
+            "stagnant gaps (default)": 0.1328,
+            "full-gap flowing use": 0.1949,
+            "partial flowing use (fraction of each gap)": 0.1843,
+            "steady rising flow ramp (start fraction and slope per gap)": 0.4881
+          },
+          "mean_flow_fraction": 0.3702,
+          "mean_flow_slope": 0.0804,
+          "runtime_s": 1.5,
+          "units": "mg/L",
+          "wall_posterior": {
+            "entered_wall_cm": 0.239,
+            "option_range_cm": [
+              0.05975,
+              0.717
+            ],
+            "posterior_wall_q05_q25_q50_q75_q95_cm": [
+              0.2118,
+              0.2531,
+              0.3917,
+              0.5614,
+              0.6755
+            ],
+            "posterior_mass_below_measured_range": 0.002153,
+            "posterior_mass_above_measured_range": 0.5521,
+            "posterior_mass_outside_measured_range": 0.5542,
+            "measured_lab_pipe_wall_range_cm": [
+              0.16,
+              0.337
+            ],
+            "note": "Wall thickness is not printed by the app result; this is the posterior over the same physics draws."
+          },
+          "measured_covered": false
+        }
+      },
+      "native_epa_mode": {
+        "default": {
+          "median": 2.37,
+          "q05": 1.026,
+          "q95": 3.513,
+          "log_width": 1.231,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 82.68,
+          "chi2": 0.6724,
+          "chi2_threshold": 18.47,
+          "mismatch": false,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.684,
+          "units": "mg/L",
+          "holdout": {
+            "coverage90": 1.0,
+            "rms_log": 0.1486,
+            "n": 15
+          },
+          "measured_target": 2.804,
+          "measured_covered": true
+        },
+        "recommended_larger_only_engine": {
+          "median": 2.3,
+          "q05": 0.9666,
+          "q95": 3.488,
+          "log_width": 1.283,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 285.1,
+          "chi2": 0.6452,
+          "chi2_threshold": 18.47,
+          "mismatch": false,
+          "ensemble": "900x270",
+          "warnings": [],
+          "holdout": {
+            "coverage90": 1.0,
+            "rms_log": 0.1567,
+            "n": 15
+          },
+          "measured_target": 2.8036,
+          "units": "mg/L",
+          "measured_covered": true
+        }
+      }
+    },
+    {
+      "id": "huang2018_hdpe_0.05pct",
+      "evidence": "REAL-LAB",
+      "source": "data/external/huang2018_benzene.csv; Huang 2018 PhD dissertation (Purdue)",
+      "truth": {
+        "condition": "0.05% crude-oil-contaminated water",
+        "pipe": "HDPE",
+        "inner_diameter_cm": 2.09,
+        "inner_radius_cm": 1.045,
+        "wall_cm": null,
+        "wall_assumed_cm": 0.3,
+        "soak_days": 3,
+        "C0_ugL": 935.0,
+        "target_day": 30,
+        "measured_target_ugL": 0.25,
+        "flow": "none: capped batch soak and 3-day stagnant changeouts; drained/rinsed/refilled every 3 days",
+        "sampled_days": [
+          3,
+          6,
+          9,
+          15,
+          30
+        ],
+        "note": "Wall thickness is not reported by Huang 2018; 0.3 cm is assumed in the app input."
+      },
+      "custom_input": {
+        "mode": "Custom investigation",
+        "rows": 9,
+        "sampled_rows": 4,
+        "input_units": "ug/L",
+        "target_forecast_day": 27.0,
+        "target_value": "72-h stagnation test starting day 27; first draw day 30",
+        "omission": "Day-0 soak water omitted (Custom has no soak-water term)."
+      },
+      "custom_runs": {
+        "custom_default": {
+          "median": 0.8461,
+          "q05": 0.7232,
+          "q95": 1.014,
+          "log_width": 0.338,
+          "sigma": 0.15,
+          "plan_sigma": 0.15,
+          "ess": 15.41,
+          "chi2": 19.47,
+          "chi2_threshold": 18.47,
+          "mismatch": true,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 19.5 > 99.9% threshold 18.5). Predictions are not reliable.",
+            "Posterior weight piles up at the lower edge of the D range (52% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the lower edge of the T_exp range (68% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~15 effective physics scenarios remain; results are coarse."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.264,
+          "units": "ug/L",
+          "measured_covered": false
+        },
+        "custom_all_five": {
+          "median": 0.9802,
+          "q05": 0.04737,
+          "q95": 1.925,
+          "log_width": 3.705,
+          "sigma": 0.4571,
+          "plan_sigma": 0.4571,
+          "ess": 307.3,
+          "chi2": 1.761,
+          "chi2_threshold": 18.47,
+          "mismatch": false,
+          "ensemble": "900x270",
+          "n_scenarios": 243000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.457062."
+          ],
+          "structures": {
+            "stagnant gaps (default)": 0.1576,
+            "full-gap flowing use": 0.1545,
+            "partial flowing use (fraction of each gap)": 0.1676,
+            "steady rising flow ramp (start fraction and slope per gap)": 0.5203
+          },
+          "mean_flow_fraction": 0.3105,
+          "mean_flow_slope": 0.08889,
+          "runtime_s": 1.01,
+          "units": "ug/L",
+          "measured_covered": true
+        }
+      }
+    }
+  ],
+  "runtime_s": 6.79
+}
