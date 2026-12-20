@@ -193,6 +193,24 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
   PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling.
   A non-detect is not proof of absence.
 
+## What the app refuses and what it only warns about
+
+The form checks your entries before it calls the solver. A refused entry disables **Run analysis** and shows the reason under the button; no run starts. A warning still lets you run.
+
+| What you enter | What the app does | What you see |
+|---|---|---|
+| Wall thickness or inner radius missing, not a number, or outside the pipe range (wall 0.1–1 cm; inner radius 0.3–3 cm). | Refuses. | A message says which value is wrong; the button stays disabled. The API also refuses missing geometry. |
+| Flush days out of order, two flushes on the same day or overlapping, or a flush day not a whole day from 0 to 365. | Refuses. | A message names the rows or the day field. |
+| Stagnation zero, negative, not a number, or over 720 hours. | Refuses. | A message names the row. |
+| Result not a number, `ND`, or `<DL`; detection limit not positive, not a number, or outside `1.0e-6` to `1.8e+6 µg/L`; `<x` that disagrees with the detection limit; result above `1.8e+6 µg/L`. | Refuses. | A message names the row and the limit. |
+| Empty table. | Refuses. | A message asks for at least one row or a CSV import. |
+| Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
+| Only one row in the table. | Warns and runs. | A warning says there are fewer than 3 detected results. |
+| Result below its own detection limit (including a very small value such as `1e-300`). | Warns and runs. | A message says it is treated as a non-detect (censored below the limit), not a measured value. |
+| Large result inside the hard limit, up to `1.8e+6 µg/L`. | Runs with warnings. | The results show solver warnings, such as model mismatch or posterior edge warnings. |
+| Lab budget 0. | Runs with a note. | The plan says the lab budget is 0, so no test is recommended. |
+| Units switched after data are entered. | Warns, unticks the confirmation, and asks you to confirm again. No hard block. | A note says numbers were not converted, and the confirmation step appears again. After you confirm again, the run uses the numbers as typed. |
+
 ## Tests and checks
 
 ```bash

@@ -1083,6 +1083,7 @@ def test_client_bad_input_checks_and_messages_present():
     assert "Math.round(+e.target.value)" not in js
     assert "isFinite(b) ? Math.max(0, Math.min(10, b)) : 3" not in js
     assert "S.meta.custom.dl_range_ugL" in js
+    assert "const B = +(epa ? S.epa.budget : LS().budget)" in js
 
 
 # ---------------------------------------------------------------- API
