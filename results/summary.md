@@ -138,7 +138,7 @@ was changed. Full tables: [bias_study.md](bias_study.md).
 | `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). The app clamps draws to 0.8-1.25x the entered wall, so it only helps small wall errors near the entered value; it cannot fix a wrong wall far outside that band (see safety-fix note). | No tested case gives a real gain under the clamp (table below); wrong-wall truths at x0.35, x0.5 and x2.5 get no real gain. | Rerun with the 0.8-1.25x clamp: half wall 0.50 -> 0.53, third wall (0.35x) 0.40 -> 0.40, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.90; intervals essentially unchanged (mean log width 0.347 -> 0.358 at half wall). In the rerun all-options matrix with the new clamp, `wall_thicker` (true wall x1.62) is 0.92 (0.88 with flow-ramp + large; all options adds wall uncertainty and adaptive sigma to that row). The true wall is outside the clamp, so this is not wall recovery. Plain wall check: shows three answers and the spread as a percent, with no cut-off or banner (below). | Box off: no extra cost. Box on: three quick fixed-wall forecasts add 665 ms cold forecast-only (243 -> 908 ms), 482 ms cold with plan (1190 -> 1672 ms) in the timing run; warm cached about 0 ms (repeat-run noise -26 to 0 ms). | Off |
 | `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. MODEL MISMATCH is still checked at the starting noise level, so mismatch now shows in 0.26 of 2x-noise, 0.55 of flowing-use and 0.59 of all-five paired truths (0 before; coverage unchanged). Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
 | `large_ensemble` — **Use a larger history ensemble (900x270 instead of 300x90)** | Fixed 300x90 prior loses resolution as the posterior narrows; also the main cause of the control drop after the plan. | `well_specified` (control and after-plan control); mild gain on wall, sealed, batch and flow. | Matrix: control 0.88 -> 0.91, batch 0.86 -> 0.90, wall 0.83 -> 0.86, sealed 0.80 -> 0.81, flow 0.27 -> 0.38, noise unchanged 0.63, all-five 0.37 -> 0.38. Control width 0.354 -> 0.359 (+1.4%), abs error 0.090 -> 0.092. After-plan control (500 truths, off otherwise) 0.856 -> 0.874. | 487.4 vs 58.6 ms forecast-only warm (about 8x); 1.51 vs 1.13 s with plan; cold 1.06 vs 0.26 s. | Off |
-| `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; flow with adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
+| `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; final matrix `adaptive_sigma` alone on flow 0.27 -> 0.76; flow study with the earlier in-sample adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
 | `flow_ramp` — **Flow may ramp up steadily between tests** | Flow between tests, including a flowing fraction that rises over time. Adds a fourth ramp structure with prior weight 1/2; overrides and disables `flow_uncertain` when ticked. | `flow_between`; shallow, medium and steep rising ramps; helps `mismatch_all`. | Matrix: flow 0.27 -> **0.87** (300x90) and 0.38 -> **0.90** (900x270); all-five 0.37 -> 0.64 / 0.67; control 0.88 -> 0.91 / 0.92; abs error flow 0.204 -> 0.127 / 0.123; width flow 0.225 -> 0.472 / 0.493; width control 0.354 -> 0.413 / 0.423, abs error control 0.090 -> 0.107 / 0.103. Ramp study: shallow 0.55 -> 0.92, medium 0.34 -> 0.86, steep 0.33 -> 0.89 at 300x90 (0.95 / 0.85 / 0.93 at 900x270); noise stays 0.63 (0.65 with large). | 110.5 vs 58.6 ms forecast-only warm (+52 ms); 1.20 vs 1.13 s with plan; cold 297 vs 264 ms. With large ensemble: 674 ms forecast-only, 1.85 s with plan. | Off |
 
 All five options are off by default. `flow_ramp` replaces `flow_uncertain` when both are on. `wall_uncertain`
@@ -237,10 +237,16 @@ runs, and the plan dominates the budget-3 column.
 
 ## 4. Pull request chain
 
-Twelve open PRs, in chain order from the bottom (base `main`) to the top. All are open, none merged. For every
+Thirteen open PRs, in chain order from the bottom (base `main`) to the top. All are open, none merged. For every
 row the branch below is an ancestor of the branch above (0 commits behind) and `git merge-tree --write-tree`
 returns exit 0 (clean, fast-forward merge). PR #2's base `main` is also an ancestor of its head; merge-tree is
 clean. No branch is stale and none conflicts. Checked against the local branch tips and the PR pages.
+
+**Head of the stack:** PR #14 (`freebuff/real-data-safety-fixes`). It sits on top of PR #13 and the rest of
+the chain. A scratch-copy merge test (clone in a temporary folder, `git merge --no-ff --no-commit`, no push)
+merged PR #14's head onto `main` and onto its immediate base `freebuff/noise-case-study`. Both merges were
+clean with no conflicts (83 files changed onto `main`; 37 files changed onto `freebuff/noise-case-study`).
+The scratch copy was removed after the test; no GitHub merge or base-branch push was done.
 
 | PR | Base branch | Head branch | Merge check |
 |---|---|---|---|
@@ -256,6 +262,7 @@ clean. No branch is stale and none conflicts. Checked against the local branch t
 | [#11](https://github.com/SahilGBhuva/pipememory/pull/11) | `freebuff/flow-profile-fix` | `freebuff/flow-ramp` | Open; clean (fast-forward) |
 | [#12](https://github.com/SahilGBhuva/pipememory/pull/12) | `freebuff/flow-ramp` | `freebuff/flow-ramp-browser-qa` | Open; clean (fast-forward) |
 | [#13](https://github.com/SahilGBhuva/pipememory/pull/13) | `freebuff/flow-ramp-browser-qa` | `freebuff/noise-case-study` | Open; clean (fast-forward) |
+| [#14](https://github.com/SahilGBhuva/pipememory/pull/14) | `freebuff/noise-case-study` | `freebuff/real-data-safety-fixes` | Open; clean (fast-forward); head of stack; scratch merge onto `main` and onto its base clean |
 
 ## 5. Checkbox wording check
 
@@ -271,12 +278,17 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (103.62 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the signed-error
-  bias study (`results/bias_study.md`, direct cause tests and upper 95% bound check) and one bias line in the
-  user guide (`results/README.md`); the all-five miss split (`results/all_five_misses.md`; noise 11, flowing
-  use 6, sealed outer 2, wall 0, batch exposure 0) and the plain guide were added just before. Earlier
-  updates removed the wall warning banner and 5% cut-off and replaced them with a plain wall check.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (92.55 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the top-level
+  `README.md`, fixed report wording to match the final matrix (guide width line; `noise_case_study.md`
+  all-on setting label; earlier-estimator notes in `adaptive_sigma_option.md`, `flow_case_study.md`,
+  `flow_ramp_study.md`, `large_ensemble_option.md` and `noise_scale_study.md`; historical labels in
+  `FINDINGS.md` and `fix_verification.md`), and checked the PR chain and scratch merge. Before that, the
+  signed-error bias study (`results/bias_study.md`, direct cause tests and upper 95% bound check) and one
+  bias line in the user guide (`results/README.md`) were added; the all-five miss split
+  (`results/all_five_misses.md`; noise 11, flowing use 6, sealed outer 2, wall 0, batch exposure 0) and the
+  plain guide were added just before. Earlier updates removed the wall warning banner and 5% cut-off and
+  replaced them with a plain wall check.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
@@ -303,10 +315,13 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 - This matrix: `results/summary_matrix.json`, `results/summary_matrix_rows.csv`, `scripts/summary_matrix.py`.
 - Speed: `results/summary_speed.json`, `scripts/summary_speed.py`.
 - Earlier studies: `results/mismatch_coverage.md` (L19), `results/noise_case_study.md`,
-  `results/adaptive_sigma_option.md`, `results/large_ensemble_option.md`, `results/plan_control_drop.md`,
+  `results/adaptive_sigma_option.md`, `results/noise_scale_study.md`,
+  `results/large_ensemble_option.md`, `results/plan_control_drop.md`,
   `results/flow_case_study.md`, `results/flow_ramp_study.md`,
   `results/wall_uncertainty_option_0.80-1.25.md`, `results/wall_sensitivity_study.md`,
-  `scripts/wall_sensitivity_study.py`.
+  `scripts/wall_sensitivity_study.py`. Earlier studies whose adaptive-sigma rows use the in-sample
+  estimator are labelled at the top of each file; final adaptive numbers are in
+  `results/summary_matrix.json` and `results/summary.md`.
 - Checkbox screenshot: `screenshots/custom-sigma-checkbox.png`.
 - User guide, all-five miss split and bias study: `results/README.md`, `results/all_five_misses.md`,
   `results/all_five_misses_rows.csv`, `scripts/all_five_misses.py`, `results/bias_study.md`,

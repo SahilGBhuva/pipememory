@@ -433,6 +433,12 @@ def write_report(summary, df, elapsed=None):
     A("**All truths and observations in this report are simulated [SYN].** Seed 20261212, 100 in-prior truths "
       "(k = 0..99), the same six tests, noise stream, detection limit (0.5 ug/L, non-detects censored) and "
       "day-57 72-h target as the L19 study (`results/mismatch_coverage.md`).")
+    A("")
+    A("> **Adaptive sigma note:** the adaptive sigma on rows and the `sigma est.` on rows in this study use "
+      "the earlier in-sample residual-SD estimator. The current wired `adaptive_sigma` option uses "
+      "leave-one-out residuals (`results/noise_case_study.md`); final matrix coverage "
+      "(`results/summary_matrix.json`): control 0.88 -> 0.90, 2x noise 0.63 -> 0.85, flowing use 0.27 -> "
+      "0.76, all five 0.37 -> 0.78. The fixed-sigma rows are unchanged.")
     if elapsed:
         A(f"Run time: {elapsed:.0f} s. Rows: `results/{STEM}_rows.csv`; numbers: `results/{STEM}.json`.")
     A("")
