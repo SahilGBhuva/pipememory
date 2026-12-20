@@ -6,8 +6,10 @@ labelling of user data vs simulated forecasts, and the export. Field mode must b
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -19,6 +21,37 @@ from webapp import service as S
 OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=None, dl=0.5),
        dict(t_start=7, tau=3, value=6.1, dl=0.5)]
 BASE = dict(inner_radius_cm=0.95, wall_cm=0.22, forecast_day=40, flush_log_confirmed=True)
+ROOT = Path(__file__).resolve().parents[1]
+EPA2B_KW = dict(units="mg/L", material="HDPE", inner_radius_cm=0.794, wall_cm=0.239, forecast_day=24.0,
+                flush_log_confirmed=True, budget=0)
+HUANG_KW = dict(units="ug/L", material="HDPE", inner_radius_cm=1.045, wall_cm=0.3, forecast_day=27.0,
+                flush_log_confirmed=True, budget=0)
+
+
+def epa_fig2b_rows():
+    """Real EPA Fig2b lab extractions before the day-27 target, entered as Custom rows."""
+    c = S.epa_case("Fig2b")
+    rows, prev = [], 0
+    for d, v in zip(c["days"], c["measured_mgL"]):
+        if d == 0 or d == S.EPA_QOI_DAY:
+            continue
+        rows.append(dict(t_start=float(prev), tau=float(d - prev), value=float(v), dl=S.LAB_DL_MGL, sampled=True))
+        prev = d
+    return rows
+
+
+def huang_hdpe_rows():
+    """Real Huang 2018 HDPE 0.05% crude-oil-water rows, 3-day changeout schedule."""
+    df = pd.read_csv(ROOT / "data" / "external" / "huang2018_benzene.csv", comment="#")
+    s = df[(df.condition == "0.05pct") & (df["pipe"] == "HDPE")].set_index("day")
+    vals = s["benzene_ug_L"].to_dict()
+    rows = []
+    for start in range(0, 27, 3):
+        end = start + 3
+        sampled = end in (3, 6, 9, 15)
+        rows.append(dict(t_start=float(start), tau=3.0, value=float(vals[end]) if sampled else None,
+                         dl=0.24, sampled=sampled))
+    return rows
 
 
 @pytest.fixture(scope="module")
@@ -140,12 +173,37 @@ def test_wall_uncertain_is_off_by_default(res):
 
 def test_wall_uncertain_option_varies_wall_and_forecast(res):
     ens = S._custom_ensemble(0.95, 0.22, 120, 0, True)
-    assert ens.wall_factor.min() >= S.WALL_SPAN[0] - 1e-12 and ens.wall_factor.max() <= S.WALL_SPAN[1] + 1e-12
-    assert np.ptp(ens.wall_factor) > 1.0
+    assert ens.wall_factor.min() >= S.WALL_UNCERTAINTY_SPAN[0] - 1e-12
+    assert ens.wall_factor.max() <= S.WALL_UNCERTAINTY_SPAN[1] + 1e-12
+    assert np.ptp(ens.wall_factor) > 0.2
     r = S.custom_analyze(OBS, **BASE, wall_uncertain=True)
     assert r["geometry"]["wall_uncertain"] is True and r["geometry"]["wall_cm"] == 0.22
     assert any("wall thickness is treated as uncertain" in a.lower() for a in r["assumptions"])
     assert r["qoi"]["quantiles"] != res["qoi"]["quantiles"]
+
+
+def test_wall_uncertain_stays_near_entered_wall_on_real_epa_case():
+    """EPA Fig2b (real measured wall 0.239 cm): draws stay within 0.8-1.25 x and inside the real pipe range."""
+    ens = S._custom_ensemble(0.794, 0.239, 300, 0, True)
+    assert ens.wall_factor.min() >= S.WALL_UNCERTAINTY_SPAN[0] - 1e-12
+    assert ens.wall_factor.max() <= S.WALL_UNCERTAINTY_SPAN[1] + 1e-12
+    wall_cm = ens.wall_factor * 0.239
+    lo, hi = S.MEASURED_RANGE["wall_cm"]
+    assert lo <= wall_cm.min() and wall_cm.max() <= hi
+    r = S.custom_analyze(epa_fig2b_rows(), **EPA2B_KW, wall_uncertain=True)
+    assert r["geometry"]["wall_uncertain"] is True and r["geometry"]["wall_cm"] == 0.239
+    assert any("between 0.8 and 1.25 times" in a for a in r["assumptions"])
+    q = r["qoi"]["quantiles"]
+    assert q["q05"] <= 2804.0 <= q["q95"]  # measured day-27 truth 2.804 mg/L stays inside
+
+
+def test_custom_option_text_shows_clamped_wall_range_and_plain_warning_text():
+    js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    assert "Vary the wall at random from 0.8× to 1.25× the value entered" in js
+    assert "0.25× to 3×" not in js and "0.25–3×" not in js
+    assert "A high noise estimate can also mean the model fits your data badly" in js
+    assert "uses the starting noise level, not the fitted noise estimate" in js
+    assert "the app adds a warning in step 3 that flow may not be real" in js
 
 
 def test_api_wall_uncertain_flag(client):
@@ -160,7 +218,8 @@ def test_export_reports_uncertain_wall(client):
     state = client.post("/api/custom/analyze", json=req(wall_uncertain=True)).json()
     md = client.post("/api/export", json={"state": state}).text
     assert "Wall thickness treated as uncertain" in md
-    assert "0.25 to 3 times the entered value" in md
+    assert "0.8 to 1.25 times the entered value" in md
+    assert "0.25 to 3 times the entered value" not in md
 
 
 # ---------------------------------------------------------------- noise-scale option (L19 option 2, opt-in)
@@ -194,6 +253,25 @@ def test_adaptive_sigma_option_raises_sigma_and_widens_the_interval():
     # the plan is scored with the fitted sigma, not the fixed 0.15
     assert off["diagnostics"]["plan_sigma"] == S.SIGMA
     assert on["diagnostics"]["plan_sigma"] == on["diagnostics"]["sigma"] > S.SIGMA
+
+
+def test_adaptive_sigma_keeps_mismatch_warning_on_real_huang_case():
+    """Huang 2018 (real independent lab): raising sigma must not clear the MODEL MISMATCH warning."""
+    rows = huang_hdpe_rows()
+    off = S.custom_analyze(rows, **HUANG_KW)
+    on = S.custom_analyze(rows, **HUANG_KW, adaptive_sigma=True)
+    assert off["diagnostics"]["mismatch"] is True
+    assert on["diagnostics"]["mismatch"] is True
+    assert on["diagnostics"]["sigma"] > S.SIGMA
+    assert on["diagnostics"]["plan_sigma"] == on["diagnostics"]["sigma"]
+    assert on["diagnostics"]["best_chi2"] == pytest.approx(off["diagnostics"]["best_chi2"], rel=1e-9)
+    noise = [w for w in on["diagnostics"]["warnings"] if w.startswith("Noise level estimated from the residuals")]
+    mismatch = [w for w in on["diagnostics"]["warnings"] if w.startswith("MODEL MISMATCH")]
+    assert len(noise) == 1 and len(mismatch) == 1  # two separate messages
+    assert "A high noise estimate can also mean the model fits the data badly" in noise[0]
+    assert "starting noise level (sigma = 0.15)" in mismatch[0]
+    assert any("The model-mismatch warning is still checked at the starting noise level" in a
+               for a in on["assumptions"])
 
 
 def test_adaptive_sigma_plan_uses_the_estimated_sigma():
@@ -247,6 +325,8 @@ def test_export_reports_adaptive_sigma(client):
     assert "Lab error scale (sigma) is estimated from the residuals" in md
     assert "each detected result is compared with a fit that leaves that result out" in md
     assert "The same sigma is used when the plan scores candidate tests." in md
+    assert "The model-mismatch warning is still checked at the starting noise level" in md
+    assert "mismatch test uses the starting noise level, not the higher fitted noise estimate" in md
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
     md_off = client.post("/api/export", json={"state": off}).text
     assert "estimated from the residuals" not in md_off
@@ -390,7 +470,8 @@ def test_flow_uncertain_combines_with_large_wall_and_estimated_sigma():
         assert any(txt.lower() in a.lower() for a in r["assumptions"])
     ens = S._custom_ensemble(0.95, 0.22, 900, 0, True, 270, True)
     assert ens.n_phys == 900 and ens.flow_frac is not None
-    assert ens.wall_factor.min() >= 0.25 and ens.wall_factor.max() <= 3.0
+    assert ens.wall_factor.min() >= S.WALL_UNCERTAINTY_SPAN[0] - 1e-12
+    assert ens.wall_factor.max() <= S.WALL_UNCERTAINTY_SPAN[1] + 1e-12
     assert np.ptp(ens.wall_factor[ens.struct == 0]) > 0.1  # wall uncertainty inside each structure
 
 
@@ -486,8 +567,33 @@ def test_flow_ramp_combines_with_large_wall_sigma_and_flow_option():
         assert any(txt.lower() in a.lower() for a in r["assumptions"])
     ens = S._custom_ensemble(0.95, 0.22, 900, 0, True, 270, True, True)
     assert ens.n_phys == 900 and ens.flow_slope is not None and len(set(ens.struct.tolist())) == 4
-    assert ens.wall_factor.min() >= 0.25 and ens.wall_factor.max() <= 3.0
+    assert ens.wall_factor.min() >= S.WALL_UNCERTAINTY_SPAN[0] - 1e-12
+    assert ens.wall_factor.max() <= S.WALL_UNCERTAINTY_SPAN[1] + 1e-12
     assert np.ptp(ens.wall_factor[ens.struct == 0]) > 0.1  # wall uncertainty inside each structure
+
+
+def test_flow_options_warn_on_real_lab_soak_schedules_without_blocking(client):
+    """Both real lab schedules (EPA Fig2b, Huang 2018) are back-to-back changeouts: flow options warn, run completes."""
+    cases = [("epa_fig2b", epa_fig2b_rows(), EPA2B_KW), ("huang", huang_hdpe_rows(), HUANG_KW)]
+    for name, rows, kw in cases:
+        off = S.custom_analyze(rows, **kw)
+        assert not any("STAGNANT PROTOCOL" in w for w in off["diagnostics"]["warnings"]), name
+        for flag in ("flow_uncertain", "flow_ramp"):
+            r = S.custom_analyze(rows, **kw, **{flag: True})
+            hits = [x for x in r["diagnostics"]["warnings"] if x.startswith("STAGNANT PROTOCOL")]
+            assert len(hits) == 1, (name, flag)
+            assert "lab soak or bench changeout series" in hits[0] and "was not blocked" in hits[0]
+            assert r["qoi"]["quantiles"]["q50"] > 0  # warning, not a block
+        md = client.post("/api/export", json={"state": r}).text
+        assert "STAGNANT PROTOCOL LOOKS LIKELY" in md, name
+
+
+def test_flow_option_stagnant_warning_not_shown_with_idle_gaps():
+    """Ordinary schedules with idle gaps are not flagged as stagnant lab protocols."""
+    r = S.custom_analyze(OBS, **BASE, flow_ramp=True)
+    assert not any("STAGNANT PROTOCOL" in w for w in r["diagnostics"]["warnings"])
+    r2 = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True, budget=0)
+    assert not any("STAGNANT PROTOCOL" in w for w in r2["diagnostics"]["warnings"])
 
 
 def test_api_flow_ramp_flag(client):

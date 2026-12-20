@@ -384,6 +384,10 @@ DEFAULT_STRUCTURES = [
 # 0.67 -> 0.90, at x0.35 0.43 -> 0.77, at x2.5 unchanged at 0.90, with intervals about 20% wider. A narrower
 # span (0.4-2.0) reached only 0.80 at x0.5 and gave no gain at x0.35.
 WALL_SPAN = (0.25, 3.0)
+# Custom investigation wall-uncertainty option (opt-in): keep draws near the user's entered wall. The earlier
+# 0.25-3.0 span let forecasts use wall thicknesses far outside the measured lab-pipe range; 0.8-1.25 x the
+# entered value is the app clamp (not used by the continuous-wall structural member, which keeps WALL_SPAN).
+WALL_UNCERTAINTY_SPAN = (0.8, 1.25)
 CONTINUOUS_WALL_STRUCTURES = DEFAULT_STRUCTURES + [
     dict(name="held exposure, outer sink, continuous wall thickness (0.25-3.0 x nominal)", mode="held",
          outer_bc="sink", wall_factor=1.0, wall_span=WALL_SPAN),
@@ -584,6 +588,9 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
         warns.append(f"Log-error SD raised from {sigma:g} to the model-error floor {sigma_floor:g} "
                      "(Haupert et al. 2023 Fig1 measured-vs-model scatter).")
         sigma = sigma_floor
+    # The mismatch test always uses the starting noise level, before any adaptive-sigma increase. A higher
+    # fitted noise level widens the interval but must not hide that the model itself fits badly.
+    mismatch_sigma = sigma
     ens.observations = obs
     sched = [o[0] for o in obs] + [t for t in (executed or []) if t not in [o[0] for o in obs]]
     lw = np.zeros((ens.n_phys, ens.conc.size))
@@ -597,16 +604,18 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
             ens.log_w = lw0
             est = _residual_sigma(P, obs, sigma)
             if est > sigma * (1 + 1e-9):
-                warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}.")
+                warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}. "
+                             "A high noise estimate can also mean the model fits the data badly, not only that the "
+                             "lab is noisy. It does not remove the MODEL MISMATCH check.")
                 sigma = est
         for k, (t, v, dl) in enumerate(obs):
             p = P[:, :, k]
             lw += obs_loglik(p, v, dl, sigma, likelihood, df)
             lp = np.log(np.maximum(p, PRED_FLOOR))
             if v is not None:
-                chi += ((np.log(v) - lp) / sigma) ** 2
+                chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
             else:
-                z = (lp - np.log(dl)) / sigma
+                z = (lp - np.log(dl)) / mismatch_sigma
                 chi += np.where(z > 0, z ** 2, 0.0)
     ens.log_w = lw
     w = ens.weights()
@@ -616,8 +625,9 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     thr = float(chi2.ppf(0.999, max(len(obs), 1)))
     mismatch = bool(obs) and best > thr
     if mismatch:
-        warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations (best chi-square "
-                     f"{best:.1f} > 99.9% threshold {thr:.1f}). Predictions are not reliable.")
+        warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations at the starting noise "
+                     f"level (sigma = {mismatch_sigma:g}); best chi-square {best:.1f} > 99.9% threshold "
+                     f"{thr:.1f}. Predictions are not reliable.")
     edges = _edge_masses(ens, w)
     edge = float(sum(edges["C_exp"]))
     all_nd = bool(obs) and all(o[1] is None for o in obs)

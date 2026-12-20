@@ -28,7 +28,7 @@ import csv
 
 import numpy as np
 
-from src.inference.ensemble import (SOAK, WALL_SPAN, Prior, StagnationTest, build_ensemble,
+from src.inference.ensemble import (SOAK, WALL_UNCERTAINTY_SPAN, Prior, StagnationTest, build_ensemble,
                                     build_structural_ensemble, check_schedule, lab_chain_tests,
                                     parameter_marginals, structure_posterior, update, weighted_quantiles)
 from src.optimization import design as D_
@@ -841,10 +841,14 @@ CUSTOM_ASSUMPTIONS = [
     "Future tests in the plan are assumed to have the same detection limit as the latest sampled measurement. "
     "Non-detects are treated as censored below the detection limit, never as zero or as proof of absence.",
 ]
-# Opt-in (limitation L17): the user's wall thickness may differ from the nominal value. The same log-uniform span
-# (0.25-3.0 x nominal) that widened the structural ensemble's wall member is used here as a fourth LHS dimension.
-WALL_UNCERTAINTY_ASSUMPTION = ("Pipe wall thickness is treated as uncertain (option chosen by the user): each modelled "
-                               "history draws it log-uniformly from 0.25 to 3 times the wall thickness entered.")
+# Opt-in (limitation L17): vary the entered wall only in a narrow band around it. The earlier 0.25-3.0 x span
+# let forecasts use walls outside the measured lab-pipe range on a real case; the clamp is 0.8-1.25 x the entered
+# value (still log-uniform, as a fourth LHS dimension).
+WALL_UNCERTAINTY_ASSUMPTION = (
+    "Pipe wall thickness is treated as uncertain around the entered value (option chosen by the user): each modelled "
+    "history draws it between 0.8 and 1.25 times the wall thickness entered (log-uniform, so values near the entered "
+    "wall are more likely). This keeps the wall close to the entered value; the inner radius is not varied, and "
+    "results are only as good as the entered dimensions.")
 # Opt-in (limitation L19, experimental): the lab error scale may be larger than the assumed sigma = 0.15. The fit
 # starts at 0.15, estimates sigma from leave-one-out residuals of a first fit (each detected result is predicted by a
 # fit that leaves it out; root-mean-square with the sqrt((n-1)/n) adjustment; at least 3 detections), raises sigma
@@ -854,7 +858,9 @@ ADAPTIVE_SIGMA_ASSUMPTION = ("Lab error scale (sigma) is estimated from the resi
                              "with a fit that leaves that result out (leave-one-out residuals). Their root-mean-square, "
                              "with the finite-sample adjustment sqrt((n-1)/n), raises sigma when it is larger (never "
                              "lowers it; at least 3 detected results needed), and the fit is repeated. The same sigma is "
-                             "used when the plan scores candidate tests.")
+                             "used when the plan scores candidate tests. The model-mismatch warning is still checked at "
+                             "the starting noise level, so a higher noise estimate does not remove it; a high "
+                             "noise estimate can also mean the model fits the data badly, not only that the lab is noisy.")
 # Opt-in (follow-up to the control after-plan study): a larger, finer prior ensemble for the forecast and the plan.
 # 900 physics draws x 270 concentration levels = 243,000 scenarios instead of the default 300 x 90 = 27,000.
 LARGE_ENSEMBLE_ASSUMPTION = ("Options chosen by the user: the forecast and the sampling plan use a larger history "
@@ -870,7 +876,8 @@ FLOW_UNCERTAINTY_ASSUMPTION = (
     "alternatives: (1) stagnant gaps (the default assumption), (2) clean-water flowing use for the whole gap, and "
     "(3) stagnant first then flowing for an unknown fraction of each gap (drawn uniformly from 0 to 1 and estimated "
     "from the entered results). Flowing use is outside the conditions the EPA physics was validated for, and a flow "
-    "that changes over time is not modelled.")
+    "that changes over time is not modelled. If every test starts as the previous one ends (a lab soak or "
+    "changeout series), the app adds a warning that flow may not be real; it does not block the run.")
 # Opt-in (L19 flow-ramp follow-up): as flow_uncertain, plus a fourth equal-weight structure for a steady rising ramp
 # across the positive gaps between tests: flowing fraction starts f0 ~ U(0, 0.30) and rises by s ~ U(0.05, 0.28)
 # per gap (fraction clipped to [0, 1]), with the flowing part first in each gap. The engine draws f0 and s as two
@@ -884,7 +891,8 @@ FLOW_RAMP_ASSUMPTION = (
     "from the entered results. The ramp alternative is given half the prior weight and the other three share the "
     "other half (1/6 each), because an equal-weight mix under-covered the medium ramp in the simulated study. "
     "Flowing use is outside the conditions the EPA physics was validated for; this remains simulated and "
-    "experimental.")
+    "experimental. If every test starts as the previous one ends (a lab soak or changeout series), the app adds a "
+    "warning that flow may not be real; it does not block the run.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tuple[tuple[float, float], list[str]]:
@@ -913,6 +921,22 @@ def custom_geometry(material: str, inner_radius_cm: float, wall_cm: float) -> tu
     return (vals["inner_radius_cm"], vals["wall_cm"]), warns
 
 
+STAGNANT_PROTOCOL_WARNING = (
+    "STAGNANT PROTOCOL LOOKS LIKELY: every test starts as the previous test ends, with no idle gap. A lab soak or "
+    "bench changeout series looks like this, with water standing still between tests. If the pipe was not in "
+    "flowing use between tests, the flow option can explain the data with flow that did not happen, and the flow "
+    "estimate is not a real flow measurement. The run was not blocked; check the protocol before you trust the "
+    "flow result.")
+
+
+def _looks_like_stagnant_lab_protocol(obs) -> bool:
+    """True when every test starts exactly as the previous one ends (no idle gap), like a lab changeout chain."""
+    rows = sorted((float(a), float(b)) for a, b, _, _ in obs)
+    if len(rows) < 2:
+        return False
+    return all(abs(nxt[0] - (prev[0] + prev[1])) <= 1e-6 for prev, nxt in zip(rows, rows[1:]))
+
+
 def _check_no_overlap(observations):
     """Readable overlap message naming rows (each test's flush starts a new stagnation, so windows cannot overlap)."""
     rows = []
@@ -934,7 +958,7 @@ def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncert
                      n_conc: int = N_CONC, flow_uncertain: bool = False, flow_ramp: bool = False):
     geom = PipeGeometry(ra, wall)
     if flow_ramp:
-        span = {"wall_span": WALL_SPAN} if wall_uncertain else {}
+        span = {"wall_span": WALL_UNCERTAINTY_SPAN} if wall_uncertain else {}
         base = dict(mode="held", outer_bc="sink", wall_factor=1.0)
         structures = [
             dict(name="stagnant gaps (default)", **base, **span),
@@ -949,7 +973,7 @@ def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncert
                                          n_conc=n_conc, seed=seed, n_cells=N_CELLS,
                                          structure_weights=(1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 0.5))
     if flow_uncertain:
-        span = {"wall_span": WALL_SPAN} if wall_uncertain else {}
+        span = {"wall_span": WALL_UNCERTAINTY_SPAN} if wall_uncertain else {}
         base = dict(mode="held", outer_bc="sink", wall_factor=1.0)
         structures = [
             dict(name="stagnant gaps (default)", **base, **span),
@@ -960,7 +984,7 @@ def _custom_ensemble(ra: float, wall: float, n_phys: int, seed: int, wall_uncert
         return build_structural_ensemble(geom, FIELD_PRIOR, structures=structures, n_phys_per=int(n_phys) // 3,
                                          n_conc=n_conc, seed=seed, n_cells=N_CELLS)
     return build_ensemble(geom, FIELD_PRIOR, n_phys=n_phys, n_conc=n_conc, seed=seed, n_cells=N_CELLS,
-                          wall_factor_range=WALL_SPAN if wall_uncertain else None)
+                          wall_factor_range=WALL_UNCERTAINTY_SPAN if wall_uncertain else None)
 
 
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
@@ -971,12 +995,13 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
-    over WALL_SPAN (0.25-3.0 x the entered value), the opt-in treatment for an uncertain pipe wall (L17).
+    over WALL_UNCERTAINTY_SPAN (0.8-1.25 x the entered value), a narrow opt-in band around the entered wall (L17).
 
     adaptive_sigma=False (default) keeps the assumed lab noise sigma = SIGMA. True estimates sigma from
     leave-one-out residuals of a first fit (each detected result is predicted by a fit with that result left out;
     root-mean-square times sqrt((n-1)/n)) and fits again (never below SIGMA; at least 3 detected results), the
-    experimental L19 option for lab noise larger than assumed.
+    experimental L19 option for lab noise larger than assumed. The model-mismatch check always uses the assumed
+    noise level, so a raised sigma never clears the MODEL MISMATCH warning.
 
     large_ensemble=False (default) keeps the 300x90 scenario ensemble (27,000 scenarios). True uses the larger
     900x270 ensemble (243,000 scenarios) for the forecast, the sampling plan and the diagnostics. It is slower and
@@ -992,7 +1017,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     structures plus a steady rising ramp (start flowing fraction 0..0.3, rise 0.05..0.28 per positive gap, flowing
     part first in each gap, clipped to 0..1). The ramp structure gets prior weight 1/2 and the other three 1/6
     each. If flow_ramp is True it takes precedence over flow_uncertain: both true still gives the four-structure
-    mixture."""
+    mixture. If the executed tests are back-to-back with no idle gap (a lab soak/changeout series), a stagnant-
+    protocol warning is added to diagnostics; the run is not blocked."""
     t0 = time.perf_counter()
     wall_uncertain = bool(wall_uncertain)
     adaptive_sigma = bool(adaptive_sigma)
@@ -1019,6 +1045,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     factor = CUSTOM_UNITS[units]
     _check_no_overlap(observations)
     obs = _parse_field_obs(observations, qoi_start=qday, factor=factor, require_dl=True)
+    if (flow_ramp or flow_uncertain) and _looks_like_stagnant_lab_protocol(obs):
+        warns.append(STAGNANT_PROTOCOL_WARNING)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
     sampled_dl = [dl for (_, _, _, dl), o in zip(obs, observations) if o.get("sampled", True) is not False]
     dl_future = sampled_dl[-1] if sampled_dl else FIELD_DL_UGL
@@ -1221,8 +1249,8 @@ def export_markdown(state: dict) -> str:
         g = state["geometry"]
         L.append(f"## Pipe (entered by the user)\n\n{g.get('material_label', g['name'])}: inner radius "
                  f"{g['inner_radius_cm']} cm, wall {g['wall_cm']} cm."
-                 + (" **Wall thickness treated as uncertain: drawn log-uniformly from 0.25 to 3 times the entered "
-                    "value.**" if g.get("wall_uncertain") else "")
+                 + (" **Wall thickness treated as uncertain: drawn from 0.8 to 1.25 times the entered value.**"
+                    if g.get("wall_uncertain") else "")
                  + ("" if g.get("in_measured_range", True) else " **Outside the measured range of the lab pipes "
                     "behind the model's parameters: the physics extrapolates.**"))
         L.append("\nFlush and sampling history confirmed complete by the user: "
@@ -1271,7 +1299,8 @@ def export_markdown(state: dict) -> str:
           f"- {flow_txt[0].upper() + flow_txt[1:]}.",
           f"- Sigma: forecast sigma = {d['sigma']}{opt}; plan sigma = {plan_sigma} (the plan scores candidate "
           f"tests with this value).",
-          f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']}: "
+          f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']} "
+          f"(mismatch test uses the starting noise level{', not the higher fitted noise estimate' if state.get('adaptive_sigma') else ''}): "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
     if "structures" in d:
         L.append("- Structure list (posterior weights): "

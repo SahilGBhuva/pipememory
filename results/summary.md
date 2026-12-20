@@ -5,6 +5,12 @@ Seed 20261212, 100 in-prior truths per case, the same six tests, observations, n
 (0.5 ug/L, censored non-detects) and day-57 72-h target as the L19 mismatch study (`results/mismatch_coverage.md`).
 No default changed, no new setting added, and no PR merged.
 
+> **Safety-fix note (2026-12-20):** this is the earlier simulated study. The Custom app now clamps the opt-in
+> `wall_uncertain` option to **0.8-1.25x** the entered wall (before: 0.25-3x), keeps MODEL MISMATCH checked at
+> the starting noise level when `adaptive_sigma` is on, and warns on back-to-back lab-like protocols when a
+> flow option is ticked. The wall figures below were measured with the old 0.25-3x app span; see
+> `results/real_data_check.md` for the real-lab after-fix numbers. All defaults are unchanged.
+
 - Matrix run: `scripts/summary_matrix.py`, 4,200 fits, 211 s. Raw rows: `results/summary_matrix_rows.csv`;
   numbers: `results/summary_matrix.json`.
 - Speed run: `scripts/summary_speed.py`, single process, same example rows; numbers: `results/summary_speed.json`.
@@ -23,8 +29,8 @@ Lower width and lower absolute error are better; coverage closer to 0.90 is bett
 - **Flow may ramp up + larger ensemble:** same ramp mixture, 900x270, fixed sigma 0.15.
 - **All options on:** all five app checkboxes on (`wall_uncertain`, `adaptive_sigma`, `large_ensemble`,
   `flow_uncertain`, `flow_ramp`). `flow_ramp` takes precedence over `flow_uncertain`, so this is the
-  four-structure ramp mixture with wall span 0.25-3x inside every structure, 900x270, and leave-one-out
-  adaptive sigma.
+  four-structure ramp mixture with wall span 0.25-3x inside every structure (the old app span; the app now
+  clamps to 0.8-1.25x), 900x270, and leave-one-out adaptive sigma.
 
 | Setting | Case | 90% coverage | 90% width (log) | Abs error (log) |
 |---|---|---:|---:|---:|
@@ -92,7 +98,7 @@ absolute errors in several cases. All-five remains below 0.90 even with everythi
 
 | Option (checkbox) | What problem it fixes | Which case it fixes | Measured gain (90% coverage unless noted) | Speed cost on the example | Default |
 |---|---|---|---|---|---|
-| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). Draws wall 0.25-3x inside each structure. | `wall_thicker`; thin-wall cases (half and third of nominal). | Dedicated check: half wall 0.50 -> 1.00, third wall 0.40 -> 0.93, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.93; intervals 1.5-1.8x wider. In the all-options context, `wall_thicker` is 0.94 (0.88 with flow-ramp + large, which adds adaptive sigma too). | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
+| `wall_uncertain` — **My wall thickness is uncertain** | Wall thickness is not the nominal value (thin or thick wall, L17). Old study drew wall 0.25-3x inside each structure; the app now clamps to 0.8-1.25x (see safety-fix note). | `wall_thicker`; thin-wall cases (half and third of nominal). | Dedicated check: half wall 0.50 -> 1.00, third wall 0.40 -> 0.93, 2.5x wall 0.90 -> 0.87, nominal control 0.90 -> 0.93; intervals 1.5-1.8x wider. In the all-options context, `wall_thicker` is 0.94 (0.88 with flow-ramp + large, which adds adaptive sigma too). | Negligible: 59.1 vs 58.6 ms forecast-only warm; 1.14 vs 1.13 s with plan; cold 254 vs 264 ms. | Off |
 | `adaptive_sigma` — **Estimate the lab noise level from my results** | Lab noise is higher than the assumed sigma 0.15. Now estimates sigma from leave-one-out residuals and refits; never lowers it. | `noise_2x`; also helps `flow_between` and `mismatch_all`. | Matrix: noise 0.63 -> **0.85** (width 0.348 -> 0.677, abs error 0.164 -> 0.158), all-five 0.37 -> 0.78, flow 0.27 -> 0.76, control 0.88 -> 0.90 (width 0.354 -> 0.420, abs error 0.090 -> 0.089); noise paired 22 gained / 0 lost in the noise study. Still below 0.90. | 64.0 vs 58.6 ms forecast-only warm (+5 ms, about 9%); 1.26 vs 1.13 s with plan (+0.13 s). | Off |
 | `large_ensemble` — **Use a larger history ensemble (900x270 instead of 300x90)** | Fixed 300x90 prior loses resolution as the posterior narrows; also the main cause of the control drop after the plan. | `well_specified` (control and after-plan control); mild gain on wall, sealed, batch and flow. | Matrix: control 0.88 -> 0.91, batch 0.86 -> 0.90, wall 0.83 -> 0.86, sealed 0.80 -> 0.81, flow 0.27 -> 0.38, noise unchanged 0.63, all-five 0.37 -> 0.38. Control width 0.354 -> 0.359 (+1.4%), abs error 0.090 -> 0.092. After-plan control (500 truths, off otherwise) 0.856 -> 0.874. | 487.4 vs 58.6 ms forecast-only warm (about 8x); 1.51 vs 1.13 s with plan; cold 1.06 vs 0.26 s. | Off |
 | `flow_uncertain` — **Water may have flowed between tests (normal use)** | Clean water flows between tests; the default stagnant-gap profile is the wrong shape. Three equal-weight structures. | `flow_between` (steady flow and start/stop flow). Not a separate block in the 6-setting matrix because `flow_ramp` overrides it; figures are from the flow study. | Flow 0.27 -> 0.90 at 300x90 (0.38 -> 0.91 at 900x270); control 0.88 -> 0.90 (0.91 -> 0.91 at 900x270); control width +6% at 300x90; flow with adaptive sigma 0.70 -> 0.90; start/stop flow 0.86 / 0.93. A rising ramp still fails (0.46). | 96.5 vs 58.6 ms forecast-only warm (+38 ms); 1.10 vs 1.13 s with plan (similar); cold 287 vs 264 ms. | Off |
