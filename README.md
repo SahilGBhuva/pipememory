@@ -3,7 +3,7 @@
 PIPEMEMORY is an open research prototype for benzene in polyethylene water service lines after wildfires.
 Polyethylene pipe walls (HDPE, PEX) soak up benzene and release it into water that stands still.
 The tool fits possible contamination histories to lab results from one service line.
-It forecasts benzene in the first draw after a 72-hour stagnation on a chosen day.
+It forecasts benzene in the first draw after a chosen stagnation time (default 72 hours) on a chosen day.
 It ranks the next stagnation tests by how much each is expected to narrow that forecast.
 It is decision support only. It does not certify water as safe.
 
@@ -55,7 +55,9 @@ On a wide screen the same button reads **Custom investigation**.
    **Load an example** fills placeholder rows that are not real data.
    **Load EPA Fig2b lab data** fills the real EPA Fig2b lab rows in Custom so the five option switches can be tested.
    Native **EPA lab evidence** mode has no option switches.
-4. In **3 Forecast and budget**, set the forecast day, lab budget, decision focus and threshold.
+4. In **3 Forecast and budget**, set the forecast day, **How long the water stands before you take the sample**, lab budget, decision focus and threshold.
+   **How long the water stands before you take the sample** is a whole number of hours from 1 to 2000 (default 72).
+   Waits above 240 hours show a warning: the model was checked against short waits.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
@@ -101,16 +103,16 @@ CSV rules:
 
 Worked answer for this example:
 
-**Load an example** fills HDPE, inner radius 1.028 cm, wall 0.308 cm, forecast day 57, lab budget 3 and the table above in µg/L.
+**Load an example** fills HDPE, inner radius 1.028 cm, wall 0.308 cm, forecast day 57, **How long the water stands before you take the sample** 72 hours, lab budget 3 and the table above in µg/L.
 Tick **I confirm the sampling and flushing history**, then click **Run analysis**.
 The page shows:
 
-- Status line: `Day-57 72-h first-draw forecast: 3.16–5.50 µg/L (90% interval, simulated). 3 warnings in step 3.`
-- Summary box: `day-57 72-h forecast 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation`
+- Status line: `Day-57 first-draw forecast · How long the water stands before you take the sample: 72 hours: 3.16–5.50 µg/L (90% interval, simulated). 3 warnings in step 3.`
+- Summary box: `day-57 forecast (How long the water stands before you take the sample: 72 hours) 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation`
 - Export file: `median 4.259 ug/L, 90% interval 3.164 - 5.5 ug/L`
 - First ranked test: `Day 50: flush, 72-h stagnation, first draw`
 - Step 3 block **What this answer rests on**:
-  - `Forecast: Median 4.26 µg/L, 90% range 3.16–5.50 µg/L (day-57 72-h stagnation; simulated).`
+  - `Forecast: Median 4.26 µg/L, 90% range 3.16–5.50 µg/L (day-57 forecast; How long the water stands before you take the sample: 72 hours; simulated).`
   - `Options used: none. All five option switches are off.`
   - `Options blocked or with no effect: none.`
   - `Warnings that matter most: 1) Exposure duration sits at the top edge of its modelled range (60% of weight in the outer 10%), so the forecast may be biased. 2) Wall diffusivity D sits at the top edge of its modelled range (46% of weight in the outer 10%), so the forecast may be biased. 1 more warning in the full list below.`
@@ -225,6 +227,8 @@ The form checks your entries before it calls the solver. A refused entry disable
 | No row is sampled (every row is a flush only). | Refuses. | A message says at least one row must have a lab result (sampled). |
 | A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
+| How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` The button stays disabled and the API also refuses. |
+| How long the water stands before you take the sample is above 240 hours (for example 336 hours). | Warns and runs. | A warning says `How long the water stands before you take the sample is 336 hours, which is more than 240 hours. The model was checked against short waits.` Step 3 and the export show it. |
 | Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
@@ -246,13 +250,13 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 130 seconds.
-Last run on 20 December 2026: 382 passed, 2 xfailed, 1 warning.
+The full suite takes about 140 seconds.
+Last run on 20 December 2026: 389 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
-It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall and long-stagnation cases.
+It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h against the plain solver for the same wait.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
-The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
+The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait (whole hours 1 to 2000, with a warning above 240 hours).
 
 ## Reports and sources
 

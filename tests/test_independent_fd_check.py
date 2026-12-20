@@ -103,7 +103,7 @@ def _stagnate(Cp, Cw, ri, h, dt, days):
     return Cw
 
 
-def plain_fd_result(case, n, dt):
+def plain_fd_result(case, n, dt, target_tau=TARGET_TAU):
     """Plain finite-difference answer (observations and forecast) for a case."""
     ri, wall = case["ri"], case["wall"]
     h = wall / n
@@ -126,7 +126,7 @@ def plain_fd_result(case, n, dt):
         Cw = _stagnate(Cp, Cw, ri, h, dt, case["forecast_day"] - now)
     Cw = 0.0
     Cp[0] = 0.0
-    forecast = _stagnate(Cp, Cw, ri, h, dt, TARGET_TAU)
+    forecast = _stagnate(Cp, Cw, ri, h, dt, target_tau)
     return dict(observations=observations, forecast=forecast)
 
 
@@ -208,3 +208,45 @@ def test_app_forecast_against_plain_finite_difference(name):
     # A clean synthetic case from the app's supported model family must not
     # trigger the model-mismatch flag.
     assert result["diagnostics"]["mismatch"] is False
+
+
+def test_long_stagnation_wait_72_vs_336_against_plain_fd():
+    """The long-stagnation case at 72 h and 336 h must both contain the plain FD answer."""
+    from webapp import service as S
+
+    case = CASES["long_stagnation"]
+    fine_n, fine_dt = LEVELS[-1]
+    base = plain_fd_result(case, fine_n, fine_dt)
+    rows = [
+        dict(t_start=float(t_start), tau=float(tau), value=float(value), dl=0.1)
+        for (t_start, tau), value in zip(case["schedule"], base["observations"])
+    ]
+    results = []
+    for hours in (72, 336):
+        plain = plain_fd_result(case, fine_n, fine_dt, hours / 24.0)["forecast"]
+        result = S.custom_analyze(
+            rows,
+            material="HDPE",
+            inner_radius_cm=case["ri"],
+            wall_cm=case["wall"],
+            forecast_day=case["forecast_day"],
+            forecast_stagnation_hours=hours,
+            units="ug/L",
+            budget=0,
+            flush_log_confirmed=True,
+        )
+        q = result["qoi"]["quantiles"]
+        print(
+            f"\nlong_stagnation {hours} h: plain={plain:.4f} app median={q['q50']:.4f} "
+            f"90%=[{q['q05']:.4f}, {q['q95']:.4f}] "
+            f"covers={q['q05'] <= plain <= q['q95']} "
+            f"median difference={100.0 * (q['q50'] - plain) / plain:+.2f}%"
+        )
+        assert result["forecast_stagnation_hours"] == hours
+        assert result["qoi"]["tau"] == pytest.approx(hours / 24.0)
+        assert result["qoi"]["stagnation_hours"] == hours
+        assert q["q05"] <= plain <= q["q95"], (hours, plain, q)
+        long_warn = any("checked against short waits" in w for w in result["diagnostics"]["warnings"])
+        assert long_warn is (hours > 240)
+        results.append((hours, plain, q["q50"], q["q05"], q["q95"]))
+    assert results[1][2] > results[0][2]

@@ -86,14 +86,99 @@ def test_labels_user_data_and_simulated_forecast(res):
 
 def test_forecast_day_sets_target_and_window(res):
     q = res["qoi"]
-    assert q["t_start"] == 40 and q["tau"] == 3 and "days 40-43" in q["label"]
+    assert q["t_start"] == 40 and q["tau"] == 3
+    assert q["stagnation_hours"] == 72
+    assert q["label"] == ("day-40 forecast; How long the water stands before you take the sample: 72 hours; "
+                          "first draw on day 43")
+    assert res["forecast_stagnation_hours"] == 72
     assert res["candidate_grid"]["window_end"] == 37
     assert res["candidates"]
     for c in res["candidates"]:
         assert c["t_start"] >= res["now"] - 1e-9 and c["t_start"] + c["tau"] <= 37 + 1e-9
     for d in res["display"]:
-        assert d["t_start"] + d["tau"] <= 40 + 1e-9
+        assert d["tau"] == q["tau"]
+        assert d["t_start"] >= res["now"] - 1e-9 and d["t_start"] + d["tau"] <= 40 + 3 + 1e-9
     assert all("day-40" in p["why"] for p in res["plan"])
+
+
+def test_sample_wait_valid_bounds_and_warning():
+    for hours in (1, 72, 240, 241, 336, 2000):
+        r = S.custom_analyze(OBS, budget=0, defer_sensitivity=True,
+                             **{**BASE, "forecast_stagnation_hours": hours})
+        assert r["forecast_stagnation_hours"] == hours
+        assert r["qoi"]["tau"] == pytest.approx(hours / 24.0)
+        assert r["qoi"]["stagnation_hours"] == hours
+        assert S.SAMPLE_WAIT_LABEL in r["qoi"]["label"] and f"{hours} hours" in r["qoi"]["label"]
+        assert r["candidate_grid"]["window_end"] == 37
+        warns = r["diagnostics"]["warnings"]
+        expected_warn = (f"{S.SAMPLE_WAIT_LABEL} is {hours} hours, which is more than 240 hours. "
+                         "The model was checked against short waits.")
+        assert (expected_warn in warns) is (hours > 240)
+        assert any(a.startswith(f"{S.SAMPLE_WAIT_LABEL}: {hours} hours") for a in r["assumptions"])
+
+
+def test_sample_wait_defaults_and_differs_at_336():
+    a = S.custom_analyze(OBS, budget=0, defer_sensitivity=True, **BASE)
+    b = S.custom_analyze(OBS, budget=0, defer_sensitivity=True,
+                         **{**BASE, "forecast_stagnation_hours": 336})
+    assert a["forecast_stagnation_hours"] == S.SAMPLE_WAIT_DEFAULT_HOURS == 72
+    assert a["qoi"]["tau"] == 3 and b["qoi"]["tau"] == 14
+    assert b["qoi"]["quantiles"]["q50"] > a["qoi"]["quantiles"]["q50"]
+    assert a["display"][0]["tau"] == 3 and b["display"][0]["tau"] == 14
+    assert any(d["t_start"] == 40 for d in b["display"])
+
+
+def test_sample_wait_refused_when_not_whole_hours_1_to_2000():
+    rule = ("How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.")
+    for bad in (0, 2001, -1, 12.5, "abc", "", None, float("inf"), float("nan"), True):
+        with pytest.raises(ValueError, match=re.escape(rule)):
+            S.custom_analyze(OBS, **{**BASE, "forecast_stagnation_hours": bad})
+
+
+def test_sample_wait_api_refusal_words(client):
+    rule = ("Invalid input. How long the water stands before you take the sample: "
+            "must be a whole number of hours from 1 to 2000.")
+    for bad in (0, 2001, -1, 12.5, "abc", "", None, 10**9):
+        r = client.post("/api/custom/analyze", json=req(forecast_stagnation_hours=bad))
+        assert r.status_code == 422, (bad, r.text)
+        assert r.json()["detail"] == rule, bad
+    m = client.get("/api/meta").json()["custom"]
+    assert m["sample_wait_label"] == S.SAMPLE_WAIT_LABEL
+    assert m["default_forecast_stagnation_hours"] == 72
+    assert m["forecast_stagnation_warn_above_hours"] == 240
+    assert m["limits"]["forecast_stagnation_hours"] == [1, 2000]
+
+
+def test_sample_wait_api_report_export_print_and_warning(client):
+    body = req(budget=0, forecast_stagnation_hours=336, defer_sensitivity=True)
+    resp = client.post("/api/custom/analyze", json=body)
+    assert resp.status_code == 200, resp.text
+    r = resp.json()
+    warn = ("How long the water stands before you take the sample is 336 hours, which is more than 240 hours. "
+            "The model was checked against short waits.")
+    assert r["forecast_stagnation_hours"] == 336
+    assert r["qoi"]["tau"] == 14
+    assert warn in r["diagnostics"]["warnings"]
+    assert ("How long the water stands before you take the sample: 336 hours" in r["answer_rests_on"]["forecast_line"])
+    md = client.post("/api/export", json={"state": r}).text
+    assert "How long the water stands before you take the sample: 336 hours." in md
+    assert warn in md
+    page = client.post("/api/report", json={"state": r}).text
+    text = report_text(page)
+    assert "How long the water stands before you take the sample 336 hours" in text
+    assert warn in text
+    _report_block_matches_screen(page, r)
+
+
+def test_option_check_uses_sample_wait_hours():
+    a = S.custom_analyze(OBS, budget=0, defer_sensitivity=True, n_phys=100, seed=0,
+                         **{**BASE, "forecast_stagnation_hours": 72})
+    b = S.custom_analyze(OBS, budget=0, n_phys=100, seed=0,
+                         **{**BASE, "forecast_stagnation_hours": 336})
+    base = b["answer_rests_on"]["sensitivity"]["baseline"]
+    assert base["q50"] == pytest.approx(b["qoi"]["quantiles"]["q50"], abs=0.001)
+    assert base["q50"] != pytest.approx(a["qoi"]["quantiles"]["q50"], abs=0.001)
+    assert b["answer_rests_on"]["sensitivity"]["line"].startswith("In a one-at-a-time check")
 
 
 def test_plan_respects_budget_and_feasibility(res):
@@ -1263,6 +1348,11 @@ def test_client_bad_input_checks_and_messages_present():
         "is above the solubility of benzene in water",
         "Check the units.",
         "below its detection limit",
+        "How long the water stands before you take the sample",
+        "must be a whole number of hours from 1 to 2000.",
+        "The model was checked against short waits.",
+        "forecast_stagnation_hours: +C.waitHours",
+        "id=\"cu-wait\"",
         "Units changed to ",
         "Numbers were not converted. Check that every result and detection limit is in ",
     ]:
@@ -1344,7 +1434,7 @@ def test_rests_on_custom_example_exact_words(client):
     r = S.custom_analyze(README_ROWS, budget=3, **README_KW)
     ro = r["answer_rests_on"]
     assert ro["title"] == "What this answer rests on"
-    assert ro["forecast_line"] == "Median 4.26 ug/L, 90% range 3.16–5.50 ug/L (day-57 72-h stagnation; simulated)."
+    assert ro["forecast_line"] == "Median 4.26 ug/L, 90% range 3.16–5.50 ug/L (day-57 forecast; How long the water stands before you take the sample: 72 hours; simulated)."
     assert ro["options_used_line"] == "Options used: none. All five option switches are off."
     assert ro["options_blocked_line"] == "Options blocked or with no effect: none."
     assert ro["warnings_top"] == [
@@ -1390,7 +1480,7 @@ def test_rests_on_epa_fig2b_real_case_exact_words(client):
     assert resp.status_code == 200, resp.text
     r = resp.json()
     ro = r["answer_rests_on"]
-    assert ro["forecast_line"] == "Median 2573 ug/L, 90% range 2116–2876 ug/L (day-24 72-h stagnation; simulated)."
+    assert ro["forecast_line"] == "Median 2573 ug/L, 90% range 2116–2876 ug/L (day-24 forecast; How long the water stands before you take the sample: 72 hours; simulated)."
     assert ro["options_used_line"] == "Options used: none. All five option switches are off."
     assert ro["options_blocked_line"] == "Options blocked or with no effect: none."
     assert ro["warnings_top"] == [

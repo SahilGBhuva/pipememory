@@ -52,6 +52,7 @@ async def limit_body(request, call_next):
 _FIELD = {"t_start": "Test start (day)", "tau": "Stagnation (days)", "value": "Measured value", "dl": "Detection limit",
           "budget": "Lab budget", "threshold": "Threshold", "observations": "Measurements", "tests": "Tests",
           "wall_cm": "Wall thickness", "inner_radius_cm": "Inner radius", "forecast_day": "Forecast day",
+          "forecast_stagnation_hours": S.SAMPLE_WAIT_LABEL,
           "units": "Units", "material": "Pipe material", "sampled": "Sampled", "source": "Source",
           "D_cm2_s": "Diffusivity D", "K": "Partition coefficient K", "C_exp": "Exposure concentration",
           "T_exp_days": "Exposure duration", "observed_days": "Observed days"}
@@ -85,6 +86,8 @@ async def invalid_input(request, exc):
             msg = "must be a whole number from 0 to 10"
         elif key == "forecast_day":
             msg = "must be a whole day from 1 to 365"
+        elif key == "forecast_stagnation_hours":
+            msg = "must be a whole number of hours from 1 to 2000"
         msgs.append(f"{name}{f' (row {row})' if row else ''}: {msg}")
     return JSONResponse({"detail": "Invalid input. " + "; ".join(msgs) + "."}, status_code=422)
 
@@ -171,6 +174,7 @@ class CustomReq(BaseModel):
     inner_radius_cm: float | str | None = None
     wall_cm: float | str | None = None
     forecast_day: float = Field(57.0, **Fin)
+    forecast_stagnation_hours: int = Field(S.SAMPLE_WAIT_DEFAULT_HOURS, ge=1, le=2000)
     flush_log_confirmed: bool = False
     wall_uncertain: bool = False
     adaptive_sigma: bool = False
@@ -206,6 +210,9 @@ def meta():
                 field_candidate_grid=dict(starts=list(S.FIELD_STARTS), taus=list(S.FIELD_TAUS)),
                 field_qoi=dict(t_start=S.FIELD_QOI.t_start, tau=S.FIELD_QOI.tau),
                 custom=dict(materials=S.CUSTOM_MATERIALS, units=list(S.CUSTOM_UNITS), limits=S.CUSTOM_LIMITS,
+                            sample_wait_label=S.SAMPLE_WAIT_LABEL,
+                            default_forecast_stagnation_hours=S.SAMPLE_WAIT_DEFAULT_HOURS,
+                            forecast_stagnation_warn_above_hours=S.SAMPLE_WAIT_WARN_ABOVE_HOURS,
                             measured_range=S.MEASURED_RANGE, assumptions=S.CUSTOM_ASSUMPTIONS,
                             taus=list(S.FIELD_TAUS), solubility_ugL=S.BENZENE_SOLUBILITY_UGL,
                             dl_range_ugL=[S.MIN_DL_UGL, S.BENZENE_SOLUBILITY_UGL]),
@@ -248,7 +255,8 @@ def field_frames(req: FieldFramesReq):
 def custom_analyze(req: CustomReq):
     return _guard(S.custom_analyze, [o.model_dump() for o in req.observations], req.budget, req.objective,
                   req.threshold, req.units, req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
-                  req.flush_log_confirmed, wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma,
+                  req.flush_log_confirmed, forecast_stagnation_hours=req.forecast_stagnation_hours,
+                  wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma,
                   large_ensemble=req.large_ensemble, flow_uncertain=req.flow_uncertain,
                   flow_ramp=req.flow_ramp, defer_wall_check=req.defer_wall_check,
                   defer_sensitivity=req.defer_sensitivity)
@@ -257,7 +265,8 @@ def custom_analyze(req: CustomReq):
 @app.post("/api/custom/sensitivity")
 def custom_sensitivity(req: CustomReq):
     return _guard(S.custom_option_sensitivity, [o.model_dump() for o in req.observations], req.units,
-                  req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day, req.flush_log_confirmed)
+                  req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day, req.flush_log_confirmed,
+                  forecast_stagnation_hours=req.forecast_stagnation_hours)
 
 
 @app.get("/api/custom/epa_fig2b")
@@ -269,7 +278,8 @@ def custom_epa_fig2b():
 def custom_wall_check(req: CustomReq):
     return {"wall_check": _guard(S.custom_wall_check, [o.model_dump() for o in req.observations], req.units,
                                  req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
-                                 req.flush_log_confirmed, wall_uncertain=req.wall_uncertain,
+                                 req.flush_log_confirmed, forecast_stagnation_hours=req.forecast_stagnation_hours,
+                                 wall_uncertain=req.wall_uncertain,
                                  adaptive_sigma=req.adaptive_sigma, flow_uncertain=req.flow_uncertain,
                                  flow_ramp=req.flow_ramp)}
 

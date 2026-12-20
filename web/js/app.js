@@ -6,13 +6,15 @@ import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
 const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+tau.toFixed(1)} d`);
+const SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample";
+const SAMPLE_WAIT_DEFAULT = 72;
 
 const S = {
   mode: "epa", meta: null,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
-  custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, budget: 3, objective: "qoi_var", threshold: 5,
+  custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
 };
@@ -42,7 +44,14 @@ function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; tip.sty
 function hideTip() { tip.style.opacity = 0; }
 const R = () => (S.mode === "epa" ? S.epa.res : S.mode === "field" ? S.field.res : S.custom.res);
 const LS = () => (S.mode === "custom" ? S.custom : S.field); // line-mode (field or custom) settings
-const QDAY = () => (S.mode === "custom" && S.custom.res ? S.custom.res.forecast_day : 57);
+const QDAY = () => (S.mode === "epa" ? 27 : (R()?.qoi?.t_start ?? 57));
+const QTAU = () => (R()?.qoi?.tau ?? 3);
+const QHOURS = () => {
+  const r = R();
+  if (r?.forecast_stagnation_hours != null) return r.forecast_stagnation_hours;
+  if (r?.qoi?.stagnation_hours != null) return r.qoi.stagnation_hours;
+  return Math.round((r?.qoi?.tau ?? 3) * 24);
+};
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const U = () => (S.mode === "epa" ? "mg/L" : "µg/L");
 
@@ -156,7 +165,7 @@ function buildTimeline() {
   });
   fr.samples.forEach((s) => { const el = document.createElement("div"); el.className = "sample"; el.style.left = (idxAtT(fr, s.t) / n) * 100 + "%"; segs.appendChild(el); });
   const ticks = $("#ticks"); ticks.innerHTML = "";
-  const want = S.mode === "epa" ? [0, 3, 6, 13, 20, 27] : S.mode === "custom" ? d3.ticks(0, QDAY() + 3, 6) : [0, 7, 14, 28, 42, 56, 90];
+  const want = S.mode === "epa" ? [0, 3, 6, 13, 20, 27] : S.mode === "custom" ? d3.ticks(0, QDAY() + QTAU(), 6) : [0, 7, 14, 28, 42, 56, 90];
   const tStart = fr.frames[0].t + fr.t_offset;
   [tStart, ...want].forEach((d, k) => {
     if (k && (d - fr.t_offset) > fr.frames[n].t + 1e-6) return;
@@ -244,7 +253,7 @@ function drawEvidence() {
   const allY = series.flatMap((s) => [s.q05, s.q95, s.p05, s.p95]).concat(pts.map((p) => p.y)).filter((v) => v > 0);
   if (!epa) allY.push(r.thresholds.california_mcl, r.qoi.quantiles.q05 || 0.01, r.qoi.quantiles.q95);
   const ymin = Math.max(d3.min(allY) * 0.6, epa ? 0.05 : 0.01), ymax = d3.max(allY) * 1.6;
-  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : QDAY() + 5], [m.l, W - m.r]);
+  const x = d3.scaleLinear([epa ? -0.5 : 0, epa ? 28.5 : QDAY() + QTAU() + 2], [m.l, W - m.r]);
   const y = d3.scaleLog([ymin, ymax], [H - m.b, m.t]).clamp(true);
   EV = { x, y, m, H, W };
   svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat(""));
@@ -276,7 +285,7 @@ function drawEvidence() {
     });
     svg.append("text").attr("class", "thr-l halo").attr("x", m.l + 4).attr("y", 15).attr("text-anchor", "start").text("5 µg/L federal MCL");
     svg.append("text").attr("class", "thr-l halo").attr("x", W - m.r - 4).attr("y", 15).attr("text-anchor", "end").text("1 µg/L CA MCL");
-    glyph(x(QDAY() + 3), r.qoi.quantiles, `forecast · 72 h from day ${QDAY()} (simulated)`);
+    glyph(x(QDAY() + QTAU()), r.qoi.quantiles, `forecast · ${QHOURS()} h standing from day ${QDAY()} (simulated)`);
     let prevX = -1e9, lift = 0;
     [...r.plan].sort((a, b) => a.t_start + a.tau - (b.t_start + b.tau)).forEach((p) => { const cx = x(p.t_start + p.tau);
       lift = cx - prevX < 40 ? (lift + 12) % 36 : 0; prevX = cx;
@@ -285,13 +294,13 @@ function drawEvidence() {
   }
   const ov = svg.append("rect").attr("x", m.l).attr("y", m.t).attr("width", W - m.l - m.r).attr("height", H - m.t - m.b).attr("fill", "transparent");
   ov.on("mousemove", (e) => { const xv = x.invert(d3.pointer(e)[0]); const s = series.reduce((a, b) => (Math.abs(b.x - xv) < Math.abs(a.x - xv) ? b : a));
-    showTip(e, `<b>${epa ? "day " + s.x : "if the next test were 72 h, drawn day " + fmt(s.x)}</b> · SIMULATED forecast<br>median ${fmt(s.q50)} ${U()}<br>90% interval ${fmt(s.q05)} – ${fmt(s.q95)}<br><span style="color:var(--ink-3)">prior 90%: ${fmt(s.p05)} – ${fmt(s.p95)}</span>`); })
+    showTip(e, `<b>${epa ? "day " + s.x : `if the next test stood ${QHOURS()} h, drawn day ` + fmt(s.x)}</b> · SIMULATED forecast<br>median ${fmt(s.q50)} ${U()}<br>90% interval ${fmt(s.q05)} – ${fmt(s.q95)}<br><span style="color:var(--ink-3)">prior 90%: ${fmt(s.p05)} – ${fmt(s.p95)}</span>`); })
     .on("mouseleave", hideTip);
   const dots = svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", (d) => (d.nd ? "pt-hold" : d.cls)).attr("cx", (d) => x(d.x)).attr("cy", (d) => y(d.y)).attr("r", 4.2);
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
   $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? "Stagnation tests · your measurements" : "Stagnation tests · simulated site";
-  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : S.mode === "custom" ? "dots = your results · amber band = simulated 72-h test forecast" : "dots = simulated results · amber band = simulated 72-h test forecast";
+  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : S.mode === "custom" ? `dots = your results · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast` : `dots = simulated results · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast`;
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
     : S.mode === "custom"
@@ -377,6 +386,12 @@ function renderCh2() {
 // Rows are kept exactly as the user typed them, in the user's units; the backend converts and validates.
 // Every value the user enters is labelled as theirs; everything computed from it is labelled simulated.
 const UNIT_LABEL = (u) => (u === "mg/L" ? "mg/L" : "µg/L");
+function sampleWaitWarning(hours) {
+  const h = hours === "" || hours == null ? NaN : +hours;
+  return Number.isInteger(h) && h > 240 && h <= 2000
+    ? `${SAMPLE_WAIT_LABEL} is ${h} hours, which is more than 240 hours. The model was checked against short waits.`
+    : "";
+}
 function parseResult(v) {
   v = String(v ?? "").trim();
   if (v === "") return { empty: true };
@@ -395,6 +410,9 @@ function customProblems() {
   });
   const d = C.forecastDay === "" ? NaN : +C.forecastDay;
   if (C.forecastDay === "" || !Number.isInteger(d) || d < 1 || d > 365) P.push("The forecast day must be a whole day from 1 to 365.");
+  const whRaw = C.waitHours, wh = whRaw === "" || whRaw == null ? NaN : +whRaw;
+  if (whRaw === "" || whRaw == null || !Number.isInteger(wh) || wh < 1 || wh > 2000)
+    P.push(`${SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000.`);
   const b = C.budget === "" ? NaN : +C.budget;
   if (C.budget === "" || !Number.isInteger(b) || b < 0 || b > 10) P.push("Lab budget must be a whole number from 0 to 10.");
   if (!C.obs.length) P.push("Add at least one row, or import a CSV.");
@@ -453,7 +471,10 @@ function buildCustomRequest() {
     return { t_start: +o.t_start, tau: +o.hours / 24, value: pr.value ?? null, dl, sampled: true, source: "user" };
   });
   return { observations, budget: +C.budget, objective: C.objective, threshold: +C.threshold, units: C.units, material: C.material,
-    inner_radius_cm: +C.ra, wall_cm: +C.wall,     forecast_day: +C.forecastDay, flush_log_confirmed: C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true, defer_sensitivity: true };
+    inner_radius_cm: +C.ra, wall_cm: +C.wall, forecast_day: +C.forecastDay,
+    forecast_stagnation_hours: +C.waitHours, flush_log_confirmed: C.flushLogOk,
+    wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst, large_ensemble: !!C.largeEns,
+    flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, defer_wall_check: true, defer_sensitivity: true };
 }
 function customAlert() {
   if (S.mode !== "custom") return "";
@@ -480,7 +501,7 @@ function customStatusHtml() {
     const flowNote = r.flow_blocked ? " A flow option is on, but the tests have no idle gap (a stagnant soak protocol). The flow answer is not supported by this protocol, so the stagnant answer here is the one to use." : r.flow_ramp ? " Steady rising flow ramp between tests allowed: mixture of stagnant gaps, full-gap flow, an unknown flowing fraction and a rising ramp estimated from your results (mean starting fraction " + fmt(d.mean_flow_fraction, 2) + ", mean rise " + fmt(d.mean_flow_slope, 2) + " per gap)." : r.flow_uncertain ? " Flowing use between tests allowed: mixture of stagnant gaps, full-gap flow and an unknown flowing fraction estimated from your results (mean fraction " + fmt(d.mean_flow_fraction, 2) + ")." : "";
     h += `<div class="callout ${d.mismatch || r.flow_blocked || r.wall_blocked || r.adaptive_sigma_blocked || r.large_ensemble_blocked ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
       <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${wallNote}${noiseNote}${largeNote}${flowNote}
-      Day-${r.forecast_day} 72-h first-draw forecast: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
+      Day-${r.qoi.t_start} first-draw forecast · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${r.flow_blocked ? "<br><b>Flow answer blocked: the stagnant answer is the one to use.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
   }
   return h;
@@ -490,6 +511,8 @@ function updateRunState() {
   const P = customProblems();
   $("#cu-run").disabled = P.length > 0;
   $("#cu-why").textContent = P.length ? (P.length > 1 ? `Still needed: ${P.join(" · ")}` : P[0]) : "Ready. The analysis takes a few seconds.";
+  const warn = sampleWaitWarning(S.custom.waitHours), el = $("#cu-wait-warn");
+  if (el) { el.textContent = warn; el.hidden = !warn; }
   $("#cu-status").innerHTML = customStatusHtml();
 }
 function markStale(resetConfirm = false) {
@@ -506,11 +529,12 @@ function renderCustomCh2(body) {
   const outR = isFinite(ra) && (ra < mr.inner_radius_cm[0] || ra > mr.inner_radius_cm[1]), outW = isFinite(wl) && (wl < mr.wall_cm[0] || wl > mr.wall_cm[1]);
   const presets = Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${esc(k)}">${esc(k)} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("");
   const q = C.forecastDay;
+  const waitWarn = sampleWaitWarning(C.waitHours);
   body.innerHTML = `
     <div class="cu-start"><b>How to start</b><ol>
       <li><b>Pipe:</b> pick the material and enter the inner radius and wall, or prefill them from a measured EPA lab pipe.</li>
       <li><b>Results:</b> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
-      <li><b>Run:</b> choose the forecast day and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
+      <li><b>Run:</b> choose the forecast day, ${SAMPLE_WAIT_LABEL}, and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
       <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p>
       <p><button class="btn" id="cu-epa2b">Load EPA Fig2b lab data</button> <span class="small">Fills the real EPA Fig2b lab rows in Custom so the five option switches can be tested (entered in mg/L, analysed in µg/L).</span></p></div>
     <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
@@ -558,10 +582,13 @@ function renderCustomCh2(body) {
     <p class="small"><b>Non-detects:</b> type <span class="mono">ND</span> or <span class="mono">&lt;DL</span> as the result. They are treated as censored below that row's detection limit: never as zero, and never as proof of absence. Results below the detection limit are also treated as censored. Enter the laboratory's reporting limit for every sampled row; PIPEMEMORY does not assume one for your data.</p>
 
     <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
+    <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
+    <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 240 hours show a warning because the model was checked against short waits.</p>
+    <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
-    <p class="small">The forecast is the first draw after a 72-h stagnation that starts on this day. Your entered tests must finish by then; new tests in the plan must finish 3 days before it.</p>
+    <p class="small">The forecast is the first draw after the water stands for the wait above, starting on this day. Your entered tests must finish by this day; new tests in the plan must finish 3 days before it.</p>
     <div class="ctl"><label for="cu-budget">Lab budget</label><div class="inline"><input type="number" id="cu-budget" min="0" max="10" step="1" value="${esc(C.budget)}"><span class="unit">additional tests (0–10)</span></div></div>
-    <div class="ctl"><label for="cu-obj">Decision focus</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} 72-h rebound forecast`], ["exceed", `Would the day-${q} 72-h first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="ctl"><label for="cu-obj">Decision focus</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} rebound forecast`], ["exceed", `Would the day-${q} first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="ctl"><label for="cu-thr">Threshold</label><select id="cu-thr"><option value="5" ${C.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${C.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
 
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless a flowing-use option is ticked.</span></label>
@@ -619,6 +646,8 @@ function renderCustomCh2(body) {
     document.querySelector(`#cu-table [data-i="${C.obs.length - 1}"][data-k="result"]`)?.focus();
   };
   if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); };
+  $("#cu-wait").oninput = (e) => { C.waitHours = e.target.value.trim(); updateRunState(); };
+  $("#cu-wait").onchange = () => { markStale(); renderCh2(); };
   $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
   $("#cu-day").onchange = () => { markStale(); renderCh2(); };
   $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
@@ -674,7 +703,7 @@ async function loadCustomExample() {
   if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the example?`)) return;
   const g = S.meta.geometry_presets["HDPE A 3/4in"];
   C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
-  C.forecastDay = "57"; C.budget = "3"; C.objective = "qoi_var"; C.threshold = 5;
+  C.forecastDay = "57"; C.waitHours = String(SAMPLE_WAIT_DEFAULT); C.budget = "3"; C.objective = "qoi_var"; C.threshold = 5;
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
@@ -690,7 +719,8 @@ async function loadEpaFig2bExample() {
   try { p = await api("/api/custom/epa_fig2b"); }
   catch (e) { toast("Could not load EPA Fig2b: " + e.message, true); return; }
   C.material = p.material; C.ra = String(p.inner_radius_cm); C.wall = String(p.wall_cm); C.units = p.units;
-  C.forecastDay = String(p.forecast_day); C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
+  C.forecastDay = String(p.forecast_day); C.waitHours = String(p.forecast_stagnation_hours ?? SAMPLE_WAIT_DEFAULT);
+  C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
@@ -869,7 +899,7 @@ function renderGlance() {
   if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
   const q = r.qoi.quantiles, p = r.plan[0];
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
-  const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} 72-h forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
+  const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} forecast (${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours) <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? "your measurements" : "a simulated site";
   g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
@@ -881,7 +911,7 @@ function renderCh4() {
   const q = r.qoi.quantiles;
   $("#ch4-intro").innerHTML = epa
     ? `<b>In short:</b> lab analyses cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (the model's 90% range: a forecast, not a measurement).</span>`
-    : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after a 72-h stagnation starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (the model's 90% range: a forecast, not a measurement). If the model is right, the chance of exceeding ${LS().threshold} µg/L is ${(() => { const v = r.qoi.p_exceed; return v == null || !isFinite(v) ? "unknown" : v < 0.01 ? "below 1%" : v > 0.99 ? "above 99%" : "about " + Math.round(100 * v) + "%"; })()}.</span>`;
+    : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after standing water; ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours, starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (the model's 90% range: a forecast, not a measurement). If the model is right, the chance of exceeding ${LS().threshold} µg/L is ${(() => { const v = r.qoi.p_exceed; return v == null || !isFinite(v) ? "unknown" : v < 0.01 ? "below 1%" : v > 0.99 ? "above 99%" : "about " + Math.round(100 * v) + "%"; })()}.</span>`;
   drawCandidates();
   const B = +(epa ? S.epa.budget : LS().budget), n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));

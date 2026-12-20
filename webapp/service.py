@@ -761,10 +761,12 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     w = ens.weights()
     executed = check_schedule(tests_obs)
     now = max(t.t_sample for t in executed)
-    # display: forecast of a single 72-h test starting at s (after the executed schedule), and the QoI
-    step = max(3, int(math.ceil((qoi.t_start - 3 - now) / 18))) if qoi.t_start - 3 > now else 3
-    disp = [StagnationTest(float(s), 3.0) for s in sorted({math.ceil(now)} | set(range(int(math.ceil(now)), int(qoi.t_start - 3) + 1, step)))
-            if s >= now and s + 3 <= qoi.t_start]
+    # display: forecast of a single test with the target wait starting at each day after the executed schedule
+    step = max(3, int(math.ceil(max(qoi.t_start - now, 1.0) / 18)))
+    first_day = int(math.ceil(now - 1e-9))
+    last_day = int(math.floor(qoi.t_start + 1e-9))
+    disp_days = sorted({first_day} | set(range(first_day, last_day + 1, step)) | {last_day})
+    disp = [StagnationTest(float(s), float(qoi.tau)) for s in disp_days if s >= now - 1e-9]
     Uq = ens.unit_predict(executed + [qoi])[:, -1]
     Pq = Uq[:, None] * ens.conc[None, :]
     Udisp = np.column_stack([ens.unit_predict(executed + [d])[:, -1] for d in disp]) if disp else np.zeros((ens.n_phys, 0))
@@ -787,7 +789,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
         for k, st in enumerate(plan.steps):
             plan_out.append(dict(rank=k + 1, t_start=st.test.t_start, tau=st.test.tau, reduction=_r(st.reduction),
                                  expected_objective_after=_r(st.expected_objective), eig_bits=_r(st.eig_bits),
-                                 why=_explain_field(st, k, objective, threshold, qoi.t_start)))
+                                 why=_explain_field(st, k, objective, threshold, qoi.t_start, qoi.tau)))
         horizon = window_end
         sel = {
             "optimizer": plan.tests,
@@ -811,7 +813,7 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
         bands=_bands_from(Pd, w), prior_bands=_bands_from(Pd, _uniform(ens)),
         observations=[dict(t_start=a, tau=b, value=v, dl=dl, sampled=sm) for (a, b, v, dl), sm in zip(obs, sampled)],
         obs_fit=_bands_from(Uobs[:, None, :] * ens.conc[None, :, None], w),
-        qoi=dict(t_start=qoi.t_start, tau=qoi.tau, label=qoi.label,
+        qoi=dict(t_start=qoi.t_start, tau=qoi.tau, stagnation_hours=int(round(qoi.tau * 24)), label=qoi.label,
                  quantiles=_qd(weighted_quantiles(Pq, w, QUANTS)),
                  prior_quantiles=_qd(weighted_quantiles(Pq, _uniform(ens), QUANTS)),
                  p_exceed=_r(p_exc), threshold=threshold),
@@ -825,12 +827,14 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
     )
 
 
-def _explain_field(st, k, objective, threshold, qday: float = 57.0):
+def _explain_field(st, k, objective, threshold, qday: float = 57.0, qoi_tau: float = 3.0):
     t = st.test
     hrs = t.tau * 24
     dur = f"{hrs:.0f}-h"
-    target = {"exceed": f"whether the day-{qday:g} 72-h first draw exceeds {threshold:g} ug/L (modelled)",
-              "qoi_var": f"the day-{qday:g} 72-h first-draw forecast", "eig": "which history is true",
+    wait_hours = int(round(qoi_tau * 24))
+    wait_text = f"{SAMPLE_WAIT_LABEL}: {wait_hours} hours"
+    target = {"exceed": f"whether the day-{qday:g} first draw ({wait_text}) exceeds {threshold:g} ug/L (modelled)",
+              "qoi_var": f"the day-{qday:g} forecast ({wait_text})", "eig": "which history is true",
               "history_var": "the exposure concentration and duration"}[objective]
     s = (f"Flush on day {t.t_start:g}, hold a {dur} stagnation, collect the first draw. Expected information about "
          f"the history: {st.eig_bits:.2f} bits; expected uncertainty reduction about {target}: {st.reduction:.3g} "
@@ -874,7 +878,41 @@ def field_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, geometry: str | 
 # ---------------------------------------------------------------------------
 CUSTOM_MATERIALS = {"HDPE": "High-density polyethylene (HDPE)", "PEX": "Cross-linked polyethylene (PEX)"}
 CUSTOM_UNITS = {"ug/L": 1.0, "mg/L": 1000.0}  # factor to ug/L
-CUSTOM_LIMITS = dict(inner_radius_cm=(0.3, 3.0), wall_cm=(0.1, 1.0), forecast_day=(1.0, 365.0))
+SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
+SAMPLE_WAIT_DEFAULT_HOURS = 72
+SAMPLE_WAIT_LIMITS = (1, 2000)
+SAMPLE_WAIT_WARN_ABOVE_HOURS = 240
+SAMPLE_WAIT_RULE = f"{SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000."
+CUSTOM_LIMITS = dict(inner_radius_cm=(0.3, 3.0), wall_cm=(0.1, 1.0), forecast_day=(1.0, 365.0),
+                     forecast_stagnation_hours=SAMPLE_WAIT_LIMITS)
+
+
+def _parse_sample_wait_hours(hours) -> int:
+    """Validate the target wait: a whole number of hours from 1 to 2000."""
+    if isinstance(hours, bool):
+        raise ValueError(SAMPLE_WAIT_RULE)
+    try:
+        value = float(hours)
+    except (TypeError, ValueError):
+        raise ValueError(SAMPLE_WAIT_RULE)
+    if not math.isfinite(value) or abs(value - round(value)) > 1e-9:
+        raise ValueError(SAMPLE_WAIT_RULE)
+    whole = int(round(value))
+    if not SAMPLE_WAIT_LIMITS[0] <= whole <= SAMPLE_WAIT_LIMITS[1]:
+        raise ValueError(SAMPLE_WAIT_RULE)
+    return whole
+
+
+def _sample_wait_warning(hours: int) -> str:
+    return (f"{SAMPLE_WAIT_LABEL} is {hours} hours, which is more than 240 hours. "
+            "The model was checked against short waits.")
+
+
+def _sample_wait_qoi(qday: float, hours: int) -> StagnationTest:
+    tau = hours / 24.0
+    return StagnationTest(float(qday), tau,
+                          f"day-{float(qday):g} forecast; {SAMPLE_WAIT_LABEL}: {hours} hours; "
+                          f"first draw on day {float(qday) + tau:g}")
 # Range of the 8 measured lab pipes behind the K and D priors (SI Table S1); outside it the physics extrapolates.
 MEASURED_RANGE = dict(inner_radius_cm=(min(v[0] for v in GEOMETRY_PRESETS.values()), max(v[0] for v in GEOMETRY_PRESETS.values())),
                       wall_cm=(min(v[1] for v in GEOMETRY_PRESETS.values()), max(v[1] for v in GEOMETRY_PRESETS.values())))
@@ -1281,7 +1319,8 @@ def _warnings_line(warnings: list[str], max_n: int = 2) -> tuple[str, list[str],
 
 def _forecast_q(geom, obs, sampled, qday: float, n_phys: int, seed: int, wall_uncertain: bool = False,
                 adaptive_sigma: bool = False, large: bool = False, flow_uncertain: bool = False,
-                flow_ramp: bool = False) -> tuple[float, float, float]:
+                flow_ramp: bool = False, forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS
+                ) -> tuple[float, float, float]:
     """Forecast median and 90% range for one option combination; no plan or display work."""
     n_conc = N_CONC
     if large:
@@ -1292,7 +1331,7 @@ def _forecast_q(geom, obs, sampled, qday: float, n_phys: int, seed: int, wall_un
     tests_obs = [StagnationTest(float(a), float(b)) for a, b, _, _ in obs]
     fit = [(t, v, dl) for t, (_, _, v, dl), sm in zip(tests_obs, obs, sampled) if sm]
     update(ens, fit, SIGMA, executed=tests_obs, adaptive_sigma=bool(adaptive_sigma))
-    qoi = StagnationTest(float(qday), 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
+    qoi = _sample_wait_qoi(qday, int(forecast_stagnation_hours))
     uq = ens.unit_predict(tests_obs + [qoi])[:, -1]
     pq = uq[:, None] * ens.conc[None, :]
     q = weighted_quantiles(pq, ens.weights(), (0.05, 0.5, 0.95))
@@ -1307,11 +1346,11 @@ def _range_movement(base: tuple[float, float, float], q: tuple[float, float, flo
 
 
 @lru_cache(maxsize=64)
-def _option_sensitivity_cached(geom_ra, geom_wall, obs_key, qday, n_phys, seed):
+def _option_sensitivity_cached(geom_ra, geom_wall, obs_key, qday, stagnation_hours, n_phys, seed):
     geom = (float(geom_ra), float(geom_wall))
     obs = [(a, b, v, dl) for a, b, v, dl, _ in obs_key]
     sampled = [s for _, _, _, _, s in obs_key]
-    base = _forecast_q(geom, obs, sampled, qday, n_phys, seed)
+    base = _forecast_q(geom, obs, sampled, qday, n_phys, seed, forecast_stagnation_hours=stagnation_hours)
     n_detected = sum(1 for (_, _, v, _), s in zip(obs, sampled) if s and v is not None)
     n_sampled = sum(1 for s in sampled if s)
     stagnant = _looks_like_stagnant_lab_protocol(obs)
@@ -1335,7 +1374,8 @@ def _option_sensitivity_cached(geom_ra, geom_wall, obs_key, qday, n_phys, seed):
         if blocked:
             recs.append((key, "blocked", reason, None, None))
         else:
-            q = _forecast_q(geom, obs, sampled, qday, n_phys, seed, **kwargs)
+            q = _forecast_q(geom, obs, sampled, qday, n_phys, seed,
+                            forecast_stagnation_hours=stagnation_hours, **kwargs)
             recs.append((key, "used", None, q, _range_movement(base, q)))
     return base, tuple(recs)
 
@@ -1344,11 +1384,12 @@ def clear_option_sensitivity_cache():
     _option_sensitivity_cached.cache_clear()
 
 
-def _option_sensitivity_payload(geom, obs, sampled, qday: float, n_phys: int = 300, seed: int = 0) -> dict:
+def _option_sensitivity_payload(geom, obs, sampled, qday: float, n_phys: int = 300, seed: int = 0,
+                                forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS) -> dict:
     obs_key = tuple((float(a), float(b), None if v is None else float(v), None if dl is None else float(dl), bool(s))
                     for (a, b, v, dl), s in zip(obs, sampled))
     base, recs = _option_sensitivity_cached(float(geom[0]), float(geom[1]), obs_key, float(qday),
-                                            int(n_phys), int(seed))
+                                            int(forecast_stagnation_hours), int(n_phys), int(seed))
     options = []
     labels = {k: label for k, label, _ in OPTION_SPECS}
     for key, status, reason, q, movement in recs:
@@ -1391,6 +1432,13 @@ def _build_answer_rests_on(r: dict, sensitivity: dict | None = None) -> dict:
         day = (r.get("qoi") or {}).get("day", EPA_QOI_DAY)
         forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
                          f"(day-{day:g} extraction; simulated).")
+    elif mode == "custom":
+        day = r.get("forecast_day", (r.get("qoi") or {}).get("t_start", 57))
+        hours = r.get("forecast_stagnation_hours")
+        if hours is None:
+            hours = int(round(float((r.get("qoi") or {}).get("tau", 3.0)) * 24))
+        forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
+                         f"(day-{float(day):g} forecast; {SAMPLE_WAIT_LABEL}: {int(hours)} hours; simulated).")
     else:
         day = r.get("forecast_day", (r.get("qoi") or {}).get("t_start", 57))
         forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
@@ -1451,7 +1499,8 @@ def _build_answer_rests_on(r: dict, sensitivity: dict | None = None) -> dict:
 
 
 def _prepare_custom_sensitivity(observations, units: str, material: str, inner_radius_cm,
-                                wall_cm, forecast_day, flush_log_confirmed: bool):
+                                wall_cm, forecast_day, flush_log_confirmed: bool,
+                                forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS):
     if not flush_log_confirmed:
         raise ValueError("Confirm that every flush since day 0 is entered (including unsampled flushes) before "
                          "the analysis can run.")
@@ -1467,6 +1516,7 @@ def _prepare_custom_sensitivity(observations, units: str, material: str, inner_r
         raise ValueError(f"Forecast day must be {lo:g}-{hi:g} days after day 0.")
     if abs(qday - round(qday)) > 1e-9:
         raise ValueError("Forecast day must be a whole day.")
+    hours = _parse_sample_wait_hours(forecast_stagnation_hours)
     if not observations:
         raise ValueError("Enter at least one measurement, or import a CSV.")
     _check_row_order(observations)
@@ -1475,17 +1525,20 @@ def _prepare_custom_sensitivity(observations, units: str, material: str, inner_r
     sampled = [o.get("sampled", True) is not False for o in observations]
     if not any(sampled):
         raise ValueError("At least one test must have been sampled (a value or a non-detect).")
-    return geom, obs, sampled, qday
+    return geom, obs, sampled, qday, hours
 
 
 def custom_option_sensitivity(observations, units: str = "ug/L", material: str = "HDPE",
                               inner_radius_cm: float | None = None, wall_cm: float | None = None,
                               forecast_day: float = 57.0, flush_log_confirmed: bool = False,
+                              forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
                               n_phys: int = 300, seed: int = 0) -> dict:
     """One-at-a-time option check for the same data (all switches off baseline, then one switch on)."""
-    geom, obs, sampled, qday = _prepare_custom_sensitivity(
-        observations, units, material, inner_radius_cm, wall_cm, forecast_day, flush_log_confirmed)
-    return _option_sensitivity_payload(geom, obs, sampled, qday, n_phys=n_phys, seed=seed)
+    geom, obs, sampled, qday, hours = _prepare_custom_sensitivity(
+        observations, units, material, inner_radius_cm, wall_cm, forecast_day, flush_log_confirmed,
+        forecast_stagnation_hours)
+    return _option_sensitivity_payload(geom, obs, sampled, qday, n_phys=n_phys, seed=seed,
+                                       forecast_stagnation_hours=hours)
 
 
 def custom_epa_fig2b_preset() -> dict:
@@ -1499,7 +1552,8 @@ def custom_epa_fig2b_preset() -> dict:
         prev = float(d)
     return dict(observations=rows, units="mg/L", material=case["material"],
                 inner_radius_cm=float(case["inner_radius_cm"]), wall_cm=float(case["wall_cm"]),
-                forecast_day=float(EPA_QOI_DAY - 3), budget=3, objective="qoi_var", threshold=MCL_FED_UGL,
+                forecast_day=float(EPA_QOI_DAY - 3), forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
+                budget=3, objective="qoi_var", threshold=MCL_FED_UGL,
                 label="EPA Fig2b lab data",
                 note=("Real EPA Fig2b lab rows loaded (day 0 soak water omitted; day-27 target kept out of calibration). "
                       "Entered in mg/L and analysed in ug/L. This is the Custom copy of the EPA Fig2b case used to test "
@@ -1509,7 +1563,8 @@ def custom_epa_fig2b_preset() -> dict:
 def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                    units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float | None = None,
                    wall_cm: float | None = None,
-                   forecast_day: float = 57.0, flush_log_confirmed: bool = False, wall_uncertain: bool = False,
+                   forecast_day: float = 57.0, flush_log_confirmed: bool = False,
+                   forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS, wall_uncertain: bool = False,
                    adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
                    flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False,
                    defer_sensitivity: bool = False) -> dict:
@@ -1562,6 +1617,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
         raise ValueError(f"Forecast day must be {lo:g}-{hi:g} days after day 0.")
     if abs(qday - round(qday)) > 1e-9:
         raise ValueError("Forecast day must be a whole day.")
+    hours = _parse_sample_wait_hours(forecast_stagnation_hours)
     if not observations:
         raise ValueError("Enter at least one measurement, or import a CSV.")
     factor = CUSTOM_UNITS[units]
@@ -1609,7 +1665,9 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
     sampled_dl = [dl for (_, _, _, dl), sm in zip(obs, sampled_rows) if sm]
     dl_future = sampled_dl[-1] if sampled_dl else FIELD_DL_UGL
-    qoi = StagnationTest(qday, 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
+    qoi = _sample_wait_qoi(qday, hours)
+    if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
+        warns.append(_sample_wait_warning(hours))
     now = max(a + b for a, b, _, _ in obs)
     window_end = qday - 3.0
     first = int(math.ceil(now - 1e-9))
@@ -1653,6 +1711,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     assumptions += [WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain_used else []
     assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma_used else []
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
+    assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw; "
+                       "a value above 240 hours warns that the model was checked against short waits.")
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
@@ -1661,7 +1721,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                              wall_uncertain_used=wall_uncertain_used,
                              measured_range=MEASURED_RANGE,
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
-               forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma,
+               forecast_day=qday, forecast_stagnation_hours=hours, flush_log_confirmed=True,
+               adaptive_sigma=adaptive_sigma,
                adaptive_sigma_used=adaptive_sigma_used, large_ensemble=large_ensemble,
                large_ensemble_used=large_ensemble_used,
                flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
@@ -1673,13 +1734,15 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     if defer_sensitivity:
         sensitivity = {"status": "checking", "line": "Option check: measuring each option on its own..."}
     else:
-        sensitivity = _option_sensitivity_payload(geom, obs, sampled_rows, qday, n_phys=n_phys, seed=seed)
+        sensitivity = _option_sensitivity_payload(geom, obs, sampled_rows, qday, n_phys=n_phys, seed=seed,
+                                                  forecast_stagnation_hours=hours)
     out["answer_rests_on"] = _build_answer_rests_on(out, sensitivity)
     return out
 
 
 def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE", inner_radius_cm: float | None = None,
                       wall_cm: float | None = None, forecast_day: float = 57.0, flush_log_confirmed: bool = False,
+                      forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS,
                       wall_uncertain: bool = True, adaptive_sigma: bool = False, flow_uncertain: bool = False,
                       flow_ramp: bool = False, seed: int = 0) -> dict:
     """Compute only the wall-check field for an already rendered result (same inputs as custom_analyze)."""
@@ -1703,6 +1766,7 @@ def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE",
         raise ValueError(f"Forecast day must be {lo:g}-{hi:g} days after day 0.")
     if abs(qday - round(qday)) > 1e-9:
         raise ValueError("Forecast day must be a whole day.")
+    hours = _parse_sample_wait_hours(forecast_stagnation_hours)
     if not observations:
         raise ValueError("Enter at least one measurement, or import a CSV.")
     _check_row_order(observations)
@@ -1711,7 +1775,7 @@ def custom_wall_check(observations, units: str = "ug/L", material: str = "HDPE",
     sampled = [o.get("sampled", True) is not False for o in observations]
     if not any(sampled):
         raise ValueError("At least one test must have been sampled (a value or a non-detect).")
-    qoi = StagnationTest(qday, 3.0, f"72-h stagnation first draw, days {qday:g}-{qday + 3:g}")
+    qoi = _sample_wait_qoi(qday, hours)
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     fit_obs = [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s]
     return _wall_check(geom, fit_obs, tests_obs, qoi, seed=seed, flow_uncertain=bool(flow_uncertain),
@@ -1892,6 +1956,11 @@ def export_markdown(state: dict) -> str:
                     "behind the model's parameters: the physics extrapolates.**"))
         L.append("\nFlush and sampling history confirmed complete by the user: "
                  f"{'yes' if state.get('flush_log_confirmed') else 'NO'}.")
+        qoi_state = state.get("qoi") or {}
+        wait_hours = state.get("forecast_stagnation_hours")
+        if wait_hours is None:
+            wait_hours = int(round(float(qoi_state.get("tau", 3.0)) * 24))
+        L.append(f"\n{SAMPLE_WAIT_LABEL}: {int(wait_hours)} hours.")
         iu, f = state.get("input_units", "ug/L"), float(state.get("unit_factor", 1.0))
         L.append(f"\n## Measurements used (USER-PROVIDED, entered in {iu}; analysed in ug/L)\n")
         L.append(f"| test start (day) | stagnation (h) | sampled | value ({iu}) | DL ({iu}) | analysed (ug/L) |\n|---|---|---|---|---|---|")

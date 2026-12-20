@@ -10,8 +10,8 @@ import math
 import re
 import time
 
-from webapp.service import (APP_VERSION, LIMITATIONS, MCL_FED_UGL, OPTION_SPECS, _build_answer_rests_on,
-                            _plain_num, _plain_range, _plain_warning)
+from webapp.service import (APP_VERSION, LIMITATIONS, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_DEFAULT_HOURS,
+                            SAMPLE_WAIT_LABEL, _build_answer_rests_on, _plain_num, _plain_range, _plain_warning)
 
 
 def _report_units(text) -> str:
@@ -147,11 +147,15 @@ def _report_facts_html(state: dict) -> str:
     facts = []
     if mode == "custom":
         material = geom.get("material_label") or geom.get("material") or "polyethylene"
+        wait_hours = state.get("forecast_stagnation_hours")
+        if wait_hours is None:
+            wait_hours = int(round(float((state.get("qoi") or {}).get("tau", 3.0)) * 24))
         facts += [("Pipe material", _html.escape(str(material))),
                   ("Inner radius", f"{_report_num(geom.get('inner_radius_cm'))} cm"),
                   ("Wall thickness", f"{_report_num(geom.get('wall_cm'))} cm"),
                   ("Units entered", _html.escape(_report_units(state.get("input_units", "ug/L")))),
-                  ("Forecast day", f"day {_report_num(state.get('forecast_day'))} (72-h stagnation first draw)"),
+                  ("Forecast day", f"day {_report_num(state.get('forecast_day'))}"),
+                  (SAMPLE_WAIT_LABEL, f"{_report_num(wait_hours)} hours"),
                   ("Lab budget", f"{_report_num(state.get('budget'))} additional tests"),
                   ("Threshold", f"{_report_num((state.get('thresholds') or {}).get('federal_mcl', MCL_FED_UGL))} µg/L")]
     elif mode == "epa":
@@ -164,11 +168,13 @@ def _report_facts_html(state: dict) -> str:
                   ("Forecast target", "day 27 extraction (3-day stagnation)"),
                   ("Lab budget", f"{_report_num(state.get('budget'))} archived analyses")]
     else:
+        wait_hours = state.get("forecast_stagnation_hours", SAMPLE_WAIT_DEFAULT_HOURS)
         facts += [("Pipe", _html.escape(str(geom.get("name", "polyethylene pipe")))),
                   ("Inner radius", f"{_report_num(geom.get('inner_radius_cm'))} cm"),
                   ("Wall thickness", f"{_report_num(geom.get('wall_cm'))} cm"),
                   ("Units", "µg/L"),
-                  ("Forecast day", f"day {_report_num((state.get('qoi') or {}).get('t_start'))} (72-h stagnation first draw)"),
+                  ("Forecast day", f"day {_report_num((state.get('qoi') or {}).get('t_start'))}"),
+                  (SAMPLE_WAIT_LABEL, f"{_report_num(wait_hours)} hours"),
                   ("Lab budget", f"{_report_num(state.get('budget'))} additional tests"),
                   ("Threshold", f"{_report_num((state.get('qoi') or {}).get('threshold', MCL_FED_UGL))} µg/L")]
     facts.append(("Options on", _html.escape(_report_options_on(state))))
