@@ -40,6 +40,16 @@ The model sees the first four measured days only (days 0, 1, 2, 3). The later da
 Use **Take the guided demo · 7 steps** for a guided tour of the same example.
 The landing page is at `http://localhost:8010/`.
 
+## Check this copy
+
+Click **Check this copy** in the header to open `http://localhost:8010/selfcheck` in a new tab.
+It runs three fixed cases: the EPA Fig2b example, the Custom example, and one plain finite-difference case.
+Each line shows the answer, the reference stored in this copy, the expected range, PASS or FAIL, and the gap in percent.
+A short line at the top says: `A check passes when the answer is inside the expected range for this copy.`
+If any case fails, the page says: `This copy may be broken. Send back the failing case line, the app version, and a screenshot of this page.`
+The page does not use or change your data, and it does not change the page address.
+The header link opens it in a new tab, so your own data and the app address stay as they are.
+
 ## Use your own lab data
 
 Open `http://localhost:8010/app?custom`, or click **Custom** at the top of the app.
@@ -57,7 +67,7 @@ On a wide screen the same button reads **Custom investigation**.
    Native **EPA lab evidence** mode has no option switches.
 4. In **3 Forecast and budget**, set the forecast day, **How long the water stands before you take the sample**, lab budget, decision focus and threshold.
    **How long the water stands before you take the sample** is a whole number of hours from 1 to 2000 (default 72).
-   Waits above 168 hours show a warning: the model was checked up to 2000 hours; the 90% range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.
+   Waits above 168 hours show a short warning: `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.` The model limits give the full check detail.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
@@ -134,7 +144,7 @@ The app sends your entries to the local server only to compute the result. It do
 
 Field scenario also has **How long the water stands before you take the sample** in step 02.
 It is a whole number of hours from 1 to 2000 (default 72), starting on day 57.
-The same rule applies: waits above 168 hours show a warning.
+The same rule applies: waits above 168 hours show the short warning.
 EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the paper.
 
 ## What the answer numbers mean
@@ -160,6 +170,38 @@ EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the
   Blocked options are listed but not ranked. The export repeats the block under `## What this answer rests on`.
 - In Custom investigation, your entries are **your measurements** and are not verified.
   Every history, forecast and plan computed from them is **simulated model output**.
+
+## Sample wait check
+
+Plain finite-difference answer (N=80, dt=0.00125 days) against the app with lab budget 0.
+Values are in µg/L, except the short-exposure exposure time is 5 days instead of 21 days.
+
+| Case | Wait (h) | Plain | App median | 90% range | Gap |
+|---|---:|---:|---:|---|---:|
+| Thin wall | 24 | 2.7259 | 2.5160 | 1.7980–3.1670 | −7.70% |
+| Thin wall | 72 | 3.3932 | 3.1710 | 1.9720–4.4920 | −6.55% |
+| Thin wall | 168 | 3.6484 | 3.4260 | 1.8200–5.4680 | −6.10% |
+| Thin wall | 336 | 3.4993 | 3.2260 | 1.4390–6.0720 | −7.81% |
+| Thin wall | 720 | 2.7698 | 2.4380 | 0.8073–6.3760 | −11.98% |
+| Thin wall | 2000 | 1.1210 | 0.9176 | 0.1145–5.1750 | −18.14% |
+| Thick wall | 24 | 2.4500 | 2.5070 | 1.9290–3.0310 | +2.33% |
+| Thick wall | 72 | 3.3174 | 3.3380 | 2.5810–4.0600 | +0.62% |
+| Thick wall | 168 | 3.9169 | 3.9540 | 2.9380–4.9940 | +0.95% |
+| Thick wall | 336 | 4.2578 | 4.2860 | 3.0580–5.7690 | +0.66% |
+| Thick wall | 720 | 4.3179 | 4.3000 | 2.9140–6.4890 | −0.41% |
+| Thick wall | 2000 | 3.6985 | 3.6210 | 2.2490–6.4510 | −2.09% |
+| Short exposure (5 days) | 24 | 1.1486 | 1.1440 | 0.9303–1.4180 | −0.40% |
+| Short exposure (5 days) | 72 | 1.5291 | 1.5340 | 1.2710–2.0220 | +0.32% |
+| Short exposure (5 days) | 168 | 1.7726 | 1.8340 | 1.4420–2.6440 | +3.47% |
+| Short exposure (5 days) | 336 | 1.8818 | 1.9540 | 1.4910–3.2040 | +3.84% |
+| Short exposure (5 days) | 720 | 1.8400 | 1.9490 | 1.3310–3.6470 | +5.93% |
+| Short exposure (5 days) | 2000 | 1.4411 | 1.5030 | 0.8003–3.5530 | +4.30% |
+| Long stagnation | 24 | 2.2140 | 2.1830 | 1.7770–2.5840 | −1.40% |
+| Long stagnation | 72 | 3.0143 | 2.8700 | 2.4150–3.3890 | −4.79% |
+| Long stagnation | 168 | 3.6126 | 3.3560 | 2.8220–4.1900 | −7.10% |
+| Long stagnation | 336 | 3.9989 | 3.5670 | 2.9470–4.7610 | −10.80% |
+| Long stagnation | 720 | 4.1413 | 3.5610 | 2.7210–5.2770 | −14.01% |
+| Long stagnation | 2000 | 3.4372 | 2.7620 | 1.4840–4.9220 | −19.64% |
 
 ## Switch guide
 
@@ -218,7 +260,8 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
   Physics that fits EPA lab data does not transfer to an independent crude-oil lab experiment.
 - **Sample wait check.** Against the plain finite-difference solver at 24, 72, 168, 336, 720 and 2000 hours, the 90% range covered the plain answer at every wait on thin-wall, thick-wall, short-exposure (5-day) and long-stagnation synthetic cases.
   The median gap was at most about 8% up to 168 hours, then grew to about 18–20% at 2000 hours for thin walls and long stagnation.
-  Waits above 168 hours show a warning.
+  The full table, with the long-stagnation case, is in **Sample wait check** above.
+  Waits above 168 hours show the short warning.
 - **This is not a safety determination.**
   PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling.
   A non-detect is not proof of absence.
@@ -238,7 +281,7 @@ The form checks your entries before it calls the solver. A refused entry disable
 | A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
 | How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` Custom disables **Run analysis**; Field shows the message under the input. The API also refuses. |
-| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `How long the water stands before you take the sample is 336 hours, which is more than 168 hours. The model was checked up to 2000 hours; the range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.` Step 3, the export and the print page show it. |
+| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.` Step 3, the export and the print page show it. |
 | Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
@@ -261,12 +304,14 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 160 seconds.
-Last run on 20 December 2026: 400 passed, 2 xfailed, 1 warning.
+Last run on 20 December 2026: 402 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
+The self-check tests compare the three fixed cases with their stored references, check the PASS lines and a forced FAIL line, and check that the page script has no storage, history or address changes.
+The self-check references are in `webapp/selfcheck.py`. To test a failing copy, change a reference value in a scratch copy only; never change the deployed copy.
 
 ## Reports and sources
 

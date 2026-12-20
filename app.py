@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from webapp import report as RPT
+from webapp import selfcheck as SC
 from webapp import service as S
 
 # Slim serverless images may lack these in their MIME table.
@@ -202,6 +203,11 @@ def health():
     return {"ok": True}
 
 
+@app.get("/api/selfcheck")
+def selfcheck_run():
+    return SC.run_selfcheck()
+
+
 @app.get("/api/meta")
 def meta():
     return dict(epa_cases=S.epa_cases_meta(), sigma=S.SIGMA, lab_dl_mgL=S.LAB_DL_MGL, field_dl_ugL=S.FIELD_DL_UGL,
@@ -357,6 +363,11 @@ def index():
 @app.get("/app")
 def app_page():
     return FileResponse(WEB / "app.html")
+
+
+@app.get("/selfcheck")
+def selfcheck_page():
+    return FileResponse(WEB / "selfcheck.html")
 
 
 app.mount("/", StaticFiles(directory=WEB), name="web")

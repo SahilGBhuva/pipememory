@@ -513,3 +513,10 @@ details.more[open] > summary { margin-bottom: 10px; }
   .evidence .head > span { flex: 1 1 0; white-space: normal; overflow: visible; text-overflow: clip; }
   .evidence .key { flex: 1 1 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; row-gap: 2px; gap: 12px; }
 }
+
+/* self-check link: keep the three header buttons and the mode tabs inside a phone width */
+@media (max-width: 760px) {
+  .top { gap: 6px; padding: 8px 10px; }
+  .top .mark span { display: none; }
+  .top .btn { padding: 6px 9px; font-size: 12px; }
+}

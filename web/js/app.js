@@ -365,7 +365,7 @@ function renderCh2() {
       <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 rebound forecast"], ["exceed", "Would the day-57 first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
       <div class="ctl"><label for="field-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="field-wait" min="1" max="2000" step="1" inputmode="numeric" value="${esc(S.field.waitHours)}"><span class="unit">hours</span></div></div>
-      <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day 57. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning: the model was checked up to 2000 hours, but the median drifts at long waits.</p>
+      <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day 57. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
       <div id="field-wait-warn" class="callout warn" role="status"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day 57.</p>`;
     body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
@@ -412,7 +412,7 @@ function sampleWaitProblem(hours) {
 function sampleWaitWarning(hours) {
   const raw = String(hours ?? "").trim(), h = raw === "" ? NaN : +raw;
   return Number.isInteger(h) && h > SAMPLE_WAIT_WARN_ABOVE && h <= SAMPLE_WAIT_MAX
-    ? `${SAMPLE_WAIT_LABEL} is ${h} hours, which is more than ${SAMPLE_WAIT_WARN_ABOVE} hours. The model was checked up to 2000 hours; the range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.`
+    ? `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.`
     : "";
 }
 function parseResult(v) {
@@ -605,7 +605,7 @@ function renderCustomCh2(body) {
 
     <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
     <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
-    <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning: the model was checked up to 2000 hours, but the median drifts at long waits.</p>
+    <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
     <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
     <p class="small">The forecast is the first draw after the water stands for the wait above, starting on this day. Your entered tests must finish by this day; new tests in the plan must finish 3 days before it.</p>

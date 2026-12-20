@@ -4,8 +4,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from pathlib import Path
+
 from app import app
+from webapp import selfcheck as SC
 from webapp import service as S
+
+ROOT = Path(__file__).resolve().parents[1]
 
 STRAT_KEYS = {"optimizer", "conventional", "uniform", "random", "max_variance", "max_conc"}
 EPA_FRAMES_REQ = dict(sheet="Fig2a", D_cm2_s=2.35e-9, K=26.0, C_exp=272.0, T_exp_days=14.0)
@@ -209,9 +214,8 @@ def test_field_sample_wait_input_outputs_and_warning(client, field):
     j = r.json()
     assert j["forecast_stagnation_hours"] == 336
     assert j["qoi"]["tau"] == 14 and j["qoi"]["stagnation_hours"] == 336
-    warn = ("How long the water stands before you take the sample is 336 hours, which is more than 168 hours. "
-            "The model was checked up to 2000 hours; the range covered the plain finite-difference answer at "
-            "every tested wait, but the median drifts at long waits.")
+    warn = ("The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, "
+            "so treat the range as the answer.")
     assert warn in j["diagnostics"]["warnings"]
     assert label in j["answer_rests_on"]["forecast_line"] and "336 hours" in j["answer_rests_on"]["forecast_line"]
     md = client.post("/api/export", json={"state": j}).text
@@ -221,7 +225,7 @@ def test_field_sample_wait_input_outputs_and_warning(client, field):
     assert S.SAMPLE_WAIT_MODEL_LIMIT in md and S.SAMPLE_WAIT_MODEL_LIMIT in page
     default = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 168})
     assert default.status_code == 200 and default.json()["forecast_stagnation_hours"] == 168
-    assert not any("which is more than 168 hours" in w for w in default.json()["diagnostics"]["warnings"])
+    assert not any("Past 168 hours the median drifts low" in w for w in default.json()["diagnostics"]["warnings"])
 
 
 @pytest.mark.parametrize("bad", [0, 2001, -1, 12.5, "abc", "", None, 10**9])
@@ -312,6 +316,62 @@ def test_export_field(client, field):
     assert "not certify" in r.text.lower() and "SIMULATED" in r.text
     assert "How long the water stands before you take the sample: 72 hours." in r.text
     assert S.SAMPLE_WAIT_MODEL_LIMIT in r.text
+
+
+# ------------------------------------------------------------ self check
+def test_selfcheck_endpoint_cases_pass_and_fail_line(client):
+    r = client.get("/api/selfcheck")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["version"] == S.APP_VERSION
+    assert data["pass_meaning"] == "A check passes when the answer is inside the expected range for this copy."
+    assert data["all_passed"] is True
+    assert [x["key"] for x in data["results"]] == ["epa_fig2b", "custom_example", "plain_fd"]
+    by_key = {x["key"]: x for x in data["results"]}
+    assert by_key["epa_fig2b"]["line"] == (
+        "EPA Fig2b example: answer 2.370 mg/L, reference 2.370 mg/L "
+        "(expected range 2.252–2.489 mg/L), PASS, gap +0.00%.")
+    assert by_key["custom_example"]["line"] == (
+        "Custom example: answer 4.259 µg/L, reference 4.259 µg/L "
+        "(expected range 4.046–4.472 µg/L), PASS, gap +0.00%.")
+    assert by_key["plain_fd"]["line"] == (
+        "Plain finite-difference case: answer 3.393 µg/L, reference 3.393 µg/L "
+        "(expected range 3.359–3.427 µg/L), PASS, gap +0.01%.")
+    for x in data["results"]:
+        assert x["passed"] is True and x["status"] == "PASS" and x["status"] in x["line"]
+        assert x["expected_low"] <= x["answer"] <= x["expected_high"]
+        assert x["reference"] == SC.REFERENCE_VALUES[x["key"]]["reference"]
+    # A broken reference in a scratch copy produces a plain FAIL line and gap.
+    bad = SC.evaluate_case("custom_example", 4.259, reference=6.0)
+    assert bad["passed"] is False and bad["status"] == "FAIL"
+    assert bad["line"] == (
+        "Custom example: answer 4.259 µg/L, reference 6.000 µg/L "
+        "(expected range 5.700–6.300 µg/L), FAIL, gap -29.02%.")
+    assert SC.FAIL_MESSAGE == (
+        "This copy may be broken. Send back the failing case line, the app version, "
+        "and a screenshot of this page.")
+    assert client.post("/api/selfcheck").status_code == 405
+
+
+def test_selfcheck_page_header_link_and_no_side_effects(client):
+    page = client.get("/selfcheck")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "<title>Check this copy — PIPEMEMORY</title>" in page.text
+    assert "A check passes when the answer is inside the expected range for this copy." in page.text
+    assert "Check this copy" in page.text and "/js/selfcheck.js" in page.text
+    app_html = client.get("/app").text
+    assert 'id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>' in app_html
+    landing = client.get("/").text
+    assert 'href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>' in landing
+    js = (ROOT / "web" / "js" / "selfcheck.js").read_text(encoding="utf-8")
+    assert "/api/selfcheck" in js and 'cache: "no-store"' in js
+    assert "/api/report" not in js and "/api/export" not in js and "/api/custom" not in js
+    for token in ("localStorage", "sessionStorage", "document.cookie", "history.", "pushState",
+                  "replaceState", "location.", "window.location", "URL("):
+        assert token not in js, token
+    css = client.get("/css/selfcheck.css")
+    assert css.status_code == 200
+    assert client.get("/js/selfcheck.js").status_code == 200
 
 
 def test_export_empty_state(client):

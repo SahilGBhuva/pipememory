@@ -915,9 +915,8 @@ def _parse_sample_wait_hours(hours) -> int:
 
 
 def _sample_wait_warning(hours: int) -> str:
-    return (f"{SAMPLE_WAIT_LABEL} is {hours} hours, which is more than {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours. "
-            f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; the range covered the plain "
-            "finite-difference answer at every tested wait, but the median drifts at long waits.")
+    return (f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours of standing water. "
+            f"Past {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours the median drifts low, so treat the range as the answer.")
 
 
 def _sample_wait_qoi(qday: float, hours: int) -> StagnationTest:
@@ -1728,7 +1727,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
     assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw. "
                        f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; waits above "
-                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the median drifts at long waits.")
+                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the median drifts low and to treat the range as the answer.")
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,

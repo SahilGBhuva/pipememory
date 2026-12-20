@@ -253,7 +253,7 @@ def test_long_stagnation_wait_72_vs_336_against_plain_fd():
         assert result["qoi"]["tau"] == pytest.approx(hours / 24.0)
         assert result["qoi"]["stagnation_hours"] == hours
         assert q["q05"] <= plain <= q["q95"], (hours, plain, q)
-        long_warn = any("which is more than 168 hours" in w for w in result["diagnostics"]["warnings"])
+        long_warn = any("Past 168 hours the median drifts low" in w for w in result["diagnostics"]["warnings"])
         assert long_warn is (hours > 168)
         results.append((hours, plain, q["q50"], q["q05"], q["q95"]))
     assert results[1][2] > results[0][2]
@@ -283,7 +283,7 @@ def test_sample_wait_sweep_against_plain_fd():
             q = result["qoi"]["quantiles"]
             gap = 100.0 * (q["q50"] - plain) / plain
             covers = q["q05"] <= plain <= q["q95"]
-            warns = any("which is more than 168 hours" in w for w in result["diagnostics"]["warnings"])
+            warns = any("Past 168 hours the median drifts low" in w for w in result["diagnostics"]["warnings"])
             rows_out.append((name, hours, plain, q["q50"], q["q05"], q["q95"], gap, covers, warns))
             print(
                 f"\n{name} {hours} h: plain={plain:.4f} app median={q['q50']:.4f} "
