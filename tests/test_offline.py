@@ -80,7 +80,7 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     assert "double-click" in low
     assert "https://github.com/SahilGBhuva/pipememory/pull/14" in note
     assert "will move to `main` after the merge" in note
-    assert "pipememory-freebuff-real-data-safety-fixes" in note
+    assert "extracted PIPEMEMORY folder (its name starts with `pipememory-`)" in note
     assert "python3.12 lab_kit/run_local.py" in note and "py -3.12 lab_kit\\run_local.py" in note
     assert "- [ ] System print dialog: not checked yet" in note
     assert "check this copy" in low

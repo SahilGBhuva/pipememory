@@ -16,7 +16,7 @@ After that, PIPEMEMORY works with the network cut.
 
 ## 2. How to start it
 
-1. Open the extracted folder `pipememory-freebuff-real-data-safety-fixes`, then the `lab_kit` folder inside it.
+1. Open the extracted PIPEMEMORY folder (its name starts with `pipememory-`), then the `lab_kit` folder inside it.
 2. Double-click the Start file for your computer:
    - **Windows**: `Start PIPEMEMORY.bat`
    - **macOS**: `Start PIPEMEMORY.command`
@@ -28,7 +28,7 @@ After that, PIPEMEMORY works with the network cut.
 5. A browser window opens the app. If it does not open, type the address shown in the black window:
    `http://localhost:8000/app`
 
-If the Start file does nothing, open a terminal in the extracted `pipememory-freebuff-real-data-safety-fixes` folder and run `python3.12 lab_kit/run_local.py` (macOS/Linux) or `py -3.12 lab_kit\run_local.py` (Windows).
+If the Start file does nothing, open a terminal in the extracted PIPEMEMORY folder (its name starts with `pipememory-`) and run `python3.12 lab_kit/run_local.py` (macOS/Linux) or `py -3.12 lab_kit\run_local.py` (Windows).
 Close the black window to stop PIPEMEMORY.
 
 ## 3. With no internet
