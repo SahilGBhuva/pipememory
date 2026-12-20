@@ -6,6 +6,8 @@ labelling of user data vs simulated forecasts, and the export. Field mode must b
 from __future__ import annotations
 
 import json
+import re
+from html import unescape
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +19,7 @@ from app import app
 from src.inference.ensemble import (WALL_CHECK_PENDING, StagnationTest, update, wall_check_result,
                                     weighted_quantiles)
 from src.optimization.design import Designer
+from webapp import report as RPT
 from webapp import service as S
 
 OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=None, dl=0.5),
@@ -1484,3 +1487,153 @@ def test_rests_on_js_hooks_present():
                  "/api/custom/epa_fig2b", "Load EPA Fig2b lab data", "The option check is still running"):
         assert text in js
     assert ".rests-on" in (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
+
+
+# ------------------------------------------- print report (A4 lab-notebook page)
+def report_text(page: str) -> str:
+    body = page.split("<body", 1)[1].split("</body>", 1)[0]
+    body = re.sub(r"<script.*?</script>", " ", body, flags=re.S)
+    body = re.sub(r"<[^>]+>", " ", body)
+    return re.sub(r"\s+", " ", unescape(body)).strip()
+
+
+def report_rows(page: str, cls: str) -> list[list[str]]:
+    m = re.search(r'<table class="data ' + re.escape(cls) + r'".*?<tbody>(.*?)</tbody>', page, re.S)
+    assert m, cls
+    rows = []
+    for tr in re.findall(r"<tr>(.*?)</tr>", m.group(1), re.S):
+        cells = [re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", c))).strip()
+                 for c in re.findall(r"<td>(.*?)</td>", tr, re.S)]
+        rows.append(cells)
+    return rows
+
+
+def report_list_items(page: str, cls: str) -> list[str]:
+    m = re.search(r'<(?:ol|ul) class="' + re.escape(cls) + r'">(.*?)</(?:ol|ul)>', page, re.S)
+    assert m, cls
+    return [re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", x))).strip()
+            for x in re.findall(r"<li>(.*?)</li>", m.group(1), re.S)]
+
+
+def _report_block_matches_screen(page: str, r: dict) -> None:
+    text = report_text(page)
+    ro = r["answer_rests_on"]
+    sens = ro.get("sensitivity") or {}
+    for line in (ro["forecast_line"], ro["options_used_line"], ro["options_blocked_line"], ro["warnings_line"],
+                 sens.get("line") or ro["sensitivity_line"]):
+        assert line.replace("ug/L", "µg/L") in text
+    for key in ("adaptive_sigma", "wall_uncertain", "large_ensemble", "flow_uncertain", "flow_ramp",
+                "input_units", "answer_rests_on", "MODEL LIMIT", "Posterior weight", "NO ROOM FOR NEW TESTS"):
+        assert key not in page
+
+
+def test_print_report_custom_matches_screen_answer_and_order(client):
+    r = S.custom_analyze(README_ROWS, budget=3, **README_KW)
+    page = RPT.print_report_html(r, generated="2026-12-20")
+    text = report_text(page)
+    _report_block_matches_screen(page, r)
+    # Answer numbers and next test day match the screen.
+    assert "Median 4.26 µg/L" in text
+    assert "90% range 3.16–5.50 µg/L" in text
+    assert "Unit µg/L" in text
+    assert "Next test day: Day 50: flush on day 50, 3 d stagnation, first draw" in text
+    # Required section order.
+    heads = ["What was entered", "The answer", "What this answer rests on", "Full warning list", "Model limits"]
+    pos = [text.index(h) for h in heads]
+    assert pos == sorted(pos)
+    assert text.index("PIPEMEMORY version 0.1") > pos[-1]
+    assert "Generated 2026-12-20" in text
+    # Entered pipe, rows, detection limits and options.
+    assert "Inner radius 1.028 cm" in text and "Wall thickness 0.308 cm" in text
+    assert "High-density polyethylene (HDPE)" in text
+    assert "Options on none. All five option switches are off." in text
+    assert "Result (µg/L)" in text and "Detection limit (µg/L)" in text
+    assert report_rows(page, "cols-custom") == [
+        ["1", "0", "72", "yes", "12.5", "0.5"],
+        ["2", "4", "24", "yes", "6", "0.5"],
+        ["3", "6", "24", "no", "flush only", "–"],
+        ["4", "8", "72", "yes", "9", "0.5"],
+    ]
+    # Full warning list has every warning, in plain words.
+    warns = report_list_items(page, "warnings")
+    assert len(warns) == len(r["diagnostics"]["warnings"]) == 3
+    assert warns[0].startswith("Wall diffusivity D sits at the top edge")
+    assert warns[1].startswith("Exposure duration sits at the top edge")
+    assert warns[2].startswith("Model limit: no option adds batch exposure")
+    # Model limits and print-ready CSS.
+    assert "Research prototype and decision-support tool" in text
+    assert "benzene only" in text
+    assert "@page { size: A4;" in page and "background: #fff" in page and "color: #000" in page
+    assert "window.print()" in page
+    # API returns the report page.
+    resp = client.post("/api/report", json={"state": r})
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/html")
+    assert "What this answer rests on" in resp.text and "PIPEMEMORY version" in resp.text
+
+
+def test_print_report_epa_fig2b_custom_real_rows():
+    p = S.custom_epa_fig2b_preset()
+    r = S.custom_analyze(p["observations"], budget=3, units=p["units"], material=p["material"],
+                         inner_radius_cm=p["inner_radius_cm"], wall_cm=p["wall_cm"],
+                         forecast_day=p["forecast_day"], flush_log_confirmed=True)
+    page = RPT.print_report_html(r, generated="2026-12-20")
+    text = report_text(page)
+    _report_block_matches_screen(page, r)
+    assert "Median 2573 µg/L" in text and "90% range 2116–2876 µg/L" in text
+    assert "Unit µg/L" in text
+    assert "Next test day: None. No test fits before the forecast day" in text
+    assert "Inner radius 0.794 cm" in text and "Wall thickness 0.239 cm" in text
+    assert "Units entered mg/L" in text
+    assert "Result (mg/L)" in text and "Detection limit (mg/L)" in text
+    rows = report_rows(page, "cols-custom")
+    assert len(rows) == 17
+    assert rows[0] == ["1", "0", "24", "yes", "14.79", "0.24"]
+    assert rows[-1] == ["17", "23", "24", "yes", "1.808", "0.24"]
+    assert "Options on none. All five option switches are off." in text
+    warns = report_list_items(page, "warnings")
+    assert len(warns) == len(r["diagnostics"]["warnings"]) == 5
+    assert any(w.startswith("No room for new tests") for w in warns)
+    assert any(w.startswith("Low effective sample size") for w in warns)
+    assert warns[-1].startswith("Model limit: no option adds batch exposure")
+
+
+def test_print_report_epa_native_and_field(client):
+    epa = S.epa_analyze("Fig2b", budget=3)
+    page = RPT.print_report_html(epa, generated="2026-12-20")
+    _report_block_matches_screen(page, epa)
+    text = report_text(page)
+    assert "Median 2.37 mg/L" in text and "90% range 1.03–3.51 mg/L" in text
+    assert "Unit mg/L" in text and "Next test day: Day 20 extraction" in text
+    assert "Observation days used 0, 1, 2, 3" in text
+    assert "Options on none (this mode has no option switches)." in text
+    assert report_rows(page, "cols-epa")[0] == ["0", "end of soak", "27.57", "0.24"]
+    assert len(report_rows(page, "cols-epa")) == 4
+    assert len(report_list_items(page, "warnings")) == len(epa["diagnostics"]["warnings"])
+    field = S.field_analyze(budget=3)
+    fpage = RPT.print_report_html(field, generated="2026-12-20")
+    _report_block_matches_screen(fpage, field)
+    ft = report_text(fpage)
+    assert "Median 3.58 µg/L" in ft and "90% range 2.21–6.26 µg/L" in ft
+    assert "Next test day: Day 12: flush on day 12, 3 d stagnation, first draw" in ft
+    assert "Options on none (this mode has no option switches)." in ft
+    assert report_rows(fpage, "cols-field")[0][0] == "0"
+    assert client.post("/api/report", json={"state": epa}).status_code == 200
+    assert client.post("/api/report", json={"state": field}).status_code == 200
+
+
+def test_print_report_pending_errors_and_hooks(client):
+    body = req(observations=README_ROWS, budget=0, defer_sensitivity=True, **README_KW)
+    pending = client.post("/api/custom/analyze", json=body).json()
+    page = RPT.print_report_html(pending, generated="2026-12-20")
+    assert "Option check: measuring each option on its own..." in report_text(page)
+    bad = client.post("/api/report", json={"state": {}})
+    assert bad.status_code == 422 and "Cannot build this report" in bad.json()["detail"]
+    opts = RPT._report_options_on(dict(mode="custom", wall_uncertain=True, adaptive_sigma=True,
+                                       large_ensemble=True, flow_uncertain=True, flow_ramp=False))
+    assert "the lab-noise option" in opts and "the wall option" in opts and "adaptive_sigma" not in opts
+    js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
+    for text in ("Print report", "btn-print-report", "/api/report", "printReport",
+                 "The option check is still running. Try printing again in a moment."):
+        assert text in js
+    css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
+    assert ".ro-head" in css and ".ro-print" in css

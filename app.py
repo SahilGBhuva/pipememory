@@ -11,10 +11,11 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from webapp import report as RPT
 from webapp import service as S
 
 # Slim serverless images may lack these in their MIME table.
@@ -25,7 +26,7 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 RESULTS = ROOT / "results"
 
-app = FastAPI(title="PIPEMEMORY", version="0.1", docs_url="/api/docs")
+app = FastAPI(title="PIPEMEMORY", version=S.APP_VERSION, docs_url="/api/docs")
 
 
 @app.middleware("http")
@@ -321,6 +322,15 @@ def export(req: ExportReq):
         raise HTTPException(422, f"Cannot export this state: {e}")
     return PlainTextResponse(md, media_type="text/markdown",
                              headers={"Content-Disposition": 'attachment; filename="pipememory_investigation_plan.md"'})
+
+
+@app.post("/api/report")
+def report(req: ExportReq):
+    try:
+        page = RPT.print_report_html(req.state)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"Cannot build this report: {e}")
+    return HTMLResponse(page)
 
 
 @app.get("/")

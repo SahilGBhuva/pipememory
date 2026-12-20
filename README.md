@@ -119,6 +119,10 @@ The page shows:
 The status line calls chapter 03 "step 3".
 The three warnings are two edge-of-range warnings (D and T_exp) and the general `MODEL LIMIT` line. They do not mean model mismatch.
 The export has the same block under `## What this answer rests on` (numbers use `ug/L` in the export).
+The **Print report** button in the same step 3 block opens a clean A4 page (black text on white, no app menus) and asks the browser to print it.
+The page lists, in order: what was entered (pipe, wall, inner radius, rows with days and results, detection limits, options on), the answer (median, 90% range, unit, next test day), the block "What this answer rests on", the full warning list, the model limits, and a footer with the app version and date.
+It uses plain option names (for example "the lab-noise option") and no switch keys.
+It works in EPA, Field and Custom modes; the Export plan Markdown remains available separately.
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
 These rows are placeholders, not real data.
@@ -242,9 +246,10 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 130 seconds.
-Last run on 20 December 2026: 374 passed, 2 xfailed, 1 warning.
+The full suite takes about 135 seconds.
+Last run on 20 December 2026: 378 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
+The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 
 ## Reports and sources

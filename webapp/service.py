@@ -17,6 +17,7 @@ Two modes:
 """
 from __future__ import annotations
 
+import html as _html
 import json
 import math
 import re
@@ -41,6 +42,7 @@ REPO = Path(__file__).resolve().parents[1]
 FIG2_CSV = REPO / "data" / "processed" / "epa_fig2_long.csv"
 RESULTS = REPO / "results"
 
+APP_VERSION = "0.1"
 SIGMA = 0.15  # log-residual SD; the engine floors it at 0.142 (Fig1 measured-vs-model scatter)
 LAB_DL_MGL = 0.24  # ASSUMPTION: paper's metal-control extracts were < 0.24 mg/L
 BENZENE_SOLUBILITY_UGL = 1.79e6  # about 1.79 g/L in water at 25 C; a larger value cannot be dissolved benzene

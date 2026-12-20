@@ -754,7 +754,7 @@ function restsOnHtml(r) {
   const ro = r?.answer_rests_on; if (!ro) return "";
   const sens = ro.sensitivity || {};
   return `<section class="rests-on" aria-label="What this answer rests on">
-    <h3>${esc(ro.title || "What this answer rests on")}</h3>
+    <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><button class="btn ro-print" id="btn-print-report" type="button">Print report</button></div>
     <p><b>Forecast:</b> ${roText(ro.forecast_line)}</p>
     <p>${roText(ro.options_used_line)}</p>
     <p>${roText(ro.options_blocked_line)}</p>
@@ -980,6 +980,24 @@ function renderStatic() {
     `<div>Field context: OHA 2020; ASCE 2021 (Santa Rosa / Paradise); Solomon et al. 2021. See research/ in the repository.</div>` +
     `<div class="callout warn"><b>Independent test:</b> on an independent lab dataset (Huang 2018, Purdue; crude-oil-contaminated water) the EPA physics did <b>not</b> reproduce the measurements. The tool flags model mismatch from the 3rd sample and marks 1–2-sample forecasts provisional. See results/independent_huang2018.md and submission/limitations_register.md in the repository.</div>`;
 }
+async function printReport() {
+  const r = R(); if (!r) return toast(S.mode === "custom" ? "Run the analysis first: there is no report to print yet." : "Nothing to print yet.", true);
+  if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before printing.", true);
+  if (S.mode === "custom" && S.custom.res?.answer_rests_on?.sensitivity?.status === "checking")
+    return toast("The option check is still running. Try printing again in a moment.", true);
+  const w = window.open("", "_blank");
+  if (!w) return toast("Allow pop-ups to open the print report.", true);
+  busy(true);
+  try {
+    const res = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    const html = await res.text();
+    w.document.open(); w.document.write(html); w.document.close(); w.focus();
+    toast("Print report opened");
+  } catch (e) { try { w.close(); } catch {} toast("Report failed: " + e.message, true); } finally { busy(false); }
+}
+$("#ch3-diag").addEventListener("click", (e) => { if (e.target.closest("#btn-print-report")) printReport(); });
+
 async function exportPlan() {
   const r = R(); if (!r) return toast(S.mode === "custom" ? "Run the analysis first: there is no plan to export yet." : "Nothing to export yet.", true);
   if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before exporting.", true);
@@ -1062,7 +1080,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep };
+window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.
