@@ -144,7 +144,7 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
 | What you see in the data | What to turn on | Simulated coverage | What it cannot do |
 |---|---|---|---|
 | Clean stagnant lab case: wall measured, low noise, results fit well. | Leave all switches off. Tick **Use a larger history ensemble** only for a slightly wider range and longer run time. | Defaults: control 0.88. Larger ensemble: control 0.91. It uses 243,000 histories instead of 27,000 and is about 8 times slower for a forecast-only refit. | No switch can fix a problem the data do not show. All five switches on makes the control 90% range about 50% wider (mean log width 0.354 to 0.534). |
-| Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | The app warns that a flow estimate is not real when tests have no gap. | Flow switches cannot show flow from back-to-back tests. The same data also fit stagnant gaps. Collect a test with an idle gap if flow matters. |
+| Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | If a flow switch is on, the app blocks the flow answer. It says the flow answer is not supported by this protocol and shows the stagnant answer as the one to use. The switch stays on. | Flow switches cannot show flow from back-to-back tests. The same data also fit stagnant gaps. Collect a test with an idle gap if flow matters. |
 | Wall thickness is not reported, or could be off by more than about 25%. | Get a better wall measurement first. Tick **My wall thickness is uncertain** only if the entered wall is likely within about 25%. | The switch varies the wall from 0.8 to 1.25 times the entered value. It shows three quick answers and their spread in chapter 03 Diagnostics and the export. Wall study: half wall 0.50 to 0.53, third wall 0.40 to 0.40, 2.5 times wall 0.90 to 0.87, nominal 0.90 to 0.90. It gave no real gain. | It cannot rescue a wall typed far wrong. The inner radius is not varied. |
 | Results scatter widely around the fitted model (strong lab noise). | Tick **Estimate the lab noise level from my results**. | It estimates noise from leave-one-out residuals. It needs 3 detected results and never lowers the noise. 2x noise coverage rises from 0.63 to 0.85. Control rises from 0.88 to 0.90. All five changes rise from 0.37 to 0.78. | It still stays below 0.90 on 2x noise and all five changes. A high noise estimate can also mean model mismatch. Get repeat lab tests or more results to tell them apart. |
 | Clean-water flow likely between tests (normal use). | Tick **Water may have flowed between tests (normal use)**. | It mixes stagnant gaps, full-gap flow and a partial flowing gap. Flow study: coverage 0.27 to 0.90. With the larger ensemble: 0.38 to 0.91. | It has no flow-rate measurement and does not cover every time pattern. A rising ramp still fails with this switch (0.46). Tick the ramp switch if water use may rise over time. |
@@ -219,7 +219,7 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 95 seconds.
-Last run on 20 December 2026: 362 passed, 2 xfailed, 1 warning.
+Last run on 20 December 2026: 363 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, and budget or forecast text.
 

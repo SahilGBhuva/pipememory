@@ -925,7 +925,8 @@ FLOW_UNCERTAINTY_ASSUMPTION = (
     "(3) stagnant first then flowing for an unknown fraction of each gap (drawn uniformly from 0 to 1 and estimated "
     "from the entered results). Flowing use is outside the conditions the EPA physics was validated for, and a flow "
     "that changes over time is not modelled. If every test starts as the previous one ends (a lab soak or "
-    "changeout series), the app adds a warning that flow may not be real; it does not block the run.")
+    "changeout series), a flow answer is not supported by the protocol; the app blocks the flow option and uses the "
+    "stagnant answer instead. The switch stays on, but the run uses the stagnant model.")
 # Opt-in (L19 flow-ramp follow-up): as flow_uncertain, plus a fourth equal-weight structure for a steady rising ramp
 # across the positive gaps between tests: flowing fraction starts f0 ~ U(0, 0.30) and rises by s ~ U(0.05, 0.28)
 # per gap (fraction clipped to [0, 1]), with the flowing part first in each gap. The engine draws f0 and s as two
@@ -939,8 +940,9 @@ FLOW_RAMP_ASSUMPTION = (
     "from the entered results. The ramp alternative is given half the prior weight and the other three share the "
     "other half (1/6 each), because an equal-weight mix under-covered the medium ramp in the simulated study. "
     "Flowing use is outside the conditions the EPA physics was validated for; this remains simulated and "
-    "experimental. If every test starts as the previous one ends (a lab soak or changeout series), the app adds a "
-    "warning that flow may not be real; it does not block the run.")
+    "experimental. If every test starts as the previous one ends (a lab soak or changeout series), a flow answer "
+    "is not supported by the protocol; the app blocks the flow option and uses the stagnant answer instead. The "
+    "switch stays on, but the run uses the stagnant model.")
 
 
 def custom_geometry(material: str, inner_radius_cm: float | None, wall_cm: float | None) -> tuple[tuple[float, float], list[str]]:
@@ -972,11 +974,17 @@ def custom_geometry(material: str, inner_radius_cm: float | None, wall_cm: float
 
 
 STAGNANT_PROTOCOL_WARNING = (
-    "STAGNANT PROTOCOL LOOKS LIKELY: every test starts as the previous test ends, with no idle gap. A lab soak or "
-    "bench changeout series looks like this, with water standing still between tests. If the pipe was not in "
-    "flowing use between tests, the flow option can explain the data with flow that did not happen, and the flow "
-    "estimate is not a real flow measurement. The run was not blocked; check the protocol before you trust the "
-    "flow result.")
+    "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. "
+    "A lab soak or bench changeout series looks like this, with water standing still between tests. The flow "
+    "answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer "
+    "instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this "
+    "result (other selected options still apply).")
+
+FLOW_BLOCKED_STAGNANT_ASSUMPTION = (
+    "Flow option chosen by the user, but the entered tests form a stagnant soak protocol: every test starts as "
+    "the previous test ends, with no idle gap. The flow answer is not supported by this protocol and was blocked; "
+    "the forecast and the plan use the stagnant model instead. The flow switch stays on, and other selected "
+    "options still apply.")
 
 
 def _looks_like_stagnant_lab_protocol(obs) -> bool:
@@ -1127,8 +1135,9 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     structures plus a steady rising ramp (start flowing fraction 0..0.3, rise 0.05..0.28 per positive gap, flowing
     part first in each gap, clipped to 0..1). The ramp structure gets prior weight 1/2 and the other three 1/6
     each. If flow_ramp is True it takes precedence over flow_uncertain: both true still gives the four-structure
-    mixture. If the executed tests are back-to-back with no idle gap (a lab soak/changeout series), a stagnant-
-    protocol warning is added to diagnostics; the run is not blocked."""
+    mixture. If the executed tests are back-to-back with no idle gap (a lab soak/changeout series), the flow
+    answer is not supported by the protocol: the flow option is blocked for the run, the stagnant model answer is
+    used instead, and the switch stays on."""
     t0 = time.perf_counter()
     wall_uncertain = bool(wall_uncertain)
     adaptive_sigma = bool(adaptive_sigma)
@@ -1161,7 +1170,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
             warns.append(f"Row {i + 1}: result {v / factor:g} {units} is below its detection limit "
                          f"{dl / factor:g} {units}. It is treated as a non-detect (censored below "
                          f"{dl / factor:g} {units}), not as a measured value.")
-    if (flow_ramp or flow_uncertain) and _looks_like_stagnant_lab_protocol(obs):
+    flow_blocked = bool((flow_ramp or flow_uncertain) and _looks_like_stagnant_lab_protocol(obs))
+    if flow_blocked:
         warns.append(STAGNANT_PROTOCOL_WARNING)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
     sampled_dl = [dl for (_, _, _, dl), o in zip(obs, observations) if o.get("sampled", True) is not False]
@@ -1181,10 +1191,13 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     n_conc = N_CONC
     if large_ensemble:
         n_phys, n_conc = LARGE_ENSEMBLE
+    flow_uncertain_used = flow_uncertain and not flow_blocked
+    flow_ramp_used = flow_ramp and not flow_blocked
     ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), seed, wall_uncertain, n_conc,
-                                     flow_uncertain=flow_uncertain, flow_ramp=flow_ramp))
+                                     flow_uncertain=flow_uncertain_used, flow_ramp=flow_ramp_used))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0, adaptive_sigma=adaptive_sigma)
+    out["diagnostics"]["flow_blocked"] = flow_blocked
     if wall_uncertain:
         if defer_wall_check:
             out["diagnostics"]["wall_check"] = {"status": "checking", "line": WALL_CHECK_PENDING}
@@ -1193,11 +1206,14 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
             tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
             fit_obs = [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s]
             out["diagnostics"]["wall_check"] = _wall_check(geom, fit_obs, tests_obs, qoi, seed=seed,
-                                                           flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
+                                                           flow_uncertain=flow_uncertain_used,
+                                                           flow_ramp=flow_ramp_used,
                                                            adaptive_sigma=adaptive_sigma)
     out["diagnostics"]["warnings"] = warns + out["diagnostics"]["warnings"]
     assumptions = list(CUSTOM_ASSUMPTIONS)
-    if flow_ramp:
+    if flow_blocked:
+        assumptions.append(FLOW_BLOCKED_STAGNANT_ASSUMPTION)
+    elif flow_ramp:
         assumptions = [a for a in assumptions if not a.startswith("Between tests the line is assumed stagnant")]
         assumptions.append(FLOW_RAMP_ASSUMPTION)
     elif flow_uncertain:
@@ -1215,6 +1231,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                              in_measured_range=not any(w.startswith("OUTSIDE") for w in warns)),
                forecast_day=qday, flush_log_confirmed=True, adaptive_sigma=adaptive_sigma,
                large_ensemble=large_ensemble, flow_uncertain=flow_uncertain, flow_ramp=flow_ramp,
+               flow_blocked=flow_blocked,
                assumptions=assumptions,
                candidate_grid=dict(starts=list(starts), taus=list(FIELD_TAUS), window_end=window_end))
     return out
@@ -1455,7 +1472,11 @@ def export_markdown(state: dict) -> str:
     n_phys, n_conc = d.get("n_phys", 300), d.get("n_conc", N_CONC)
     ens_txt = (" (larger history ensemble option chosen by the user; the default is 300 physics draws x 90 "
                "concentration levels)" if state.get("large_ensemble") else "")
-    if state.get("flow_ramp"):
+    if state.get("flow_blocked") or d.get("flow_blocked"):
+        flow_txt = ("flow option: requested but blocked. Every test starts as the previous test ends, with no idle gap "
+                    "(a stagnant soak protocol). A flow answer is not supported by this protocol, so the forecast and "
+                    "the plan use the stagnant answer instead; the flow switch stayed on and did not change the result")
+    elif state.get("flow_ramp"):
         flow_txt = ("flow option: steady rising flow ramp allowed between tests, option chosen by the user: "
                     "mixture of stagnant gaps, full-gap flowing use, an unknown flowing fraction of each gap, and a "
                     "steady rising ramp across gaps; the ramp gets half the prior weight and the other three "
@@ -1486,6 +1507,9 @@ def export_markdown(state: dict) -> str:
                  f"{slope if slope is not None else 'not modelled (no ramp structure)'}.")
     else:
         L.append("- Structure list: stagnant gaps only (default); mean flow fraction and slope are not modelled.")
+    if state.get("flow_blocked") or d.get("flow_blocked"):
+        L.append("- Flow option blocked: the tests form a stagnant soak protocol, so the flow answer is not supported "
+                 "and the stagnant answer is the one to use.")
     L.append(f"- Error model: log-normal, sigma = {d['sigma']}{opt}; non-detects censored at DL = {d['dl']} {u}.")
     if state.get("mode") == "custom" and state.get("geometry", {}).get("wall_uncertain"):
         L.append(f"- {(d.get('wall_check') or {}).get('line') or WALL_CHECK_PENDING}")

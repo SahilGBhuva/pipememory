@@ -295,7 +295,11 @@ def test_custom_option_text_shows_clamped_wall_range_and_plain_check_text():
     assert "A high noise estimate can also mean the model fits your data badly" in js
     assert "starting noise level, so raising sigma does not remove it" in js
     assert "uses the starting noise level, not the fitted noise estimate" in js
-    assert "the app adds a warning in step 3 that flow may not be real" in js
+    assert "flow answer is not supported by this protocol" in js
+    assert "the app blocks the flow option and shows the stagnant answer as the one to use" in js
+    assert "Flow answer blocked" in js
+    assert "the stagnant answer here is the one to use" in js
+    assert "the app adds a warning in step 3 that flow may not be real" not in js
 
 
 def test_api_wall_uncertain_flag(client):
@@ -511,7 +515,7 @@ def test_api_large_ensemble_flag(client):
 # ---------------------------------------------------------------- flowing use between tests (opt-in)
 def test_flow_uncertain_is_off_by_default(res):
     """Default keeps stagnant gaps and the old diagnostics; explicit off equals the default (timing aside)."""
-    assert res["flow_uncertain"] is False
+    assert res["flow_uncertain"] is False and res["flow_blocked"] is False
     assert "structures" not in res["diagnostics"] and "mean_flow_fraction" not in res["diagnostics"]
     assert not any("Water may have been used between tests" in a for a in res["assumptions"])
     assert any("Between tests the line is assumed stagnant" in a for a in res["assumptions"])
@@ -527,7 +531,7 @@ def test_flow_uncertain_mixture_forecast_diagnostics_match_engine():
     """Option on: three equal structures, forecast comes from that mixture, diagnostics report weights and fraction."""
     off = S.custom_analyze(SCATTER, **BASE)
     on = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True)
-    assert on["flow_uncertain"] is True and on["adaptive_sigma"] is False and on["large_ensemble"] is False
+    assert on["flow_uncertain"] is True and on["flow_blocked"] is False and on["adaptive_sigma"] is False and on["large_ensemble"] is False
     d = on["diagnostics"]
     assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
     assert set(d["structures"]) == {"stagnant gaps (default)", "full-gap flowing use",
@@ -613,7 +617,7 @@ def test_flow_ramp_four_structure_forecast_diagnostics_match_engine():
     """Option on: four equal structures (stagnant, full, partial, rising ramp), forecast from that mixture."""
     off = S.custom_analyze(SCATTER, **BASE)
     on = S.custom_analyze(SCATTER, **BASE, flow_ramp=True)
-    assert on["flow_ramp"] is True and on["flow_uncertain"] is False
+    assert on["flow_ramp"] is True and on["flow_uncertain"] is False and on["flow_blocked"] is False
     assert on["adaptive_sigma"] is False and on["large_ensemble"] is False
     d = on["diagnostics"]
     assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
@@ -670,28 +674,64 @@ def test_flow_ramp_combines_with_large_wall_sigma_and_flow_option():
     assert np.ptp(ens.wall_factor[ens.struct == 0]) > 0.1  # wall uncertainty inside each structure
 
 
-def test_flow_options_warn_on_real_lab_soak_schedules_without_blocking(client):
-    """Both real lab schedules (EPA Fig2b, Huang 2018) are back-to-back changeouts: flow options warn, run completes."""
+FALLING_SOAK = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=3, tau=3, value=6.0, dl=0.5),
+                dict(t_start=6, tau=3, value=3.0, dl=0.5), dict(t_start=9, tau=3, value=1.8, dl=0.5)]
+
+
+def test_flow_options_blocked_on_real_lab_soak_schedules(client):
+    """Both real lab schedules (EPA Fig2b, Huang 2018) have no idle gap: flow is blocked and the stagnant answer is used."""
     cases = [("epa_fig2b", epa_fig2b_rows(), EPA2B_KW), ("huang", huang_hdpe_rows(), HUANG_KW)]
     for name, rows, kw in cases:
         off = S.custom_analyze(rows, **kw)
-        assert not any("STAGNANT PROTOCOL" in w for w in off["diagnostics"]["warnings"]), name
+        assert off["flow_blocked"] is False, name
+        assert not any("STAGNANT" in w for w in off["diagnostics"]["warnings"]), name
         for flag in ("flow_uncertain", "flow_ramp"):
             r = S.custom_analyze(rows, **kw, **{flag: True})
-            hits = [x for x in r["diagnostics"]["warnings"] if x.startswith("STAGNANT PROTOCOL")]
+            assert r["flow_blocked"] is True and r["diagnostics"]["flow_blocked"] is True, (name, flag)
+            hits = [x for x in r["diagnostics"]["warnings"] if x.startswith("STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED")]
             assert len(hits) == 1, (name, flag)
-            assert "lab soak or bench changeout series" in hits[0] and "was not blocked" in hits[0]
-            assert r["qoi"]["quantiles"]["q50"] > 0  # warning, not a block
+            assert "flow answer is not supported by this protocol" in hits[0]
+            assert "blocked the flow option and used the stagnant answer instead" in hits[0]
+            assert "Use the stagnant answer, not a flow estimate" in hits[0]
+            assert "flow switch stays on" in hits[0]
+            assert "structures" not in r["diagnostics"] and "mean_flow_fraction" not in r["diagnostics"]
+            assert r["qoi"]["quantiles"] == off["qoi"]["quantiles"], (name, flag)
+            assert any("Flow option chosen by the user, but the entered tests form a stagnant soak protocol" in a
+                       for a in r["assumptions"])
+            assert not any("steadily rising pattern" in a or "Water may have been used between tests" in a
+                           for a in r["assumptions"])
+        r = S.custom_analyze(rows, **kw, wall_uncertain=True, adaptive_sigma=True, large_ensemble=True,
+                             flow_uncertain=True, flow_ramp=True)
+        same_no_flow = S.custom_analyze(rows, **kw, wall_uncertain=True, adaptive_sigma=True, large_ensemble=True)
+        assert r["flow_blocked"] is True and "structures" not in r["diagnostics"]
+        assert r["qoi"]["quantiles"] == same_no_flow["qoi"]["quantiles"]
+        assert r["geometry"]["wall_uncertain"] is True and r["adaptive_sigma"] is True and r["large_ensemble"] is True
         md = client.post("/api/export", json={"state": r}).text
-        assert "STAGNANT PROTOCOL LOOKS LIKELY" in md, name
+        assert "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED" in md, name
+        assert "Flow option blocked" in md and "flow answer is not supported" in md
+        assert "steady rising flow ramp allowed between tests" not in md
+        assert "Mean flow fraction:" not in md
 
 
-def test_flow_option_stagnant_warning_not_shown_with_idle_gaps():
-    """Ordinary schedules with idle gaps are not flagged as stagnant lab protocols."""
+def test_simulated_falling_soak_blocks_flow_options():
+    """A pure simulated falling series on a back-to-back soak schedule is blocked, like the real lab schedules."""
+    off = S.custom_analyze(FALLING_SOAK, **BASE)
+    for flags in (dict(flow_uncertain=True), dict(flow_ramp=True)):
+        r = S.custom_analyze(FALLING_SOAK, **BASE, **flags)
+        assert r["flow_blocked"] is True
+        assert "structures" not in r["diagnostics"] and "mean_flow_fraction" not in r["diagnostics"]
+        assert r["qoi"]["quantiles"] == off["qoi"]["quantiles"]
+        assert any(w.startswith("STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED") for w in r["diagnostics"]["warnings"])
+
+
+def test_flow_option_stagnant_block_not_triggered_with_idle_gaps():
+    """Ordinary schedules with idle gaps are not blocked: the flow mixture still runs."""
     r = S.custom_analyze(OBS, **BASE, flow_ramp=True)
-    assert not any("STAGNANT PROTOCOL" in w for w in r["diagnostics"]["warnings"])
+    assert r["flow_blocked"] is False and "structures" in r["diagnostics"]
+    assert not any("STAGNANT SOAK PROTOCOL" in w for w in r["diagnostics"]["warnings"])
     r2 = S.custom_analyze(SCATTER, **BASE, flow_uncertain=True, budget=0)
-    assert not any("STAGNANT PROTOCOL" in w for w in r2["diagnostics"]["warnings"])
+    assert r2["flow_blocked"] is False and "structures" in r2["diagnostics"]
+    assert not any("STAGNANT SOAK PROTOCOL" in w for w in r2["diagnostics"]["warnings"])
 
 
 def test_api_flow_ramp_flag(client):

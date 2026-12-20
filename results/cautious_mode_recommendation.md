@@ -1,6 +1,8 @@
 # Cautious mode: one-page recommendation
 
-**20 December 2026. Proposal only; no app or default change.** Cautious mode would turn on all five switches: uncertain wall, estimated lab noise, larger history ensemble, possible flowing use, and a rising flow ramp. When both flow boxes are on, the rising ramp replaces flowing use. Sources: `results/sensitivity_band_study_rows.csv` (7 simulated cases, 100 truths each), `results/real_data_check.json` (2 real lab sets), and a fresh timing run.
+**20 December 2026. Proposal only; no app or default change.** *Update after the flow-block fix:* flow options are now blocked on a stagnant soak protocol (every test starts as the previous test ends). The all-five real-lab rows below (ramp weights 0.57 on EPA and 0.51 on Huang) are from before that fix; see `results/stagnant_flow_check.md` for the current before/after check. The recommendation not to ship a cautious button is unchanged.
+
+Cautious mode would turn on all five switches: uncertain wall, estimated lab noise, larger history ensemble, possible flowing use, and a rising flow ramp. When both flow boxes are on, the rising ramp replaces flowing use. Sources: `results/sensitivity_band_study_rows.csv` (7 simulated cases, 100 truths each), `results/real_data_check.json` (2 real lab sets), and a fresh timing run.
 
 ## Coverage, width, and error
 
