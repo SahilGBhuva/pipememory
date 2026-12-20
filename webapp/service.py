@@ -55,6 +55,17 @@ N_CONC = 90  # concentration levels per physics draw in the default custom ensem
 LARGE_ENSEMBLE = (900, 270)  # opt-in finer prior ensemble (900 physics draws x 270 levels = 243,000 scenarios)
 QUANTS = (0.05, 0.25, 0.5, 0.75, 0.95)
 QKEYS = ["q05", "q25", "q50", "q75", "q95"]
+SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
+SAMPLE_WAIT_DEFAULT_HOURS = 72
+SAMPLE_WAIT_LIMITS = (1, 2000)
+SAMPLE_WAIT_WARN_ABOVE_HOURS = 168
+SAMPLE_WAIT_CHECK_UP_TO_HOURS = 2000
+SAMPLE_WAIT_RULE = f"{SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000."
+SAMPLE_WAIT_MODEL_LIMIT = (
+    "Sample wait: checked against the plain finite-difference check at 24, 72, 168, 336, 720 and 2000 hours "
+    "on thin-wall, thick-wall, short-exposure (5-day) and long-stagnation synthetic cases. The 90% range "
+    "covered the plain answer at every wait; the median gap was at most about 8% up to 168 hours, then grew "
+    "to about 18-20% at 2000 hours for thin walls and long stagnation. Waits above 168 hours show a warning.")
 
 # Measured geometry, Haupert et al. 2023 SI Table S1: (inner radius cm, wall cm)
 GEOMETRY_PRESETS = {
@@ -693,20 +704,25 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
 
 
 def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
-                  geometry: str | None = None, n_phys: int = 300, seed: int = 0) -> dict:
+                  geometry: str | None = None, forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
+                  n_phys: int = 300, seed: int = 0) -> dict:
     t0 = time.perf_counter()
     geom = geometry or FIELD_GEOMETRY
     if geom not in GEOMETRY_PRESETS:
         raise ValueError(f"Unknown pipe geometry {geom!r}.")
+    hours = _parse_sample_wait_hours(forecast_stagnation_hours)
     if observations is None:
         observations = field_default_observations(geom)
     obs = _parse_field_obs(observations)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
+    qoi = _sample_wait_qoi(FIELD_QOI.t_start, hours)
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
-    out = _line_analyze(ens, obs, observations, budget, objective, threshold, FIELD_QOI, FIELD_WINDOW_END,
+    out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, FIELD_WINDOW_END,
                         FIELD_STARTS, FIELD_DL_UGL, seed, t0)
+    if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
+        out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
-    out.update(mode="field", evidence="SIM",
+    out.update(mode="field", evidence="SIM", forecast_stagnation_hours=hours,
                kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
                geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
     out["answer_rests_on"] = _build_answer_rests_on(out)
@@ -878,11 +894,6 @@ def field_scenario_frames(D_cm2_s, K, C_exp, T_exp_days, tests, geometry: str | 
 # ---------------------------------------------------------------------------
 CUSTOM_MATERIALS = {"HDPE": "High-density polyethylene (HDPE)", "PEX": "Cross-linked polyethylene (PEX)"}
 CUSTOM_UNITS = {"ug/L": 1.0, "mg/L": 1000.0}  # factor to ug/L
-SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
-SAMPLE_WAIT_DEFAULT_HOURS = 72
-SAMPLE_WAIT_LIMITS = (1, 2000)
-SAMPLE_WAIT_WARN_ABOVE_HOURS = 240
-SAMPLE_WAIT_RULE = f"{SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000."
 CUSTOM_LIMITS = dict(inner_radius_cm=(0.3, 3.0), wall_cm=(0.1, 1.0), forecast_day=(1.0, 365.0),
                      forecast_stagnation_hours=SAMPLE_WAIT_LIMITS)
 
@@ -904,8 +915,9 @@ def _parse_sample_wait_hours(hours) -> int:
 
 
 def _sample_wait_warning(hours: int) -> str:
-    return (f"{SAMPLE_WAIT_LABEL} is {hours} hours, which is more than 240 hours. "
-            "The model was checked against short waits.")
+    return (f"{SAMPLE_WAIT_LABEL} is {hours} hours, which is more than {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours. "
+            f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; the range covered the plain "
+            "finite-difference answer at every tested wait, but the median drifts at long waits.")
 
 
 def _sample_wait_qoi(qday: float, hours: int) -> StagnationTest:
@@ -1441,8 +1453,11 @@ def _build_answer_rests_on(r: dict, sensitivity: dict | None = None) -> dict:
                          f"(day-{float(day):g} forecast; {SAMPLE_WAIT_LABEL}: {int(hours)} hours; simulated).")
     else:
         day = r.get("forecast_day", (r.get("qoi") or {}).get("t_start", 57))
+        hours = r.get("forecast_stagnation_hours")
+        if hours is None:
+            hours = int(round(float((r.get("qoi") or {}).get("tau", 3.0)) * 24))
         forecast_line = (f"Median {_plain_num(q50)} {units}, 90% range {_plain_range(q05, q95)} {units} "
-                         f"(day-{float(day):g} 72-h stagnation; simulated).")
+                         f"(day-{float(day):g} forecast; {SAMPLE_WAIT_LABEL}: {int(hours)} hours; simulated).")
     labels = {k: label for k, label, _ in OPTION_SPECS}
     if mode == "custom":
         wall_selected = bool(r.get("wall_uncertain") or (r.get("geometry") or {}).get("wall_uncertain"))
@@ -1711,8 +1726,9 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     assumptions += [WALL_UNCERTAINTY_ASSUMPTION] if wall_uncertain_used else []
     assumptions += [ADAPTIVE_SIGMA_ASSUMPTION] if adaptive_sigma_used else []
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
-    assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw; "
-                       "a value above 240 hours warns that the model was checked against short waits.")
+    assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw. "
+                       f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; waits above "
+                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the median drifts at long waits.")
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,
@@ -1918,6 +1934,7 @@ LIMITATIONS = [
     "several histories fit the same data.",
     "Evidence levels: [REPRO] reproduces the paper's model curves; [EXP] retrospective lab hold-out on EPA data "
     "(leak-free RMS log error 0.163); [SYN] simulated benchmark. None is field validation.",
+    SAMPLE_WAIT_MODEL_LIMIT,
     "Real decisions require qualified engineers, accredited laboratories and regulators.",
 ]
 
@@ -1974,6 +1991,11 @@ def export_markdown(state: dict) -> str:
     else:
         g = state["geometry"]
         L.append(f"## Pipe\n\n{g['name']}: inner radius {g['inner_radius_cm']} cm, wall {g['wall_cm']} cm.")
+        qoi_state = state.get("qoi") or {}
+        wait_hours = state.get("forecast_stagnation_hours")
+        if wait_hours is None:
+            wait_hours = int(round(float(qoi_state.get("tau", 3.0)) * 24))
+        L.append(f"\n{SAMPLE_WAIT_LABEL}: {int(wait_hours)} hours.")
         L.append("\n## Measurements used (SIMULATED unless entered by the user)\n")
         L.append("| test start (day) | stagnation (h) | value (ug/L) | DL |\n|---|---|---|---|")
         for o in state["observations"]:

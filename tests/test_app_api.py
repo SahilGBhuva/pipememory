@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import app
+from webapp import service as S
 
 STRAT_KEYS = {"optimizer", "conventional", "uniform", "random", "max_variance", "max_conc"}
 EPA_FRAMES_REQ = dict(sheet="Fig2a", D_cm2_s=2.35e-9, K=26.0, C_exp=272.0, T_exp_days=14.0)
@@ -195,6 +196,45 @@ def test_field_invalid_inputs(client, body):
     assert client.post("/api/field/analyze", json=body).status_code == 422
 
 
+def test_field_sample_wait_input_outputs_and_warning(client, field):
+    label = S.SAMPLE_WAIT_LABEL
+    assert field["forecast_stagnation_hours"] == 72
+    assert field["qoi"]["tau"] == 3 and field["qoi"]["stagnation_hours"] == 72
+    assert label in field["qoi"]["label"]
+    assert field["answer_rests_on"]["forecast_line"] == (
+        "Median 3.58 ug/L, 90% range 2.21–6.26 ug/L "
+        "(day-57 forecast; How long the water stands before you take the sample: 72 hours; simulated).")
+    r = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 336})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["forecast_stagnation_hours"] == 336
+    assert j["qoi"]["tau"] == 14 and j["qoi"]["stagnation_hours"] == 336
+    warn = ("How long the water stands before you take the sample is 336 hours, which is more than 168 hours. "
+            "The model was checked up to 2000 hours; the range covered the plain finite-difference answer at "
+            "every tested wait, but the median drifts at long waits.")
+    assert warn in j["diagnostics"]["warnings"]
+    assert label in j["answer_rests_on"]["forecast_line"] and "336 hours" in j["answer_rests_on"]["forecast_line"]
+    md = client.post("/api/export", json={"state": j}).text
+    assert f"{label}: 336 hours." in md and warn in md
+    page = client.post("/api/report", json={"state": j}).text
+    assert label in page and "336 hours" in page and warn in page
+    assert S.SAMPLE_WAIT_MODEL_LIMIT in md and S.SAMPLE_WAIT_MODEL_LIMIT in page
+    default = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 168})
+    assert default.status_code == 200 and default.json()["forecast_stagnation_hours"] == 168
+    assert not any("which is more than 168 hours" in w for w in default.json()["diagnostics"]["warnings"])
+
+
+@pytest.mark.parametrize("bad", [0, 2001, -1, 12.5, "abc", "", None, 10**9])
+def test_field_sample_wait_refused(client, bad):
+    detail = ("Invalid input. How long the water stands before you take the sample: "
+              "must be a whole number of hours from 1 to 2000.")
+    r = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": bad})
+    assert r.status_code == 422, (bad, r.text)
+    assert r.json()["detail"] == detail
+    with pytest.raises(ValueError, match="whole number of hours from 1 to 2000"):
+        S.field_analyze(forecast_stagnation_hours=bad, budget=0)
+
+
 # 8 ---------------------------------------------------------- field reveal
 def test_field_reveal(client):
     r = client.post("/api/field/reveal", json={"t_start": 14, "tau": 3})
@@ -270,6 +310,8 @@ def test_export_field(client, field):
     r = client.post("/api/export", json={"state": field})
     assert r.status_code == 200
     assert "not certify" in r.text.lower() and "SIMULATED" in r.text
+    assert "How long the water stands before you take the sample: 72 hours." in r.text
+    assert S.SAMPLE_WAIT_MODEL_LIMIT in r.text
 
 
 def test_export_empty_state(client):

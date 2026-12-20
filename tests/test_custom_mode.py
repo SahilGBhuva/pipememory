@@ -102,7 +102,7 @@ def test_forecast_day_sets_target_and_window(res):
 
 
 def test_sample_wait_valid_bounds_and_warning():
-    for hours in (1, 72, 240, 241, 336, 2000):
+    for hours in (1, 72, 168, 169, 336, 2000):
         r = S.custom_analyze(OBS, budget=0, defer_sensitivity=True,
                              **{**BASE, "forecast_stagnation_hours": hours})
         assert r["forecast_stagnation_hours"] == hours
@@ -111,9 +111,9 @@ def test_sample_wait_valid_bounds_and_warning():
         assert S.SAMPLE_WAIT_LABEL in r["qoi"]["label"] and f"{hours} hours" in r["qoi"]["label"]
         assert r["candidate_grid"]["window_end"] == 37
         warns = r["diagnostics"]["warnings"]
-        expected_warn = (f"{S.SAMPLE_WAIT_LABEL} is {hours} hours, which is more than 240 hours. "
-                         "The model was checked against short waits.")
-        assert (expected_warn in warns) is (hours > 240)
+        expected_warn = S._sample_wait_warning(hours)
+        assert "which is more than 168 hours" in S._sample_wait_warning(169)
+        assert (expected_warn in warns) is (hours > S.SAMPLE_WAIT_WARN_ABOVE_HOURS)
         assert any(a.startswith(f"{S.SAMPLE_WAIT_LABEL}: {hours} hours") for a in r["assumptions"])
 
 
@@ -145,8 +145,11 @@ def test_sample_wait_api_refusal_words(client):
     m = client.get("/api/meta").json()["custom"]
     assert m["sample_wait_label"] == S.SAMPLE_WAIT_LABEL
     assert m["default_forecast_stagnation_hours"] == 72
-    assert m["forecast_stagnation_warn_above_hours"] == 240
+    assert m["forecast_stagnation_warn_above_hours"] == 168
     assert m["limits"]["forecast_stagnation_hours"] == [1, 2000]
+    sw = client.get("/api/meta").json()["sample_wait"]
+    assert sw == dict(label=S.SAMPLE_WAIT_LABEL, default_hours=72, warn_above_hours=168,
+                      checked_up_to_hours=2000, limits=[1, 2000])
 
 
 def test_sample_wait_api_report_export_print_and_warning(client):
@@ -154,8 +157,9 @@ def test_sample_wait_api_report_export_print_and_warning(client):
     resp = client.post("/api/custom/analyze", json=body)
     assert resp.status_code == 200, resp.text
     r = resp.json()
-    warn = ("How long the water stands before you take the sample is 336 hours, which is more than 240 hours. "
-            "The model was checked against short waits.")
+    warn = ("How long the water stands before you take the sample is 336 hours, which is more than 168 hours. "
+            "The model was checked up to 2000 hours; the range covered the plain finite-difference answer at "
+            "every tested wait, but the median drifts at long waits.")
     assert r["forecast_stagnation_hours"] == 336
     assert r["qoi"]["tau"] == 14
     assert warn in r["diagnostics"]["warnings"]
@@ -1350,7 +1354,9 @@ def test_client_bad_input_checks_and_messages_present():
         "below its detection limit",
         "How long the water stands before you take the sample",
         "must be a whole number of hours from 1 to 2000.",
-        "The model was checked against short waits.",
+        "but the median drifts at long waits.",
+        "id=\"field-wait\"",
+        "forecast_stagnation_hours: +S.field.waitHours",
         "forecast_stagnation_hours: +C.waitHours",
         "id=\"cu-wait\"",
         "Units changed to ",

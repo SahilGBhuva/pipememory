@@ -11,7 +11,8 @@ import re
 import time
 
 from webapp.service import (APP_VERSION, LIMITATIONS, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_DEFAULT_HOURS,
-                            SAMPLE_WAIT_LABEL, _build_answer_rests_on, _plain_num, _plain_range, _plain_warning)
+                            SAMPLE_WAIT_LABEL, SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _plain_num,
+                            _plain_range, _plain_warning)
 
 
 def _report_units(text) -> str:
@@ -168,7 +169,9 @@ def _report_facts_html(state: dict) -> str:
                   ("Forecast target", "day 27 extraction (3-day stagnation)"),
                   ("Lab budget", f"{_report_num(state.get('budget'))} archived analyses")]
     else:
-        wait_hours = state.get("forecast_stagnation_hours", SAMPLE_WAIT_DEFAULT_HOURS)
+        wait_hours = state.get("forecast_stagnation_hours")
+        if wait_hours is None:
+            wait_hours = int(round(float((state.get("qoi") or {}).get("tau", 3.0)) * 24))
         facts += [("Pipe", _html.escape(str(geom.get("name", "polyethylene pipe")))),
                   ("Inner radius", f"{_report_num(geom.get('inner_radius_cm'))} cm"),
                   ("Wall thickness", f"{_report_num(geom.get('wall_cm'))} cm"),
@@ -202,6 +205,7 @@ def _report_model_limits(state: dict) -> list[str]:
         "several histories fit the same data.",
         "Evidence levels: the model reproduces the paper's published curves, was checked on retrospective EPA lab data "
         "and simulated benchmarks, and has no field validation.",
+        SAMPLE_WAIT_MODEL_LIMIT,
         "Real decisions require qualified engineers, accredited laboratories and regulators.",
     ]
 

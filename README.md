@@ -57,7 +57,7 @@ On a wide screen the same button reads **Custom investigation**.
    Native **EPA lab evidence** mode has no option switches.
 4. In **3 Forecast and budget**, set the forecast day, **How long the water stands before you take the sample**, lab budget, decision focus and threshold.
    **How long the water stands before you take the sample** is a whole number of hours from 1 to 2000 (default 72).
-   Waits above 240 hours show a warning: the model was checked against short waits.
+   Waits above 168 hours show a warning: the model was checked up to 2000 hours; the 90% range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
@@ -129,6 +129,13 @@ The same answer is recorded in [`results/summary.md`](results/summary.md).
 
 These rows are placeholders, not real data.
 The app sends your entries to the local server only to compute the result. It does not store them.
+
+## Field scenario
+
+Field scenario also has **How long the water stands before you take the sample** in step 02.
+It is a whole number of hours from 1 to 2000 (default 72), starting on day 57.
+The same rule applies: waits above 168 hours show a warning.
+EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the paper.
 
 ## What the answer numbers mean
 
@@ -209,6 +216,9 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
   A high noise estimate can mean the model fits badly, not only that the lab is noisy.
 - **The plan is not proven best.** In the simulated benchmark it does not beat the best fixed schedule chosen in hindsight.
   Physics that fits EPA lab data does not transfer to an independent crude-oil lab experiment.
+- **Sample wait check.** Against the plain finite-difference solver at 24, 72, 168, 336, 720 and 2000 hours, the 90% range covered the plain answer at every wait on thin-wall, thick-wall, short-exposure (5-day) and long-stagnation synthetic cases.
+  The median gap was at most about 8% up to 168 hours, then grew to about 18–20% at 2000 hours for thin walls and long stagnation.
+  Waits above 168 hours show a warning.
 - **This is not a safety determination.**
   PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling.
   A non-detect is not proof of absence.
@@ -227,8 +237,8 @@ The form checks your entries before it calls the solver. A refused entry disable
 | No row is sampled (every row is a flush only). | Refuses. | A message says at least one row must have a lab result (sampled). |
 | A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
-| How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` The button stays disabled and the API also refuses. |
-| How long the water stands before you take the sample is above 240 hours (for example 336 hours). | Warns and runs. | A warning says `How long the water stands before you take the sample is 336 hours, which is more than 240 hours. The model was checked against short waits.` Step 3 and the export show it. |
+| How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` Custom disables **Run analysis**; Field shows the message under the input. The API also refuses. |
+| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `How long the water stands before you take the sample is 336 hours, which is more than 168 hours. The model was checked up to 2000 hours; the range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.` Step 3, the export and the print page show it. |
 | Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
@@ -250,13 +260,13 @@ The form checks your entries before it calls the solver. A refused entry disable
 for f in web/js/*.js; do node --check "$f"; done
 ```
 
-The full suite takes about 140 seconds.
-Last run on 20 December 2026: 389 passed, 2 xfailed, 1 warning.
+The full suite takes about 160 seconds.
+Last run on 20 December 2026: 400 passed, 2 xfailed, 1 warning.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
-It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h against the plain solver for the same wait.
+It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
-The custom-mode tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait (whole hours 1 to 2000, with a warning above 240 hours).
+The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
 
 ## Reports and sources
 

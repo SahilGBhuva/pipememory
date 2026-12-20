@@ -8,11 +8,14 @@ const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
 const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+tau.toFixed(1)} d`);
 const SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample";
 const SAMPLE_WAIT_DEFAULT = 72;
+const SAMPLE_WAIT_WARN_ABOVE = 168;
+const SAMPLE_WAIT_MAX = 2000;
 
 const S = {
   mode: "epa", meta: null,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
-  field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in", res: null },
+  field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
+    waitHours: String(SAMPLE_WAIT_DEFAULT), res: null },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -344,6 +347,7 @@ function renderCh2() {
     renderCustomCh2(body);
   } else {
     $("#ch2-title").textContent = "A simulated service line you can edit.";
+    const fieldWaitMsg = sampleWaitProblem(S.field.waitHours) || sampleWaitWarning(S.field.waitHours);
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
@@ -358,8 +362,11 @@ function renderCh2() {
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
       <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
-      <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 72-h rebound forecast"], ["exceed", "Would the day-57 72-h first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 rebound forecast"], ["exceed", "Would the day-57 first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
+      <div class="ctl"><label for="field-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="field-wait" min="1" max="2000" step="1" inputmode="numeric" value="${esc(S.field.waitHours)}"><span class="unit">hours</span></div></div>
+      <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day 57. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning: the model was checked up to 2000 hours, but the median drifts at long waits.</p>
+      <div id="field-wait-warn" class="callout warn" role="status"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day 57.</p>`;
     body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
       const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
@@ -375,10 +382,20 @@ function renderCh2() {
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = refresh;
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); refresh(); };
+    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
+    const fw = $("#field-wait");
+    const fieldWaitMessage = () => {
+      const problem = sampleWaitProblem(S.field.waitHours);
+      const msg = problem || sampleWaitWarning(S.field.waitHours), el = $("#field-wait-warn");
+      if (el) { el.textContent = msg; el.hidden = !msg; }
+      fw?.classList.toggle("bad", !!problem);
+      return problem;
+    };
+    fw.oninput = (e) => { S.field.waitHours = e.target.value.trim(); fieldWaitMessage(); };
+    fw.onchange = () => { const p = fieldWaitMessage(); if (p) { toast(p, true); return; } refresh(); };
   }
 }
 
@@ -386,10 +403,16 @@ function renderCh2() {
 // Rows are kept exactly as the user typed them, in the user's units; the backend converts and validates.
 // Every value the user enters is labelled as theirs; everything computed from it is labelled simulated.
 const UNIT_LABEL = (u) => (u === "mg/L" ? "mg/L" : "µg/L");
+function sampleWaitProblem(hours) {
+  const raw = String(hours ?? "").trim(), h = raw === "" ? NaN : +raw;
+  return raw === "" || !Number.isInteger(h) || h < 1 || h > SAMPLE_WAIT_MAX
+    ? `${SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000.`
+    : "";
+}
 function sampleWaitWarning(hours) {
-  const h = hours === "" || hours == null ? NaN : +hours;
-  return Number.isInteger(h) && h > 240 && h <= 2000
-    ? `${SAMPLE_WAIT_LABEL} is ${h} hours, which is more than 240 hours. The model was checked against short waits.`
+  const raw = String(hours ?? "").trim(), h = raw === "" ? NaN : +raw;
+  return Number.isInteger(h) && h > SAMPLE_WAIT_WARN_ABOVE && h <= SAMPLE_WAIT_MAX
+    ? `${SAMPLE_WAIT_LABEL} is ${h} hours, which is more than ${SAMPLE_WAIT_WARN_ABOVE} hours. The model was checked up to 2000 hours; the range covered the plain finite-difference answer at every tested wait, but the median drifts at long waits.`
     : "";
 }
 function parseResult(v) {
@@ -410,9 +433,8 @@ function customProblems() {
   });
   const d = C.forecastDay === "" ? NaN : +C.forecastDay;
   if (C.forecastDay === "" || !Number.isInteger(d) || d < 1 || d > 365) P.push("The forecast day must be a whole day from 1 to 365.");
-  const whRaw = C.waitHours, wh = whRaw === "" || whRaw == null ? NaN : +whRaw;
-  if (whRaw === "" || whRaw == null || !Number.isInteger(wh) || wh < 1 || wh > 2000)
-    P.push(`${SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000.`);
+  const waitProblem = sampleWaitProblem(C.waitHours);
+  if (waitProblem) P.push(waitProblem);
   const b = C.budget === "" ? NaN : +C.budget;
   if (C.budget === "" || !Number.isInteger(b) || b < 0 || b > 10) P.push("Lab budget must be a whole number from 0 to 10.");
   if (!C.obs.length) P.push("Add at least one row, or import a CSV.");
@@ -583,7 +605,7 @@ function renderCustomCh2(body) {
 
     <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
     <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
-    <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 240 hours show a warning because the model was checked against short waits.</p>
+    <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning: the model was checked up to 2000 hours, but the median drifts at long waits.</p>
     <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
     <p class="small">The forecast is the first draw after the water stands for the wait above, starting on this day. Your entered tests must finish by this day; new tests in the plan must finish 3 days before it.</p>
@@ -1052,7 +1074,11 @@ async function refresh() {
   try {
     if (S.mode === "custom") return runCustom();
     if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget });
-    else S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry });
+    else {
+      const p = sampleWaitProblem(S.field.waitHours);
+      if (p) { toast(p, true); return; }
+      S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours });
+    }
   } catch (e) { toast(e.message, true); return; }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);

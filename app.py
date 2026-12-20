@@ -138,6 +138,7 @@ class FieldReq(BaseModel):
     objective: str = Field("qoi_var", max_length=24)
     threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
     geometry: str | None = Field(None, max_length=40)
+    forecast_stagnation_hours: int = Field(S.SAMPLE_WAIT_DEFAULT_HOURS, ge=1, le=2000)
 
 
 class RevealReq(BaseModel):
@@ -209,6 +210,10 @@ def meta():
                 field_default_observations=S.field_default_observations(),
                 field_candidate_grid=dict(starts=list(S.FIELD_STARTS), taus=list(S.FIELD_TAUS)),
                 field_qoi=dict(t_start=S.FIELD_QOI.t_start, tau=S.FIELD_QOI.tau),
+                sample_wait=dict(label=S.SAMPLE_WAIT_LABEL, default_hours=S.SAMPLE_WAIT_DEFAULT_HOURS,
+                                 warn_above_hours=S.SAMPLE_WAIT_WARN_ABOVE_HOURS,
+                                 checked_up_to_hours=S.SAMPLE_WAIT_CHECK_UP_TO_HOURS,
+                                 limits=list(S.SAMPLE_WAIT_LIMITS)),
                 custom=dict(materials=S.CUSTOM_MATERIALS, units=list(S.CUSTOM_UNITS), limits=S.CUSTOM_LIMITS,
                             sample_wait_label=S.SAMPLE_WAIT_LABEL,
                             default_forecast_stagnation_hours=S.SAMPLE_WAIT_DEFAULT_HOURS,
@@ -238,7 +243,8 @@ def epa_frames(req: EpaFramesReq):
 @app.post("/api/field/analyze")
 def field_analyze(req: FieldReq):
     obs = None if req.observations is None else [o.model_dump() for o in req.observations]
-    return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry)
+    return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry,
+                  forecast_stagnation_hours=req.forecast_stagnation_hours)
 
 
 @app.post("/api/field/reveal")

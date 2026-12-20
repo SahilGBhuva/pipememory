@@ -9,13 +9,14 @@ finite-difference scheme on the pipe cross-section:
   * C(inner wall) = K * Cw and a mass balance for the well-mixed water,
   * no decay (k_loss = 0).
 
-A known 21-day held exposure at 30 ug/L gives a known starting wall amount.
-The pipe is then flushed and held stagnant through the test schedule; each
-test is one no-decay stagnation period.  Synthetic observations from this
-independent solution are given to the app, and the app's day-forecast median
-and 90% range are compared with the plain finite-difference answer.  The app's
-forecast test is fixed at 72 h, so the long-stagnation case uses a 14-day
-stagnation test in the observed history before that 72-h forecast.
+A known held exposure at 30 ug/L (21 days, or 5 days in the short-exposure
+case) gives a known starting wall amount.  The pipe is then flushed and held
+stagnant through the test schedule; each test is one no-decay stagnation
+period.  Synthetic observations from this independent solution are given to
+the app, and the app's day-forecast median and 90% range are compared with the
+plain finite-difference answer.  The app's forecast wait is swept from 24 h
+to 2000 h; the long-stagnation case uses a 14-day stagnation test in the
+observed history before that forecast.
 
 Each case's convergence table halves both the radial step and the time step
 twice: N = 20, 40, 80 nodes and dt = 0.005, 0.0025, 0.00125 days.  The scheme
@@ -33,8 +34,8 @@ D_CM2_S = 2.3e-9
 D_CM2_DAY = D_CM2_S * 86400.0
 K = 24.0
 C_EXP = 30.0          # ug/L; known contaminated-water concentration
-T_EXP = 21.0          # days; known held-exposure duration
-TARGET_TAU = 3.0      # days; app's forecast test is a 72-h stagnation
+T_EXP = 21.0          # days; default known held-exposure duration
+TARGET_TAU = 3.0      # days; default forecast test is a 72-h stagnation
 
 # The three requested cases.  Each schedule is (flush day, stagnation days).
 # The last entry is the app forecast test that starts at forecast_day.
@@ -46,6 +47,11 @@ CASES = {
     ),
     "thick_wall": dict(
         ri=1.028, wall=0.500,
+        schedule=[(0.0, 3.0), (4.0, 1.0), (8.0, 3.0), (12.0, 2.0), (16.0, 3.0)],
+        forecast_day=30.0,
+    ),
+    "short_exposure": dict(
+        ri=1.028, wall=0.308, T_exp=5.0,
         schedule=[(0.0, 3.0), (4.0, 1.0), (8.0, 3.0), (12.0, 2.0), (16.0, 3.0)],
         forecast_day=30.0,
     ),
@@ -72,17 +78,18 @@ def _wall_update(Cp, D, h, dt, ri, inner_value):
 
 def _steps(days, dt):
     n = int(round(days / dt))
-    assert abs(n * dt - days) < 1e-9 * max(1.0, days), (days, dt)
+    # 2000 h is 250/3 days, so the last step can be a small fraction of dt.
+    assert abs(n * dt - days) < 1e-3 * max(1.0, days), (days, dt)
     return n
 
 
-def _expose_held(ri, wall, n, dt):
-    """Load the wall by a held 30 ug/L exposure for 21 days, then flush."""
+def _expose_held(ri, wall, n, dt, T_exp=T_EXP):
+    """Load the wall by a held 30 ug/L exposure for T_exp days, then flush."""
     h = wall / n
     Cp = np.zeros(n + 1)
     Cp[0] = K * C_EXP
     Cp[-1] = 0.0
-    for _ in range(_steps(T_EXP, dt)):
+    for _ in range(_steps(T_exp, dt)):
         _wall_update(Cp, D_CM2_DAY, h, dt, ri, K * C_EXP)
     # Flush the contaminated water and reset the inner surface to clean water.
     Cp[0] = 0.0
@@ -107,7 +114,7 @@ def plain_fd_result(case, n, dt, target_tau=TARGET_TAU):
     """Plain finite-difference answer (observations and forecast) for a case."""
     ri, wall = case["ri"], case["wall"]
     h = wall / n
-    Cp = _expose_held(ri, wall, n, dt)
+    Cp = _expose_held(ri, wall, n, dt, case.get("T_exp", T_EXP))
     now = 0.0
     Cw = 0.0
     observations = []
@@ -246,7 +253,49 @@ def test_long_stagnation_wait_72_vs_336_against_plain_fd():
         assert result["qoi"]["tau"] == pytest.approx(hours / 24.0)
         assert result["qoi"]["stagnation_hours"] == hours
         assert q["q05"] <= plain <= q["q95"], (hours, plain, q)
-        long_warn = any("checked against short waits" in w for w in result["diagnostics"]["warnings"])
-        assert long_warn is (hours > 240)
+        long_warn = any("which is more than 168 hours" in w for w in result["diagnostics"]["warnings"])
+        assert long_warn is (hours > 168)
         results.append((hours, plain, q["q50"], q["q05"], q["q95"]))
     assert results[1][2] > results[0][2]
+
+
+def test_sample_wait_sweep_against_plain_fd():
+    """Sweep 24 h to 2000 h on thin-wall, thick-wall, short-exposure and long-stagnation cases."""
+    from webapp import service as S
+
+    fine_n, fine_dt = LEVELS[-1]
+    waits = (24, 72, 168, 336, 720, 2000)
+    rows_out = []
+    for name in ("thin_wall", "thick_wall", "short_exposure", "long_stagnation"):
+        case = CASES[name]
+        base = plain_fd_result(case, fine_n, fine_dt)
+        rows = [
+            dict(t_start=float(a), tau=float(b), value=float(v), dl=0.1)
+            for (a, b), v in zip(case["schedule"], base["observations"])
+        ]
+        for hours in waits:
+            plain = plain_fd_result(case, fine_n, fine_dt, hours / 24.0)["forecast"]
+            result = S.custom_analyze(
+                rows, material="HDPE", inner_radius_cm=case["ri"], wall_cm=case["wall"],
+                forecast_day=case["forecast_day"], forecast_stagnation_hours=hours, units="ug/L",
+                budget=0, flush_log_confirmed=True, defer_sensitivity=True,
+            )
+            q = result["qoi"]["quantiles"]
+            gap = 100.0 * (q["q50"] - plain) / plain
+            covers = q["q05"] <= plain <= q["q95"]
+            warns = any("which is more than 168 hours" in w for w in result["diagnostics"]["warnings"])
+            rows_out.append((name, hours, plain, q["q50"], q["q05"], q["q95"], gap, covers, warns))
+            print(
+                f"\n{name} {hours} h: plain={plain:.4f} app median={q['q50']:.4f} "
+                f"90%=[{q['q05']:.4f}, {q['q95']:.4f}] gap={gap:+.2f}% covers={covers} warns={warns}"
+            )
+            assert result["forecast_stagnation_hours"] == hours
+            assert result["qoi"]["tau"] == pytest.approx(hours / 24.0)
+            assert covers, (name, hours, plain, q)
+            assert warns is (hours > 168)
+    for name in ("thin_wall", "long_stagnation"):
+        gap_2000 = next(x[6] for x in rows_out if x[0] == name and x[1] == 2000)
+        assert abs(gap_2000) > 15.0
+    for name in ("thick_wall", "short_exposure"):
+        gap_2000 = next(x[6] for x in rows_out if x[0] == name and x[1] == 2000)
+        assert abs(gap_2000) < 8.0
