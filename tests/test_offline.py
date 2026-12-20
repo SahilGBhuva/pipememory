@@ -79,6 +79,10 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     assert "8000" in note and "8010" in note
     assert "double-click" in low
     assert "https://github.com/SahilGBhuva/pipememory/pull/14" in note
+    assert "will move to `main` after the merge" in note
+    assert "pipememory-freebuff-real-data-safety-fixes" in note
+    assert "python3.12 lab_kit/run_local.py" in note and "py -3.12 lab_kit\\run_local.py" in note
+    assert "- [ ] System print dialog: not checked yet" in note
     assert "check this copy" in low
     for name in ("Start PIPEMEMORY.bat", "Start PIPEMEMORY.command", "Start PIPEMEMORY.sh",
                  "run_local.py", "requirements-run.txt"):
@@ -87,6 +91,18 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     assert "../requirements.txt" in reqs and "uvicorn==0.56.0" in reqs
     runner = (ROOT / "lab_kit" / "run_local.py").read_text(encoding="utf-8")
     assert "8010" in runner and "webbrowser" in runner and "127.0.0.1" in runner
+    assert "PIPEMEMORY_BOOTSTRAPPED" in runner and "requirements-run.txt" in runner
+    for name, token in (
+        (ROOT / "web" / "vendor" / "LICENSE-d3-ISC.txt", "Permission to use, copy, modify"),
+        (ROOT / "web" / "vendor" / "LICENSE-three-MIT.txt", "MIT License"),
+        (ROOT / "web" / "fonts" / "LICENSE-newsreader-OFL-1.1.txt", "SIL Open Font License"),
+        (ROOT / "web" / "fonts" / "LICENSE-geist-OFL-1.1.txt", "SIL Open Font License"),
+        (ROOT / "web" / "fonts" / "LICENSE-geist-mono-OFL-1.1.txt", "SIL Open Font License"),
+    ):
+        assert name.exists(), name
+        assert token in name.read_text(encoding="utf-8"), name
+    attribution = (ROOT / "web" / "vendor" / "README.md").read_text(encoding="utf-8")
+    assert "LICENSE-three-MIT.txt" in attribution and "LICENSE-d3-ISC.txt" in attribution
     import importlib.util
     import sys
     import types

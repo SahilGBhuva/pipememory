@@ -2,12 +2,14 @@
 
 The first free port is used: 8000 when free, otherwise 8010, 8011, and so on.
 Set PIPEMEMORY_PORT to ask for a port, or PIPEMEMORY_NO_BROWSER=1 to skip
-opening the browser.
+opening the browser. If it is run with system Python before setup, it creates
+the private .venv folder and installs the needed packages first.
 """
 from __future__ import annotations
 
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -50,12 +52,48 @@ def open_browser_when_ready(port: int, url: str) -> None:
         pass
 
 
-def main() -> int:
+def _has_runtime() -> bool:
     try:
-        import uvicorn
+        import fastapi  # noqa: F401
+        import numpy  # noqa: F401
+        import scipy  # noqa: F401
+        import uvicorn  # noqa: F401
     except ImportError:
-        print("PIPEMEMORY is not set up yet. Run the Start file in this folder again.")
-        return 1
+        return False
+    return True
+
+
+def _venv_python() -> Path:
+    if os.name == "nt":
+        return ROOT / ".venv" / "Scripts" / "python.exe"
+    return ROOT / ".venv" / "bin" / "python"
+
+
+def _bootstrap() -> None:
+    if os.environ.get("PIPEMEMORY_BOOTSTRAPPED") == "1":
+        raise SystemExit("PIPEMEMORY setup did not finish. Check your internet connection and run the Start file again.")
+    print("First start: setting up PIPEMEMORY. This needs internet once.")
+    print("Please wait. This can take a few minutes.", flush=True)
+    venv_python = _venv_python()
+    try:
+        if not venv_python.exists():
+            subprocess.run([sys.executable, "-m", "venv", str(ROOT / ".venv")], check=True)
+        subprocess.run(
+            [str(venv_python), "-m", "pip", "install", "--disable-pip-version-check",
+             "-r", str(ROOT / "lab_kit" / "requirements-run.txt")],
+            check=True,
+        )
+    except (subprocess.CalledProcessError, OSError):
+        raise SystemExit("PIPEMEMORY setup failed. Check your internet connection and run the Start file again.")
+    env = dict(os.environ)
+    env["PIPEMEMORY_BOOTSTRAPPED"] = "1"
+    os.execve(str(venv_python), [str(venv_python), str(Path(__file__).resolve()), *sys.argv[1:]], env)
+
+
+def main() -> int:
+    if not _has_runtime():
+        _bootstrap()
+    import uvicorn
     requested_port = int(os.environ.get("PIPEMEMORY_PORT", "8000"))
     port = choose_port()
     url = f"http://127.0.0.1:{port}/app"

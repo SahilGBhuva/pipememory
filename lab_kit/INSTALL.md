@@ -5,9 +5,7 @@ You do not type commands. You double-click one file.
 
 ## 1. What to download
 
-1. **PIPEMEMORY**: open `https://github.com/SahilGBhuva/pipememory/pull/14`.
-   Click the green **Code** button, then **Download ZIP**.
-   Use the branch `freebuff/real-data-safety-fixes`. Unzip the files to a simple place, such as your Desktop.
+1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory/pull/14` (green **Code** button, then **Download ZIP**, branch `freebuff/real-data-safety-fixes`); this link will move to `main` after the merge. Unzip it to a simple place, such as your Desktop.
 2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
    Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
    On macOS, open the `.pkg` file and follow the installer.
@@ -18,7 +16,7 @@ After that, PIPEMEMORY works with the network cut.
 
 ## 2. How to start it
 
-1. Open the unzipped `pipememory` folder, then the `lab_kit` folder inside it.
+1. Open the extracted folder `pipememory-freebuff-real-data-safety-fixes`, then the `lab_kit` folder inside it.
 2. Double-click the Start file for your computer:
    - **Windows**: `Start PIPEMEMORY.bat`
    - **macOS**: `Start PIPEMEMORY.command`
@@ -30,6 +28,7 @@ After that, PIPEMEMORY works with the network cut.
 5. A browser window opens the app. If it does not open, type the address shown in the black window:
    `http://localhost:8000/app`
 
+If the Start file does nothing, open a terminal in the extracted `pipememory-freebuff-real-data-safety-fixes` folder and run `python3.12 lab_kit/run_local.py` (macOS/Linux) or `py -3.12 lab_kit\run_local.py` (Windows).
 Close the black window to stop PIPEMEMORY.
 
 ## 3. With no internet
@@ -38,6 +37,8 @@ All fonts and chart files are inside the `web` folder. No page asks another webs
 This was checked with all outside requests blocked: EPA, Custom and Field charts draw;
 **Export plan** downloads; **Print report** opens; bad input shows its refusal;
 **Check this copy** runs four cases.
+
+- [ ] System print dialog: not checked yet after **Print report** opens the report.
 
 ## 4. If port 8000 is already used
 
