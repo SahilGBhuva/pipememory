@@ -412,7 +412,7 @@ function sampleWaitProblem(hours) {
 function sampleWaitWarning(hours) {
   const raw = String(hours ?? "").trim(), h = raw === "" ? NaN : +raw;
   return Number.isInteger(h) && h > SAMPLE_WAIT_WARN_ABOVE && h <= SAMPLE_WAIT_MAX
-    ? `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.`
+    ? `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.`
     : "";
 }
 function parseResult(v) {

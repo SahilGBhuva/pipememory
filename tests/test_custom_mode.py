@@ -112,7 +112,7 @@ def test_sample_wait_valid_bounds_and_warning():
         assert r["candidate_grid"]["window_end"] == 37
         warns = r["diagnostics"]["warnings"]
         expected_warn = S._sample_wait_warning(hours)
-        assert "Past 168 hours the median drifts low" in S._sample_wait_warning(169)
+        assert "Past 168 hours the middle from one random sample can sit low" in S._sample_wait_warning(169)
         assert (expected_warn in warns) is (hours > S.SAMPLE_WAIT_WARN_ABOVE_HOURS)
         assert any(a.startswith(f"{S.SAMPLE_WAIT_LABEL}: {hours} hours") for a in r["assumptions"])
 
@@ -157,8 +157,8 @@ def test_sample_wait_api_report_export_print_and_warning(client):
     resp = client.post("/api/custom/analyze", json=body)
     assert resp.status_code == 200, resp.text
     r = resp.json()
-    warn = ("The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, "
-            "so treat the range as the answer.")
+    warn = ("The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one "
+            "random sample can sit low; the middle across many samples is not low. Treat the range as the answer.")
     assert r["forecast_stagnation_hours"] == 336
     assert r["qoi"]["tau"] == 14
     assert warn in r["diagnostics"]["warnings"]
@@ -1034,7 +1034,8 @@ def test_export_reports_large_ensemble(client):
     assert "900 physics draws x 270 concentration levels" in md
     off = client.post("/api/custom/analyze", json=req(observations=SCATTER)).json()
     md_off = client.post("/api/export", json={"state": off}).text
-    assert "larger history ensemble" not in md_off
+    assert "Options chosen by the user: the forecast and the sampling plan use a larger history ensemble" not in md_off
+    assert "History ensemble size: 300 physics draws x 90 concentration levels = 27000 scenarios" in md_off
 
 
 @pytest.mark.parametrize("kw,msg", [
@@ -1353,7 +1354,7 @@ def test_client_bad_input_checks_and_messages_present():
         "below its detection limit",
         "How long the water stands before you take the sample",
         "must be a whole number of hours from 1 to 2000.",
-        "Past 168 hours the median drifts low, so treat the range as the answer.",
+        "Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.",
         "id=\"field-wait\"",
         "forecast_stagnation_hours: +S.field.waitHours",
         "forecast_stagnation_hours: +C.waitHours",

@@ -63,9 +63,12 @@ SAMPLE_WAIT_CHECK_UP_TO_HOURS = 2000
 SAMPLE_WAIT_RULE = f"{SAMPLE_WAIT_LABEL} must be a whole number of hours from 1 to 2000."
 SAMPLE_WAIT_MODEL_LIMIT = (
     "Sample wait: checked against the plain finite-difference check at 24, 72, 168, 336, 720 and 2000 hours "
-    "on thin-wall, thick-wall, short-exposure (5-day) and long-stagnation synthetic cases. The 90% range "
-    "covered the plain answer at every wait; the median gap was at most about 8% up to 168 hours, then grew "
-    "to about 18-20% at 2000 hours for thin walls and long stagnation. Waits above 168 hours show a warning.")
+    "on thin-wall, thick-wall, thin-wide and thick-narrow synthetic cases, plus short-exposure (5-day) and "
+    "long-stagnation cases. The app physics at the true values matched the plain answer within 0.30% at every "
+    "wait (0.03% at 2000 hours). Across 50 seeds the 2000-hour median was not low: +7.1% thin wall, +1.8% "
+    "thick wall, +11.1% thin wide, +0.3% thick narrow. The default seed 0 is one random draw and gave -18.1% "
+    "at 2000 hours on the thin wall. Waits above 168 hours show a warning; the off-by-default larger history "
+    "ensemble option gives a steadier middle.")
 
 # Measured geometry, Haupert et al. 2023 SI Table S1: (inner radius cm, wall cm)
 GEOMETRY_PRESETS = {
@@ -916,7 +919,8 @@ def _parse_sample_wait_hours(hours) -> int:
 
 def _sample_wait_warning(hours: int) -> str:
     return (f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours of standing water. "
-            f"Past {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours the median drifts low, so treat the range as the answer.")
+            f"Past {SAMPLE_WAIT_WARN_ABOVE_HOURS} hours the middle from one random sample can sit low; "
+            f"the middle across many samples is not low. Treat the range as the answer.")
 
 
 def _sample_wait_qoi(qday: float, hours: int) -> StagnationTest:
@@ -1727,7 +1731,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
     assumptions += [LARGE_ENSEMBLE_ASSUMPTION] if large_ensemble_used else []
     assumptions.append(f"{SAMPLE_WAIT_LABEL}: {hours} hours. This is the target wait for the forecast first draw. "
                        f"The model was checked up to {SAMPLE_WAIT_CHECK_UP_TO_HOURS} hours; waits above "
-                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the median drifts low and to treat the range as the answer.")
+                       f"{SAMPLE_WAIT_WARN_ABOVE_HOURS} hours warn that the middle from one random sample can sit "
+                       f"low and to treat the range as the answer.")
     out.update(mode="custom", evidence="USER",
                kind="USER-PROVIDED MEASUREMENTS (entered by the user; not verified). Forecasts are SIMULATED model output.",
                units="ug/L", input_units=units, unit_factor=factor,

@@ -71,7 +71,7 @@ On a wide screen the same button reads **Custom investigation**.
    Native **EPA lab evidence** mode has no option switches.
 4. In **3 Forecast and budget**, set the forecast day, **How long the water stands before you take the sample**, lab budget, decision focus and threshold.
    **How long the water stands before you take the sample** is a whole number of hours from 1 to 2000 (default 72).
-   Waits above 168 hours show a short warning: `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.` The model limits give the full check detail.
+   Waits above 168 hours show a short warning: `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.` The model limits give the full check detail.
    Forecast day is a whole day from 1 to 365 (default 57).
    Lab budget is 0–10 additional tests (default 3).
 5. Tick **I confirm the sampling and flushing history**.
@@ -177,7 +177,7 @@ EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the
 
 ## Sample wait check
 
-Plain finite-difference answer (N=80, dt=0.00125 days) against the app with lab budget 0.
+Plain finite-difference answer (N=80, dt=0.00125 days) against the app with lab budget 0 and the default seed (seed 0).
 Values are in µg/L, except the short-exposure exposure time is 5 days instead of 21 days.
 
 | Case | Wait (h) | Plain | App median | 90% range | Gap |
@@ -207,6 +207,18 @@ Values are in µg/L, except the short-exposure exposure time is 5 days instead o
 | Long stagnation | 720 | 4.1413 | 3.5610 | 2.7210–5.2770 | −14.01% |
 | Long stagnation | 2000 | 3.4372 | 2.7620 | 1.4840–4.9220 | −19.64% |
 
+Seed 0 is one random draw from the 300×90 history ensemble.
+A 50-seed study at the same waits (thin wall, thick wall, a wider thin wall and a narrower thick wall) found no low middle at long waits.
+At 2000 hours the median across 50 seeds was:
+thin wall 1.2010 µg/L (+7.14%, plain 1.1210; seed 10–90% range 1.0800–1.3944);
+thick wall 3.7634 (+1.76%, plain 3.6985);
+wider thin wall 1.0414 (+11.14%, plain 0.9370);
+narrower thick wall 4.3033 (+0.32%, plain 4.2895).
+The app physics at the true values matched the plain finite-difference answer within 0.30% at every wait (0.03% at 2000 hours).
+No single physical suspect caused the seed 0 low middle: in one-change tests at 2000 hours, a finer wall grid shifted the median gap by +0.05 percentage points, a finer time step by 0.00, decay of 0.005 per day by −7.04, a sealed outer wall by +450.85, and halving the mixed water volume by +84.58.
+The off-by-default **Use a larger history ensemble** option gives a steadier middle: on the thin wall at seed 0 it moved the 2000-hour median from 0.9176 to 1.1273 µg/L (plain 1.1210).
+The full study and tables are in [`results/long_wait_median_study.md`](results/long_wait_median_study.md).
+
 ## Switch guide
 
 All five switches are off by default.
@@ -216,7 +228,7 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
 
 | What you see in the data | What to turn on | Simulated coverage | What it cannot do |
 |---|---|---|---|
-| Clean stagnant lab case: wall measured, low noise, results fit well. | Leave all switches off. Tick **Use a larger history ensemble** only for a slightly wider range and longer run time. | Defaults: control 0.88. Larger ensemble: control 0.91. It uses 243,000 histories instead of 27,000 and is about 8 times slower for a forecast-only refit. | No switch can fix a problem the data do not show. All five switches on makes the control 90% range about 50% wider (mean log width 0.354 to 0.534). |
+| Clean stagnant lab case: wall measured, low noise, results fit well. | Leave all switches off. Tick **Use a larger history ensemble** for a slightly wider range, a longer run time, and a steadier middle at long waits. | Defaults: control 0.88. Larger ensemble: control 0.91. It uses 243,000 histories instead of 27,000 and is about 8 times slower for a forecast-only refit. On the thin-wall 2000-hour check at seed 0, it moved the middle from 0.918 to 1.127 µg/L (plain 1.121). | No switch can fix a problem the data do not show. All five switches on makes the control 90% range about 50% wider (mean log width 0.354 to 0.534). A physics change or bias correction is not the fix for seed noise: across 50 seeds the 2000-hour middle was not low. |
 | Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | If a flow switch is on, the app blocks the flow answer. It says the flow answer is not supported by this protocol and shows the stagnant answer as the one to use. The switch stays on. | Flow switches cannot show flow from back-to-back tests. The same data also fit stagnant gaps. Collect a test with an idle gap if flow matters. |
 | Wall thickness is not reported, or could be off by more than about 25%. | Get a better wall measurement first. Tick **My wall thickness is uncertain** only if the entered wall is likely within about 25%. | The switch varies the wall from 0.8 to 1.25 times the entered value. It shows three quick answers and their spread in chapter 03 Diagnostics and the export. Wall study: half wall 0.50 to 0.53, third wall 0.40 to 0.40, 2.5 times wall 0.90 to 0.87, nominal 0.90 to 0.90. It gave no real gain. | It cannot rescue a wall typed far wrong. The inner radius is not varied. |
 | Results scatter widely around the fitted model (strong lab noise). | Tick **Estimate the lab noise level from my results**. | It estimates noise from leave-one-out residuals. It needs 3 detected results and never lowers the noise. 2x noise coverage rises from 0.63 to 0.85. Control rises from 0.88 to 0.90. All five changes rise from 0.37 to 0.78. | It still stays below 0.90 on 2x noise and all five changes. A high noise estimate can also mean model mismatch. Get repeat lab tests or more results to tell them apart. |
@@ -263,9 +275,12 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
 - **The plan is not proven best.** In the simulated benchmark it does not beat the best fixed schedule chosen in hindsight.
   Physics that fits EPA lab data does not transfer to an independent crude-oil lab experiment.
 - **Sample wait check.** Against the plain finite-difference solver at 24, 72, 168, 336, 720 and 2000 hours, the 90% range covered the plain answer at every wait on thin-wall, thick-wall, short-exposure (5-day) and long-stagnation synthetic cases.
-  The median gap was at most about 8% up to 168 hours, then grew to about 18–20% at 2000 hours for thin walls and long stagnation.
-  The full table, with the long-stagnation case, is in **Sample wait check** above.
-  Waits above 168 hours show the short warning.
+  The seed 0 median gap was at most about 8% up to 168 hours, then grew to about 18–20% at 2000 hours for thin walls and long stagnation.
+  Seed 0 is one random draw from the 300×90 history ensemble. Across 50 seeds, the 2000-hour median was +7.14% on the thin wall, +1.76% on the thick wall, +11.14% on a wider thin wall and +0.32% on a narrower thick wall.
+  The app physics at the true values matched the plain finite-difference answer within 0.30% at every wait (0.03% at 2000 hours).
+  One-change tests of the time step, wall boundary/grid, outside boundary, sample mixing and decay did not produce the seed 0 low middle; the full suspect tables are in [`results/long_wait_median_study.md`](results/long_wait_median_study.md).
+  The off-by-default **Use a larger history ensemble** option moves seed 0 closer to the plain answer at every wait (thin wall 2000 hours: 0.918 to 1.127 µg/L, plain 1.121).
+  Waits above 168 hours show the short warning. The full table with the long-stagnation case is in **Sample wait check** above.
 - **This is not a safety determination.**
   PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling.
   A non-detect is not proof of absence.
@@ -285,7 +300,7 @@ The form checks your entries before it calls the solver. A refused entry disable
 | A test ends after the forecast day. | Refuses. | A message names the row and says to move the forecast day later. |
 | Lab budget not a whole number from 0 to 10; forecast day not a whole day from 1 to 365. | Refuses. | A message says what range is allowed. |
 | How long the water stands before you take the sample is not a whole number of hours from 1 to 2000 (for example 0, −1, 12.5, 2001, blank, or text). | Refuses. | A message says: `How long the water stands before you take the sample must be a whole number of hours from 1 to 2000.` Custom disables **Run analysis**; Field shows the message under the input. The API also refuses. |
-| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `The model was checked up to 2000 hours of standing water. Past 168 hours the median drifts low, so treat the range as the answer.` Step 3, the export and the print page show it. |
+| How long the water stands before you take the sample is above 168 hours (for example 336 hours). | Warns and runs. | A warning says `The model was checked up to 2000 hours of standing water. Past 168 hours the middle from one random sample can sit low; the middle across many samples is not low. Treat the range as the answer.` Step 3, the export and the print page show it. |
 | Fewer than 3 detected results (for example one or two detected rows, with or without unsampled flushes). | Warns and runs. | A warning says there are fewer than 3 detected results; with one or two results a wrong model usually cannot be detected yet. |
 | A flow switch is on and every test starts as the previous test ends (no idle gap). | Blocks the flow answer and runs the stagnant model. The flow switch stays on. | A warning says `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`, names the option, and says to use the stagnant answer. Step 3 and the export show it. |
 | Wall uncertainty is on and the 0.8-1.25x wall range cannot reach the measured lab-pipe range 0.16-0.337 cm (for example 0.6 cm). | Runs with the option off: the entered wall stays fixed. The switch stays on. | A warning says `WALL OPTION NOT USED` and gives the wall and the range. Step 3 and the export show it. |
@@ -308,10 +323,11 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 20 December 2026: 408 passed, 2 xfailed, 1 warning in 165 seconds.
+Last run on 20 December 2026: 410 passed, 2 xfailed, 1 warning in 174 seconds.
 The JS syntax check passed.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
+`tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.
 The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
 The self-check tests compare the four fixed cases with their stored references, check the PASS lines and a forced FAIL line, check the build ID in the fail line, and check that the page script has no storage, history or address changes.
@@ -330,6 +346,7 @@ The lab kit install note is [`lab_kit/INSTALL.md`](lab_kit/INSTALL.md).
 - [`results/real_data_check.md`](results/real_data_check.md): real-lab check of the options on EPA Fig2b and Huang 2018.
 - [`results/summary_matrix.json`](results/summary_matrix.json): final matrix numbers.
 - [`results/bias_study.md`](results/bias_study.md): signed-error bias and upper 95% bound check.
+- [`results/long_wait_median_study.md`](results/long_wait_median_study.md): 50-seed long-wait median check, one-change suspect tests, and before/after table for the existing larger history ensemble option.
 - [`results/sensitivity_band_study.md`](results/sensitivity_band_study.md): low/high middle answer across settings as a spread (not a probability); it did not beat the 90% interval.
 - [`results/all_five_misses.md`](results/all_five_misses.md): split of the 19 all-five misses (noise 11, flowing use 6, sealed outer 2, wall 0, batch 0).
 - [`results/noise_case_study.md`](results/noise_case_study.md), [`results/flow_case_study.md`](results/flow_case_study.md), [`results/flow_ramp_study.md`](results/flow_ramp_study.md), [`results/wall_uncertainty_option_0.80-1.25.md`](results/wall_uncertainty_option_0.80-1.25.md), [`results/large_ensemble_option.md`](results/large_ensemble_option.md): option studies.
