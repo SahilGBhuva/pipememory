@@ -136,7 +136,29 @@ Evidence labels used everywhere:
   unchanged, f=0 equals stagnant and f=1 equals full-gap flow). Old numeric fields unchanged when off; combines with
   `adaptive_sigma`, `large_ensemble` and `wall_uncertain` (wall span inside each structure).
   (`results/flow_case_study.md`, `scripts/flow_case_study.py`; 700 jobs, 100 truths, 7,700 rows, 382 s).
-- Tests: **308 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
+- **[SYN] Steady flow ramp: fourth structure and opt-in `flow_ramp` (L19 ramp follow-up, 2026-12-19):** the
+  L19 ramp truth (flowing fraction of each gap rises 0.20, 0.35, 0.50, 0.65, 0.80, 0.95; flow first in each
+  gap) under-covered with the default (90% coverage 0.34 at 300×90, 0.37 at 900×270) and the current flow
+  option (0.46/0.46). A ramp-only ensemble covered it (0.89 at 300×90), but an equal-weight four-structure
+  mixture (stagnant + full flow + unknown fraction + rising ramp) reached only 0.82/0.84: the other structures
+  held about 45% of the posterior weight and pulled the median too high (bias +0.13 log, all misses on the
+  high side). Keeping the ramp as the fourth structure with prior weight 1/2 (other three 1/6 each) fixed it.
+  Full study: 7 L19 cases plus shallow (0.10 + 0.08i), medium (existing) and steep (0.05 + 0.25i) ramps, 100
+  truths, seed 20261212, 300×90 and 900×270, adaptive sigma off/on, 12,000 rows, 512 s. 90% coverage default →
+  ramp option, adaptive sigma off (small/large): shallow 0.55 → 0.92 / 0.56 → 0.95; medium 0.34 → 0.86 /
+  0.37 → 0.85 (current flow option 0.46 / 0.46); steep 0.33 → 0.89 / 0.36 → 0.93. Ramp option widths 0.59–0.62,
+  abs errors 0.12–0.16, mismatch 0% on all three ramp truths; adaptive sigma on gives ramp coverage 0.86–0.95.
+  Stagnant control default → flow → ramp: 0.88 → 0.90 → 0.91 (300×90) and 0.91 → 0.91 → 0.92 (900×270),
+  0.92–0.93 with adaptive sigma on; ramp control width 0.41–0.44 and abs error 0.10–0.11 (slightly wider/higher
+  error than the 3-structure flow mix). Other L19 cases (ramp option, small/large, sigma off): wall 0.85/0.88,
+  sealed 0.81/0.82, batch 0.90/0.88, flowing use 0.87/0.90 (current flow 0.90/0.91), 2× noise 0.63/0.65
+  (0.82/0.81 with adaptive sigma on vs 0.78/0.78 for flow), all five 0.64/0.67 (current flow 0.66/0.69).
+  Wired as new opt-in `flow_ramp` (default false; checkbox "Flow may ramp up steadily between tests"; overrides
+  `flow_uncertain` when both are on; default and 3-structure flow path unchanged). Engine additions opt-in:
+  `flow_slope_range`, mixed fractional flow order per structure, and optional `structure_weights`; diagnostics
+  add `structures`, `mean_flow_fraction` and `mean_flow_slope`; assumption text, status/detail and export
+  updated. (`results/flow_ramp_study.md`, `scripts/flow_ramp_study.py`).
+- Tests: **315 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-19).
 
 ## Open issues (documented, not fixed)
 

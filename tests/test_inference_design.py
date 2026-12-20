@@ -465,3 +465,87 @@ def test_flow_fraction_validation_and_structural_mixture():
     assert fp.min() >= 0 and fp.max() <= 1 and np.ptp(fp) > 0.2
     pred = e.unit_predict([StagnationTest(0, 3), StagnationTest(10, 3)])
     assert np.all(np.isfinite(pred)) and pred.shape == (24, 2)
+
+
+def test_flow_ramp_validation_and_structural_mixture():
+    """Steady ramp: validation, slope=0 equals constant fraction, clipping, and mixed-order structural members."""
+    with pytest.raises(ValueError, match="requires flow_fraction_range"):
+        build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, flow_slope_range=(0.0, 0.2))
+    for bad in ((0.2, 0.1), (float("nan"), 0.2), (0.0, float("inf"))):
+        with pytest.raises(ValueError, match="flow_slope_range"):
+            build_ensemble(GEOM, Prior(), n_phys=6, n_conc=4, seed=0, flow_fraction_range=(0.0, 0.3),
+                           flow_slope_range=bad)
+    from copy import copy
+    sched = [StagnationTest(0, 3), StagnationTest(10, 1), StagnationTest(30, 3)]
+    zero = build_ensemble(GEOM, Prior(), n_phys=8, n_conc=4, seed=4, flow_fraction_range=(0.0, 0.8),
+                          flow_slope_range=(0.0, 0.0), flow_order="first")
+    assert np.all(zero.flow_slope == 0.0)
+    u_zero = zero.unit_predict(sched)
+    zero.flow_slope = None  # constant-fraction branch
+    np.testing.assert_allclose(zero.unit_predict(sched), u_zero, rtol=1e-12)
+    # clipping: a full start + slope stays at full flow (same draws)
+    sat = build_ensemble(GEOM, Prior(), n_phys=6, n_conc=3, seed=4, flow_fraction_range=(1.0, 1.0),
+                         flow_slope_range=(0.05, 0.05), flow_order="first")
+    full = copy(sat)
+    full.flow_frac = full.flow_slope = None
+    full.flow = np.ones(sat.n_phys, bool)
+    np.testing.assert_allclose(sat.unit_predict(sched), full.unit_predict(sched), rtol=1e-12)
+    stag = dict(name="stagnant gaps", mode="held", outer_bc="sink", wall_factor=1.0)
+    flow = dict(name="full-gap flow", mode="held", outer_bc="sink", wall_factor=1.0, between="flow")
+    part = dict(name="partial flow fraction", mode="held", outer_bc="sink", wall_factor=1.0,
+                flow_fraction_range=(0.0, 1.0), flow_order="last")
+    ramp = dict(name="steady rising ramp", mode="held", outer_bc="sink", wall_factor=1.0,
+                flow_fraction_range=(0.0, 0.3), flow_slope_range=(0.05, 0.28), flow_order="first")
+    e = build_structural_ensemble(GEOM, Prior(), structures=[stag, flow, part, ramp], n_phys_per=8, n_conc=6, seed=3)
+    assert e.n_phys == 32 and e.struct is not None and len(structure_posterior(e)) == 4
+    assert e.flow is None and e.flow_slope is not None and e.flow_order_last is not None
+    assert np.all(e.flow_slope[e.struct != 3] == 0.0)
+    assert e.flow_slope[e.struct == 3].min() >= 0.05 and e.flow_slope[e.struct == 3].max() <= 0.28
+    assert e.flow_frac[e.struct == 3].min() >= 0.0 and e.flow_frac[e.struct == 3].max() <= 0.3
+    assert np.array_equal(e.flow_order_last, e.struct == 2)  # partial member last, ramp member first
+    pred = e.unit_predict([StagnationTest(0, 3), StagnationTest(12, 3)])
+    assert np.all(np.isfinite(pred)) and pred.shape == (32, 2)
+    # optional unbalanced structure prior weights (default equal when None)
+    assert e.log_prior_phys is None
+    with pytest.raises(ValueError, match="structure_weights"):
+        build_structural_ensemble(GEOM, Prior(), structures=[stag, flow, part, ramp], n_phys_per=4,
+                                  n_conc=4, seed=3, structure_weights=(1.0, 1.0, 1.0))
+    for bad in ((1.0, 1.0, 1.0, 0.0), (1.0, 1.0, 1.0, -1.0), (1.0, 1.0, 1.0, float("nan"))):
+        with pytest.raises(ValueError, match="structure_weights"):
+            build_structural_ensemble(GEOM, Prior(), structures=[stag, flow, part, ramp], n_phys_per=4,
+                                      n_conc=4, seed=3, structure_weights=bad)
+    e2 = build_structural_ensemble(GEOM, Prior(), structures=[stag, flow, part, ramp], n_phys_per=8,
+                                   n_conc=6, seed=3, structure_weights=(1.0, 1.0, 1.0, 3.0))
+    sp = structure_posterior(e2)
+    assert list(sp.values()) == pytest.approx([1 / 6, 1 / 6, 1 / 6, 0.5])
+    assert e2.log_w.shape == (32, 6) and e2.log_prior_phys.shape == (32,)
+    assert np.allclose(e2.log_prior_phys[e2.struct == 3], np.log(0.5) - np.log(1 / 6) + e2.log_prior_phys[e2.struct == 0])
+
+
+def test_flow_ramp_matches_independent_simulator():
+    """A ramp draw: fraction clip(f0 + slope*i, 0, 1), flow first then stagnant in each positive gap."""
+    e = build_ensemble(GEOM, Prior(), n_phys=4, n_conc=3, seed=4, flow_fraction_range=(0.0, 0.3),
+                       flow_slope_range=(0.05, 0.28), flow_order="first")
+    sched = [StagnationTest(0, 3), StagnationTest(10, 1), StagnationTest(15, 1), StagnationTest(24, 2)]
+    U = e.unit_predict(sched)
+    D, K, T = e.phys[0]
+    f0, sl = float(e.flow_frac[0]), float(e.flow_slope[0])
+    m = WallModel(GEOM, cm2s_to_cm2day(D), K, n_cells=30, grid_stretch=1.5, outer_bc="sink")
+    s = PipeState(m)
+    s.expose(1.0, T)
+    s.flush()
+    t, gi, ref = 0.0, 0, []
+    for x in sched:
+        if x.t_start > t:
+            gap = x.t_start - t
+            f = min(1.0, max(0.0, f0 + sl * gi))
+            if gap * f > 0:
+                s.expose(0.0, gap * f)
+            if gap * (1 - f) > 0:
+                s.stagnate(gap * (1 - f))
+            gi += 1
+        s.flush()
+        s.stagnate(x.tau)
+        ref.append(s.Cw)
+        t = x.t_sample
+    np.testing.assert_allclose(U[0], ref, rtol=1e-4)
