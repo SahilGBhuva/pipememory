@@ -416,6 +416,105 @@ def test_export_reports_flow_uncertain(client):
     assert "Water may have been used between tests" not in md_off
 
 
+# ---------------------------------------------------------------- steady flow ramp (opt-in)
+def test_flow_ramp_is_off_by_default(res):
+    """Default keeps the old path; explicit off equals default."""
+    assert res["flow_ramp"] is False
+    assert "structures" not in res["diagnostics"] and "mean_flow_slope" not in res["diagnostics"]
+    assert not any("steadily rising pattern" in a for a in res["assumptions"])
+    explicit = S.custom_analyze(OBS, **BASE, flow_ramp=False)
+    assert explicit["qoi"]["quantiles"] == res["qoi"]["quantiles"]
+    assert explicit["plan"] == res["plan"] and explicit["strategies"] == res["strategies"]
+    ens = S._custom_ensemble(0.95, 0.22, 300, 0, False, 90)
+    assert ens.struct is None and ens.flow_slope is None
+
+
+def test_flow_ramp_four_structure_forecast_diagnostics_match_engine():
+    """Option on: four equal structures (stagnant, full, partial, rising ramp), forecast from that mixture."""
+    off = S.custom_analyze(SCATTER, **BASE)
+    on = S.custom_analyze(SCATTER, **BASE, flow_ramp=True)
+    assert on["flow_ramp"] is True and on["flow_uncertain"] is False
+    assert on["adaptive_sigma"] is False and on["large_ensemble"] is False
+    d = on["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (300, 90, 27000, "300x90")
+    names = {"stagnant gaps (default)", "full-gap flowing use", "partial flowing use (fraction of each gap)",
+             "steady rising flow ramp (start fraction and slope per gap)"}
+    assert set(d["structures"]) == names
+    assert sum(d["structures"].values()) == pytest.approx(1.0, abs=1e-3)
+    assert 0 <= d["mean_flow_fraction"] <= 1 and 0 <= d["mean_flow_slope"] <= 0.28
+    assert any("steadily rising pattern" in a for a in on["assumptions"])
+    assert not any("Between tests the line is assumed stagnant" in a for a in on["assumptions"])
+    assert on["qoi"]["quantiles"] != off["qoi"]["quantiles"]
+    ens0 = S._custom_ensemble(0.95, 0.22, 300, 0, False, 90, False, True)
+    assert ens0.struct is not None and ens0.struct_names == [
+        "stagnant gaps (default)", "full-gap flowing use", "partial flowing use (fraction of each gap)",
+        "steady rising flow ramp (start fraction and slope per gap)"]
+    assert len(set(ens0.struct.tolist())) == 4 and ens0.flow_slope is not None
+    assert np.all(ens0.flow_slope[ens0.struct != 3] == 0.0)
+    assert np.all(ens0.flow_frac[ens0.struct == 0] == 0.0) and np.all(ens0.flow_frac[ens0.struct == 1] == 1.0)
+    assert ens0.flow_slope[ens0.struct == 3].min() >= 0.05 and ens0.flow_slope[ens0.struct == 3].max() <= 0.28
+    assert ens0.flow_frac[ens0.struct == 3].min() >= 0.0 and ens0.flow_frac[ens0.struct == 3].max() <= 0.30
+    assert np.all(ens0.flow_order_last[ens0.struct == 2]) and not np.any(ens0.flow_order_last[ens0.struct == 3])
+    assert ens0.log_prior_phys is not None
+    p0 = np.exp(ens0.log_prior_phys - ens0.log_prior_phys.max())
+    for i, expected in enumerate((1 / 6, 1 / 6, 1 / 6, 0.5)):
+        assert p0[ens0.struct == i].sum() / p0.sum() == pytest.approx(expected)
+    # forecast matches a direct engine refit on the same four-structure posterior
+    ens = S._copy_ens(ens0)
+    tests = [StagnationTest(o["t_start"], o["tau"]) for o in SCATTER]
+    update(ens, [(t, o["value"], o["dl"]) for t, o in zip(tests, SCATTER)], S.SIGMA, executed=tests)
+    qoi = StagnationTest(float(on["qoi"]["t_start"]), float(on["qoi"]["tau"]))
+    Pq = ens.unit_predict(tests + [qoi])[:, -1][:, None] * ens.conc[None, :]
+    q = weighted_quantiles(Pq, ens.weights(), S.QUANTS)
+    assert [on["qoi"]["quantiles"][k] for k in S.QKEYS] == pytest.approx(list(q), rel=2e-3)
+
+
+def test_flow_ramp_combines_with_large_wall_sigma_and_flow_option():
+    r = S.custom_analyze(SCATTER, **BASE, flow_ramp=True, flow_uncertain=True, wall_uncertain=True,
+                         adaptive_sigma=True, large_ensemble=True, budget=0)
+    assert r["flow_ramp"] is True and r["flow_uncertain"] is True
+    assert r["geometry"]["wall_uncertain"] is True and r["adaptive_sigma"] is True and r["large_ensemble"] is True
+    d = r["diagnostics"]
+    assert (d["n_phys"], d["n_conc"], d["n_scenarios"], d["ensemble"]) == (900, 270, 243000, "900x270")
+    assert len(d["structures"]) == 4 and abs(sum(d["structures"].values()) - 1) < 1e-2
+    assert d["sigma"] > S.SIGMA and d["plan_sigma"] == d["sigma"]
+    assert 0 <= d["mean_flow_fraction"] <= 1 and 0 <= d["mean_flow_slope"] <= 0.28
+    assert "ramp alternative is given half the prior weight" in S.FLOW_RAMP_ASSUMPTION
+    for txt in ("steadily rising pattern", "wall thickness is treated as uncertain", "Lab error scale",
+                "larger history ensemble"):
+        assert any(txt.lower() in a.lower() for a in r["assumptions"])
+    ens = S._custom_ensemble(0.95, 0.22, 900, 0, True, 270, True, True)
+    assert ens.n_phys == 900 and ens.flow_slope is not None and len(set(ens.struct.tolist())) == 4
+    assert ens.wall_factor.min() >= 0.25 and ens.wall_factor.max() <= 3.0
+    assert np.ptp(ens.wall_factor[ens.struct == 0]) > 0.1  # wall uncertainty inside each structure
+
+
+def test_api_flow_ramp_flag(client):
+    on = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_ramp=True, budget=0))
+    assert on.status_code == 200, on.text
+    body = on.json()
+    assert body["flow_ramp"] is True and len(body["diagnostics"]["structures"]) == 4
+    assert "mean_flow_slope" in body["diagnostics"]
+    flow3 = client.post("/api/custom/analyze", json=req(observations=SCATTER, flow_uncertain=True, budget=0))
+    assert flow3.status_code == 200 and len(flow3.json()["diagnostics"]["structures"]) == 3
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER, budget=0))
+    assert off.status_code == 200 and off.json()["flow_ramp"] is False
+    assert "structures" not in off.json()["diagnostics"]
+
+
+def test_export_reports_flow_ramp(client):
+    state = client.post("/api/custom/analyze",
+                        json=req(observations=SCATTER, flow_ramp=True, budget=0)).json()
+    md = client.post("/api/export", json={"state": state}).text
+    assert "steady rising flow ramp allowed between tests" in md
+    assert "steady rising ramp across gaps" in md
+    assert "Water may have been used between tests in a steadily rising pattern" in md
+    off = client.post("/api/custom/analyze", json=req(observations=SCATTER, budget=0)).json()
+    md_off = client.post("/api/export", json={"state": off}).text
+    assert "steady rising flow ramp allowed between tests" not in md_off
+    assert "steadily rising pattern" not in md_off
+
+
 def test_export_reports_large_ensemble(client):
     state = client.post("/api/custom/analyze", json=req(observations=SCATTER, large_ensemble=True)).json()
     md = client.post("/api/export", json={"state": state}).text

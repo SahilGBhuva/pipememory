@@ -152,6 +152,7 @@ class CustomReq(BaseModel):
     adaptive_sigma: bool = False
     large_ensemble: bool = False
     flow_uncertain: bool = False
+    flow_ramp: bool = False
 
 
 class CustomFramesReq(_FramesBase):
@@ -221,7 +222,8 @@ def custom_analyze(req: CustomReq):
     return _guard(S.custom_analyze, [o.model_dump() for o in req.observations], req.budget, req.objective,
                   req.threshold, req.units, req.material, req.inner_radius_cm, req.wall_cm, req.forecast_day,
                   req.flush_log_confirmed, wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma,
-                  large_ensemble=req.large_ensemble, flow_uncertain=req.flow_uncertain)
+                  large_ensemble=req.large_ensemble, flow_uncertain=req.flow_uncertain,
+                  flow_ramp=req.flow_ramp)
 
 
 class CsvReq(BaseModel):

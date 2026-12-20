@@ -582,12 +582,28 @@ Also:
   "Water may have flowed between tests (normal use)") with engine fractional-flow support
   (`build_ensemble(..., flow_fraction_range=..., flow_order=...)`, default None unchanged) and diagnostics
   `structures`/`mean_flow_fraction` (`results/flow_case_study.md`, `scripts/flow_case_study.py`).
+- Steady-ramp follow-up fixed in the study path and as a new opt-in (L19 flow follow-up, 2026-12-19): the
+  existing ramp truth (flowing fraction 0.20 + 0.15 per gap, flow first) under-covers with default (0.34/0.37)
+  and flow option (0.46/0.46). A ramp-only ensemble reaches 0.89, but an equal-weight fourth structure gives
+  only 0.82/0.84 (other structures hold ~45% posterior weight, median too high). Kept four-structure mixture
+  with the ramp weighted 1/2 and the other three 1/6 each; 100 truths, 7 L19 cases + shallow/medium/steep
+  ramps, both sizes, adaptive sigma off/on (12,000 rows, 512 s): ramp option 90% coverage shallow 0.92/0.95,
+  medium 0.86/0.85, steep 0.89/0.93 (sigma off, 300x90/900x270; 0.86–0.95 with adaptive sigma on), mismatch
+  0% on ramps, width 0.59–0.62, abs error 0.12–0.16; control 0.91/0.92 (flow option 0.90/0.91), 0.92–0.93 with
+  adaptive sigma on; flowing use 0.87/0.90, all-five 0.64/0.67 (flow option 0.66/0.69), 2× noise 0.62–0.65
+  (0.81–0.82 with adaptive sigma on). Wired as new opt-in `flow_ramp` (default false; checkbox "Flow may ramp
+  up steadily between tests"; uses the four-structure mixture and overrides `flow_uncertain` if both true).
+  Engine additions opt-in (`flow_slope_range`, mixed per-structure flow order, `structure_weights`); diagnostics
+  `structures`, `mean_flow_fraction`, `mean_flow_slope`; assumption/status/detail/export updated
+  (`results/flow_ramp_study.md`, `scripts/flow_ramp_study.py`).
 - Deployed: https://pipememory.vercel.app (one Vercel Python function, free tier).
 - Open issues: L14 (cross-lab transfer), L17 (thin-wall under-coverage; continuous wall set built and exposed
   as an opt-in in the custom mode), L18 (no advantage over the best fixed schedule), L19 (under-coverage under
   mismatch; decomposed; the noise-scale option, the larger-ensemble option and the flowing-use option are opt-in
   checkboxes in Custom investigation, default off; the other fix options and whether to change a default need a
-  decision; a flow that ramps over time still under-covers and needs a time-varying flow model).
+  decision; a steady rising ramp has a new opt-in four-structure option (`flow_ramp`, ramp prior weight 1/2,
+  ramp coverage 0.85–0.95, control 0.91–0.93, but falling ramps, within-gap ramps and other time-varying flow
+  shapes still under-cover and the solver has no flow-rate parameter).
 - See `PROGRESS.md` for the latest verified results and next actions.
 
 ## 19. Working conventions
