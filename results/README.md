@@ -4,6 +4,8 @@ All numbers below are from simulated model runs [SYN], not lab or field evidence
 by default. Turn on only the switch that matches what you see. "Coverage" means the share of simulated
 true answers inside the app's 90% forecast range; the target is 90%.
 
+**Bias:** In hard cases the tool tends to come out low, so read the high end of the interval; the upper 95% bound held only 81% of all-five truths with all options on, so it is not a guarantee.
+
 | What you see in the data | What to turn on | What the switch does | What it cannot do |
 |---|---|---|---|
 | Tests are back-to-back with no gap (a lab soak or changeout series). | Leave both flow switches off. | The app warns that a flow estimate is not real when tests have no gap. | Flow switches cannot show flow from back-to-back tests; the same data also fit stagnant gaps. If flow matters, collect a test with an idle gap. |

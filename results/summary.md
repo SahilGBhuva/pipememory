@@ -2,7 +2,9 @@
 
 > **Start here for users:** [What to turn on: a short guide](README.md). **All-five misses by cause:**
 > [all_five_misses.md](all_five_misses.md) (noise 11, flowing use 6, sealed outer 2, wall 0, batch exposure 0;
-> 6 of the 19 were missed by no one-change run, so those labels are best guesses).
+> 6 of the 19 were missed by no one-change run, so those labels are best guesses). **Signed-error bias and
+> cause test:** [bias_study.md](bias_study.md) (all 4,200 rows: median -4.7% low, 60.4% of runs low; all five
+> -10.2% low, 69.3% low; upper 95% bound holds truth 82.9% overall, 81% on all five with all options on).
 
 **All truths, observations and results in this report are simulated [SYN].** They are not lab or field evidence.
 Seed 20261212, 100 in-prior truths per case, the same six tests, observations, noise stream, detection limit
@@ -114,6 +116,20 @@ sealed 0.84, batch 0.93, flow 0.90, noise 0.89, all five 0.81), with wider inter
 absolute errors 0.107-0.217. The thicker-wall row is 0.5 cm, which is 1.62x the assumed 0.308 cm wall and
 lies outside the 0.8-1.25x clamp; the wall option cannot cover it, so the 0.88 -> 0.92 change from
 flow-ramp + large is not wall recovery. All-five remains below 0.90 even with everything on.
+
+### Signed-error bias and upper 95% bound (all rows simulated [SYN])
+
+Across all 4,200 matrix rows the median signed error is -0.0479 log (median -4.7%) and 60.4% of runs are low.
+By case: clean -2.9% (55.8% low), noise -4.4% (58.3%), flowing -4.7% (58.3%), sealed -5.6% (63.2%), batch
+-2.4% (56.0%), all five -10.2% (69.3%), thicker wall -4.6% (61.5%). Direct tests support the model
+under-predicting when the physics is wrong as the main cause: clean -2.9% vs wrong-physics cases -4.4% to
+-10.2%; all five is -10.2% with 69.3% low, and all 19 all-options all-five misses are above their upper 95%
+bound. A smaller high-tail shortfall exists even in clean runs (upper misses 17.1% vs lower misses 4.5%
+overall), but the median is not below the interval mean (log median is 0.25% above the log midpoint; raw
+midpoint and weighted mean still under-predict). Reporting the upper 95% bound does not reach 95% coverage:
+the truth sits under it 82.9% overall, 69.2% on all five and 81.0% on all five with all options on (the
+bound sits 21.2% above the median overall, 46.8% in that setting). No default interval or correction factor
+was changed. Full tables: [bias_study.md](bias_study.md).
 
 ## 2. Each option: problem, case, gain, speed, default
 
@@ -255,18 +271,21 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (94.29 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the plain user
-  guide (`results/README.md`) and the all-five miss split (`results/all_five_misses.md`, generated from the
-  saved matrix rows; noise 11, flowing use 6, sealed outer 2, wall 0, batch exposure 0). Earlier updates
-  removed the wall warning banner and 5% cut-off and replaced them with a plain wall check.
+- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (103.62 s); JS check
+  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the signed-error
+  bias study (`results/bias_study.md`, direct cause tests and upper 95% bound check) and one bias line in the
+  user guide (`results/README.md`); the all-five miss split (`results/all_five_misses.md`; noise 11, flowing
+  use 6, sealed outer 2, wall 0, batch exposure 0) and the plain guide were added just before. Earlier
+  updates removed the wall warning banner and 5% cut-off and replaced them with a plain wall check.
 - **No defaults changed; no new settings; no PR merged.**
 - **Limits:** all matrix numbers are simulated [SYN]. The matrix tests the six named combinations only; it does
   not isolate `wall_uncertain` or `flow_uncertain` alone (those use their dedicated studies). "All options on"
   has wider intervals and higher absolute errors than the default in several cases even when coverage is high.
   The noise case remains below 0.90 because six results leave the scale uncertain; all-five remains below
   0.90 even with all options on (0.81). The wall clamp only covers walls within 0.8-1.25x of the entered value;
-  true walls at x0.35, x0.5, x1.62 and x2.5 are outside it.
+  true walls at x0.35, x0.5, x1.62 and x2.5 are outside it. The bias study is simulated [SYN]; its sign-test
+  p-values reuse the same truths across settings and are descriptive; the upper 95% bound check is not a
+  calibrated interval.
 - **Decision needed:** (1) keep every option off by default, or make any option a default (recommendations
   above are situation-based, not a default change); (2) whether the wall clamp tradeoff is acceptable: wrong
   walls outside 0.8-1.25x get no real gain, the data barely narrow the wall inside the clamp, and the wall check
@@ -275,7 +294,9 @@ paragraph is long (five lines at this width), but each sentence has one idea and
   the remaining under-coverage (noise 0.85-0.89, all-five 0.81, flow below 0.90 without ramp+large) is
   acceptable or needs more lab results or wider intervals; (4) whether to merge any PR in the chain or keep
   them open. `flow_uncertain` and `flow_ramp` both exist and ramp overrides flow; whether to keep both visible
-  is your call.
+  is your call; (5) whether to show the upper 95% bound beside the median answer in the app or report (it
+  under-covers: truth sits under it 82.9% overall and 81% on all five with all options on), and whether the
+  one-line guide note is enough. No default interval or correction factor was changed.
 
 ## Sources
 
@@ -287,5 +308,6 @@ paragraph is long (five lines at this width), but each sentence has one idea and
   `results/wall_uncertainty_option_0.80-1.25.md`, `results/wall_sensitivity_study.md`,
   `scripts/wall_sensitivity_study.py`.
 - Checkbox screenshot: `screenshots/custom-sigma-checkbox.png`.
-- User guide and all-five miss split: `results/README.md`, `results/all_five_misses.md`,
-  `results/all_five_misses_rows.csv`, `scripts/all_five_misses.py`.
+- User guide, all-five miss split and bias study: `results/README.md`, `results/all_five_misses.md`,
+  `results/all_five_misses_rows.csv`, `scripts/all_five_misses.py`, `results/bias_study.md`,
+  `results/bias_study_rows.csv`, `results/bias_study.json`, `scripts/bias_study.py`.
