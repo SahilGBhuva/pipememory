@@ -110,7 +110,16 @@
       <details class="more"><summary>How the histories are built</summary><p class="small">Each history combines an exposure concentration and duration with the wall's diffusivity D and partition coefficient K. Its weight comes from how well it explains the measurements, allowing for lab error. Non-detects count as <em>censored</em> results (somewhere below the detection limit), never as zero. D is how fast benzene moves through the plastic; K is how much more benzene the plastic holds than the water.</p></details>
       <div id="ch3-diag"></div>
       <p class="small">Each ring is a computed slice through the pipe wall at the start of sampling: brighter means more benzene stored in the wall. Select one to show it in the pipe.</p>
+      <div class="hist-filter" id="hist-filter" role="search" aria-label="Find a history">
+        <label class="hist-filter-label" for="hist-search">Find a history by name or value</label>
+        <div class="hist-filter-row">
+          <input type="search" id="hist-search" autocomplete="off" spellcheck="false" aria-controls="hist-list">
+          <button class="btn" id="hist-clear" type="button">Clear</button>
+        </div>
+        <p class="small hist-count" id="hist-count" role="status" aria-live="polite"></p>
+      </div>
       <div class="hist-list" id="hist-list"></div>
+      <p class="small hist-empty" id="hist-empty" role="status" hidden>No history has that name or value.</p>
       <details class="more"><summary>Statistical detail: how much the measurements narrowed each unknown (posterior vs prior)</summary>
       <div class="marg" id="marg"></div></details>
     </article>

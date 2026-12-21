@@ -204,6 +204,15 @@ table.data input:focus-visible { outline: 2px solid var(--teal); outline-offset:
 .x:hover { color: var(--coral); }
 .scroll-table { max-height: 280px; overflow: auto; border-top: 1px solid var(--rule); }
 
+.hist-filter { margin: 12px 0 10px; }
+.hist-filter-label { display: block; font-size: var(--fs-m); color: var(--ink-3); margin-bottom: 6px; }
+.hist-filter-row { display: flex; align-items: center; gap: 8px; }
+.hist-filter-row input { flex: 1 1 auto; min-width: 0; width: 100%; background: var(--bg-2); border: 1px solid var(--rule-2); border-radius: 8px; padding: 8px 10px; font-family: var(--sans); font-size: 14px; color: var(--ink); }
+.hist-filter-row input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-color: var(--teal); }
+.hist-filter-row .btn { flex: none; padding: 7px 14px; }
+.hist-count { margin: 6px 0 0; color: var(--ink-3); }
+.hist-empty { margin: 12px 0 0; color: var(--ink-3); }
+.hist[hidden], .hist-empty[hidden] { display: none; }
 .hist-list { margin: 10px 0; }
 .hist { display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--rule); cursor: pointer; }
 .hist:last-child { border-bottom: 1px solid var(--rule); }

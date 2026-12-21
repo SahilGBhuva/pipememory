@@ -2,6 +2,7 @@
 // ensemble inference, Bayesian design). Nothing is precomputed or invented client-side.
 import * as d3 from "d3";
 import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
+import { HIST_EMPTY_TEXT, filterHistories, normalizeHistoryQuery } from "./history_filter.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -858,7 +859,7 @@ function renderEmptyCustom() {
   $("#readouts").innerHTML = ""; $("#segs").innerHTML = ""; $("#ticks").innerHTML = ""; $("#tl-meta").textContent = "";
   d3.select("#ev-svg").selectAll("*").remove(); EV = null;
   $("#ev-title").textContent = "Stagnation tests · your measurements"; $("#ev-sub").textContent = "nothing analysed yet"; $("#ev-key").innerHTML = "";
-  $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in chapter 02 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = "";
+  $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in chapter 02 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = ""; applyHistFilter();
   $("#ch4-intro").innerHTML = "Run the analysis in chapter 02 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
   $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
 }
@@ -891,6 +892,20 @@ function restsOnHtml(r) {
     <p class="ro-sens">${roText(sens.line || ro.sensitivity_line || "")}</p>
   </section>`;
 }
+function visibleHistRows() {
+  return [...($("#hist-list")?.querySelectorAll(".hist") || [])].filter((row) => !row.hidden);
+}
+function applyHistFilter() {
+  const input = $("#hist-search");
+  if (!input) return;
+  const rows = [...$("#hist-list").querySelectorAll(".hist")];
+  const result = filterHistories(rows.map((row) => row.dataset.historySearch || ""), input.value);
+  rows.forEach((row, i) => { row.hidden = !result.matched[i]; });
+  const count = $("#hist-count");
+  if (count) count.textContent = result.countText;
+  const empty = $("#hist-empty");
+  if (empty) { empty.textContent = HIST_EMPTY_TEXT; empty.hidden = !result.empty; }
+}
 async function renderHistList(seq = viewSeq) {
   const m = S.mode, r = R();
   if (!liveLoad(seq, m, r) || !r) return false;
@@ -919,10 +934,21 @@ async function renderHistList(seq = viewSeq) {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
     row.innerHTML = `<canvas></canvas><div><div class="t"><span style="color:${HIST_COLORS[i]}">●</span> History ${i + 1}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days</div>
       <div class="m">fits ${Math.round(100 * h.rel_weight)}% as well as the best match · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}</div></div>`;
+    row.dataset.historySearch = normalizeHistoryQuery(row.textContent);
     row.tabIndex = 0; row.setAttribute("role", "button"); row.onclick = () => selectHist(i);
-    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectHist(i); } };
+    row.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectHist(i); return; }
+      if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+      const rows = visibleHistRows(); if (!rows.length) return;
+      e.preventDefault();
+      const pos = rows.indexOf(row);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1
+        : (pos + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      rows[next]?.focus();
+    };
     box.appendChild(row);
   }
+  applyHistFilter();
   await Promise.all(r.histories.map(async (h, i) => {
     if (!liveLoad(seq, m, r)) return;
     try {
@@ -960,6 +986,31 @@ async function renderHistList(seq = viewSeq) {
     : `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after the measurements (posterior); grey shows what was possible before (prior). The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
   return true;
 }
+
+// Filter existing rows in place so typing keeps focus in the search box.
+const histSearchInput = $("#hist-search");
+if (histSearchInput) {
+  histSearchInput.addEventListener("input", applyHistFilter);
+  histSearchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (histSearchInput.value) { histSearchInput.value = ""; applyHistFilter(); }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const rows = visibleHistRows();
+      if (!rows.length) return;
+      e.preventDefault();
+      rows[e.key === "ArrowDown" ? 0 : rows.length - 1].focus();
+    }
+  });
+}
+$("#hist-clear")?.addEventListener("click", () => {
+  if (!histSearchInput) return;
+  histSearchInput.value = "";
+  applyHistFilter();
+  histSearchInput.focus();
+});
 
 // ------------------------------------------------------------------ chapter 4: optimizer
 function drawCandidates() {
