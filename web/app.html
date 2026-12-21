@@ -29,6 +29,7 @@
   <span class="disclaimer">Research prototype · does not certify water safety</span>
   <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
   <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
+  <a class="btn" id="btn-help" href="#help-dlg" aria-controls="help-dlg" aria-haspopup="dialog">Help</a>
   <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
   <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
   <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
@@ -184,6 +185,45 @@
     <p class="small" id="compare-msg" role="status"></p>
     <div class="case-dlg-row"><button type="button" class="btn" id="compare-cancel">Cancel</button><button type="submit" class="btn primary" id="compare-ok">Compare</button></div>
   </form>
+</dialog>
+<dialog id="help-dlg" class="help-dlg" aria-labelledby="help-h">
+  <div class="help-head">
+    <h2 id="help-h">PIPEMEMORY quick guide</h2>
+    <button class="btn" id="help-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
+    <ol class="help-steps">
+      <li>Open PIPEMEMORY in your browser. Ask your lab lead for the address if you do not have it.</li>
+      <li>Choose <strong>Use my own data</strong> on the first screen.</li>
+      <li>Press <strong>Load an example</strong> to try the full flow with placeholder values, or type your own pipe size, flush rows and lab results. Use the links in <strong>How to start</strong> to jump to each part.</li>
+      <li>Read <strong>What to focus on</strong> and <strong>Forecast day</strong>. Tick <strong>I confirm the sampling and flushing history</strong> when the rows are complete and in time order.</li>
+      <li>Press <strong>Run analysis</strong>, or press Enter in a field. Read the answer box: the forecast range in µg/L and the next test to run. Treat any forecast marked <strong>model mismatch</strong> with caution.</li>
+      <li>Press <strong>Save case</strong>, enter a file name and press <strong>Save file</strong>. Keep the saved <code>.json</code> file: it holds the inputs, results and build.</li>
+      <li>Press <strong>Report</strong> to open the one-page report. Print it or save it as a PDF from your browser's print dialog.</li>
+      <li>Press <strong>Open case</strong> and choose a saved <code>.json</code> file. Check the note above the answer box (for example, <strong>Case opened: case-a.json</strong>) and the rerun forecast.</li>
+      <li>Press <strong>Compare</strong>, choose <strong>Case A file</strong> and <strong>Case B file</strong>, then press <strong>Compare</strong>. Read the comparison page: rows marked <strong>Differs</strong> changed between the cases, and the top line states the difference.</li>
+      <li>Type <code>9</code> in <strong>Inner radius</strong> to see a refusal. See the field turn red, <strong>Run analysis</strong> disable, and the message give the accepted range (0.3–3 cm). Open a damaged file to see the refusal note near the top of chapter 01.</li>
+    </ol>
+    <div class="help-figures">
+      <figure>
+        <figcaption>Form</figcaption>
+        <img src="/img/help/quick-guide-form.png" alt="Custom form: pipe inputs and short option labels" width="540" height="712">
+      </figure>
+      <figure>
+        <figcaption>Answer</figcaption>
+        <img src="/img/help/quick-guide-answer.png" alt="Answer box with forecast range and next test" width="540" height="424">
+      </figure>
+      <figure>
+        <figcaption>Report</figcaption>
+        <img src="/img/help/quick-guide-report.png" alt="One-page lab report" width="794" height="560">
+      </figure>
+      <figure>
+        <figcaption>Comparison</figcaption>
+        <img src="/img/help/quick-guide-compare.png" alt="Two saved cases side by side" width="794" height="600">
+      </figure>
+    </div>
+  </div>
 </dialog>
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast"></div>

@@ -1295,6 +1295,21 @@ $("#compare-form").onsubmit = async (e) => {
   } finally { busy(false); }
 };
 
+function openHelp() {
+  const dlg = $("#help-dlg"); if (!dlg) return;
+  if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); }
+  else dlg.setAttribute("open", "");
+  $("#help-close")?.focus();
+}
+$("#btn-help").onclick = (e) => { e.preventDefault(); openHelp(); };
+$("#help-close").onclick = () => {
+  const dlg = $("#help-dlg");
+  if (typeof dlg.close === "function") dlg.close();
+  else { dlg.removeAttribute("open"); $("#btn-help")?.focus(); }
+};
+$("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
+$("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) $("#help-dlg").close(); });
+
 async function applyOpenedCase(c, seq = null) {
   if (typeof seq !== "number") seq = ++viewSeq;
   if (seq !== viewSeq) return false;

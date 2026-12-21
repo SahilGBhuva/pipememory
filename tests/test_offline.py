@@ -71,6 +71,68 @@ def test_local_font_and_library_files_are_served(client):
     assert len(list((WEB / "vendor" / "d3").glob("*.js"))) >= 40
 
 
+def test_help_quick_guide_and_four_pictures_are_served_locally(client):
+    from html.parser import HTMLParser
+
+    html = client.get("/app").text
+    assert 'id="btn-help" href="#help-dlg" aria-controls="help-dlg" aria-haspopup="dialog">Help</a>' in html
+    assert html.index('id="btn-selfcheck"') < html.index('id="btn-help"') < html.index('id="btn-save-case"')
+    match = re.search(r'<dialog[^>]*id="help-dlg".*?</dialog>', html, re.S)
+    assert match, "Help panel is missing"
+    help_html = match.group(0)
+    assert 'aria-labelledby="help-h"' in help_html
+    assert 'id="help-h">PIPEMEMORY quick guide<' in help_html
+
+    class _HelpParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.text = []
+            self.images = []
+
+        def handle_data(self, data):
+            self.text.append(data)
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "img":
+                self.images.append(dict(attrs))
+
+    parsed = _HelpParser()
+    parsed.feed(help_html)
+    text = " ".join("".join(parsed.text).split())
+    md = (ROOT / "docs" / "QUICK-GUIDE.md").read_text(encoding="utf-8")
+    expected_lines = []
+    for raw in md.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("|"):
+            continue
+        line = re.sub(r"^\d+\.\s+", "", line).replace("**", "").replace("`", "")
+        expected_lines.append(line)
+    assert len(expected_lines) == 11  # intro paragraph + 10 steps
+    for line in expected_lines:
+        assert line in text, line
+    for caption in ("Form", "Answer", "Report", "Comparison"):
+        assert caption in text
+
+    expected_images = re.findall(r"!\[([^\]]+)\]\(images/([^)]+)\)", md)
+    assert len(expected_images) == 4
+    assert len(parsed.images) == 4
+    for (alt, filename), image in zip(expected_images, parsed.images):
+        assert image.get("src") == f"/img/help/{filename}"
+        assert image.get("alt") == alt
+        response = client.get(image["src"])
+        assert response.status_code == 200, image["src"]
+        assert response.headers["content-type"].startswith("image/png")
+        assert response.content == (ROOT / "docs" / "images" / filename).read_bytes()
+        assert (WEB / "img" / "help" / filename).read_bytes() == response.content
+
+    # No outside URL in the Help panel or its link; the panel and pictures work offline.
+    assert not re.search(r"https?://|(?:href|src)\s*=\s*[\"']//", help_html)
+    assert not re.search(r"https?://|url\([\"']?//", (WEB / "css" / "app.css").read_text(encoding="utf-8"))
+    js = (WEB / "js" / "app.js").read_text(encoding="utf-8")
+    for needle in ('$("#btn-help").onclick', '$("#help-dlg")', 'id="help-close"', 'showModal'):
+        assert needle in (html if needle.startswith('id=') else js), needle
+
+
 def test_selfcheck_has_four_fixed_cases_and_stored_tolerances():
     assert SC.CASE_KEYS == ("epa_fig2b", "custom_example", "plain_fd", "plain_fd_336")
     assert SC.REFERENCE_VALUES["epa_fig2b"]["tolerance_pct"] == 5.0
