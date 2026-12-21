@@ -38,6 +38,22 @@ function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.className = "toast"), err ? 6000 : 3200);
 }
+// One persistent live region for short screen-reader status lines.
+const liveStatus = $("#live-status");
+function announce(text) {
+  if (!liveStatus) return;
+  const line = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!line || liveStatus.textContent.trim() === line) return;
+  liveStatus.textContent = line;
+}
+function runFinishedLine(r, mode) {
+  const q = r?.qoi?.quantiles;
+  if (!q) return "Run finished.";
+  const unit = mode === "epa" ? "mg/L" : "µg/L";
+  const day = mode === "epa" ? 27 : r.qoi.t_start;
+  const mismatch = r.diagnostics?.mismatch ? " Model mismatch." : "";
+  return `Run finished. Day-${day} forecast ${fmtR(q.q05, q.q95)} ${unit}.${mismatch}`;
+}
 async function api(path, body) {
   busy(true);
   try {
@@ -413,7 +429,7 @@ function renderCh2() {
       return problem;
     };
     fw.oninput = (e) => { S.field.waitHours = e.target.value.trim(); fieldWaitMessage(); };
-    fw.onchange = () => { const p = fieldWaitMessage(); if (p) { toast(p, true); return; } refresh(); };
+    fw.onchange = () => { const p = fieldWaitMessage(); if (p) { announce(p); toast(p, true); return; } refresh(); };
   }
 }
 
@@ -738,10 +754,22 @@ function renderCustomCh2(body) {
     t.blur();
     const btn = $("#cu-run");
     if (btn && !btn.disabled) btn.click();
-    else if ($("#cu-why")) toast($("#cu-why").textContent, true);
+    else {
+      const P = customProblems();
+      if (P.length) announce(P[0]);
+      else if ($("#cu-why")) announce($("#cu-why").textContent);
+      if ($("#cu-why")) toast($("#cu-why").textContent, true);
+    }
   };
   updateRunState();
 }
+$("#ch2-body")?.addEventListener("change", (e) => {
+  if (S.mode !== "custom") return;
+  const t = e.target;
+  if (!t || !t.matches || !t.matches("#cu-ra, #cu-wall, #cu-day, #cu-wait, #cu-budget, #cu-table [data-k], #cu-flushlog")) return;
+  const P = customProblems();
+  if (P.length) announce(P[0]);
+});
 async function useLargerEnsemble() {
   const C = S.custom;
   C.largeEns = true;
@@ -755,14 +783,15 @@ async function runCustom(seq = null) {
   const m = S.mode;
   if (seq !== viewSeq || m !== "custom") return false;
   const C = S.custom, P = customProblems();
-  if (P.length) { renderCh2(); toast(P[0], true); return false; }
+  if (P.length) { renderCh2(); announce(P[0]); toast(P[0], true); return false; }
+  announce("Run started");
   const body = buildCustomRequest();
   const id = ++C.wallCheckSeq;
   let res;
   try { res = await api("/api/custom/analyze", body); }
   catch (e) {
     if (seq !== viewSeq || S.mode !== m) return false;
-    C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return false;
+    C.err = e.message; renderCh2(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
   }
   if (seq !== viewSeq || S.mode !== m) return false;
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
@@ -795,6 +824,7 @@ async function runCustom(seq = null) {
   }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
+  announce(runFinishedLine(res, m));
   if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
   return true;
 }
@@ -817,7 +847,7 @@ async function loadEpaFig2bExample() {
   if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with the EPA Fig2b lab data?`)) return;
   let p;
   try { p = await api("/api/custom/epa_fig2b"); }
-  catch (e) { toast("Could not load EPA Fig2b: " + e.message, true); return; }
+  catch (e) { const msg = "Could not load EPA Fig2b: " + e.message; announce(msg); toast(msg, true); return; }
   C.material = p.material; C.ra = String(p.inner_radius_cm); C.wall = String(p.wall_cm); C.units = p.units;
   C.forecastDay = String(p.forecast_day); C.waitHours = String(p.forecast_stagnation_hours ?? SAMPLE_WAIT_DEFAULT);
   C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
@@ -833,7 +863,7 @@ async function importCsvText(text) {
   const C = S.custom;
   let p;
   try { p = await api("/api/custom/parse_csv", { text }); }
-  catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); toast(C.err, true); return false; }
+  catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
   C.flushLogOk = false; C.err = null;
@@ -1114,7 +1144,7 @@ async function reveal(key) {
     const [a, b] = key.split("|").map(Number);
     let res;
     try { res = await api("/api/field/reveal", { t_start: a, tau: b, observations: S.field.obs, geometry: before.geometry.name }); }
-    catch (e) { if (seq === viewSeq && S.mode === m) toast(e.message, true); return; }
+    catch (e) { if (seq === viewSeq && S.mode === m) { announce(e.message); toast(e.message, true); } return; }
     if (!liveLoad(seq, m, before)) return;
     S.field.obs.push({ t_start: a, tau: b, value: res.value, dl: res.dl, source: "simulated" });
   }
@@ -1407,6 +1437,7 @@ async function applyOpenedCase(c, seq = null) {
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== sc) return false;
   await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== sc) return false;
   const g = $("#glance"); if (g) g.scrollIntoView({ block: "center" });
+  announce(`Case opened: ${c.file_name || "case file"}.`);
   toast("Case opened. The forecast was rerun.");
   return true;
 }
@@ -1424,7 +1455,7 @@ $("#case-file").onchange = async (e) => {
   } catch (err) {
     if (startSeq !== viewSeq) return;
     const msg = err && err.message ? err.message : "Case not opened. The file is damaged.";
-    caseNote(msg, true); toast(msg, true);
+    caseNote(msg, true); announce(msg); toast(msg, true);
     $("#case-note")?.scrollIntoView({ block: "center" });
   } finally { e.target.value = ""; }
 };
@@ -1435,14 +1466,17 @@ async function refresh(seq = null) {
   const m = S.mode;
   if (seq !== viewSeq) return false;
   if (m === "custom") return runCustom(seq);
+  if (m === "field") {
+    const p = sampleWaitProblem(S.field.waitHours);
+    if (p) { if (seq === viewSeq && S.mode === m) { announce(p); toast(p, true); } return false; }
+  }
+  announce("Run started");
   try {
     let res;
     if (m === "epa") {
       S.epa.pending = true;
       res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
     } else {
-      const p = sampleWaitProblem(S.field.waitHours);
-      if (p) { if (seq === viewSeq && S.mode === m) toast(p, true); return false; }
       S.field.pending = true;
       res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
     }
@@ -1451,6 +1485,7 @@ async function refresh(seq = null) {
   } catch (e) {
     if (seq === viewSeq && S.mode === m) {
       if (m === "epa") S.epa.pending = false; else S.field.pending = false;
+      announce(e.message);
       toast(e.message, true);
     }
     return false;
@@ -1462,7 +1497,9 @@ async function refresh(seq = null) {
   await renderHistList(seq);
   if (seq !== viewSeq || S.mode !== m) return false;
   await loadFrames(true, seq);
-  return seq === viewSeq && S.mode === m;
+  if (seq !== viewSeq || S.mode !== m) return false;
+  announce(runFinishedLine(R(), m));
+  return true;
 }
 async function setMode(m) {
   document.querySelector(".intro")?.remove();
@@ -1595,5 +1632,5 @@ if (CINEMA) document.body.classList.add("cinema");
     if (CINEMA) await import("./cinema.js");
     if (BOOT_Q.has("tour")) tourGo(0);
     else if (BOOT_Q.has("custom") && S.mode !== "custom") { await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); }
-  } catch (e) { $("#pipe-loading").textContent = "Backend unavailable: " + e.message; toast(e.message, true); }
+  } catch (e) { const msg = "Backend unavailable: " + e.message; $("#pipe-loading").textContent = msg; announce(msg); toast(e.message, true); }
 })();

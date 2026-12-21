@@ -12,6 +12,10 @@ Forecasts and plans are simulated model output, not measurements.
 
 - Add a search box above the chapter 3 competing-histories list that filters rows by name and shown values, with a count line, a one-line no-match message, a Clear button, and arrow-key movement through visible rows.
 
+## Screen reader announcements
+
+- Add one hidden live status region for screen readers: it announces run start, a short run result, load or field refusal reasons, and opened case names, without per-keystroke or duplicate lines.
+
 ## Safety fixes for real data
 
 - Add a fast forecast path and keep the old slow path behind a footer switch; the two paths match inside 0.1% at every tested wait.
@@ -91,4 +95,4 @@ Forecasts and plans are simulated model output, not measurements.
 
 ## Checks
 
-- 432 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
+- 433 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
