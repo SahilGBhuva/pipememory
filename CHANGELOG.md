@@ -1,8 +1,12 @@
 # Changelog
 
-Changes on `freebuff/real-data-safety-fixes` since `main` (`f1cde83`).
+Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
+
+## Docs
+
+- Point living docs to `CHANGELOG.md` for test counts, remove fixed counts and stale ZIP or build numbers, and add a small test that fails on four-digit test counts or 40-character SHAs in touched docs.
 
 ## Safety fixes for real data
 
@@ -74,8 +78,8 @@ Forecasts and plans are simulated model output, not measurements.
 ## Help
 
 - Add a **Help** link in the header next to **Check this copy**, with a visible 2 px teal focus ring; Enter opens Help, Close or Escape closes it, and focus returns to the link.
-- Open an in-app Help panel with the 10-step quick guide text and 4 local pictures; it works offline and uses no outside URL.
-- Shorten Custom option labels into expandable details, clarify headings and case notes for the first-time walk, and add `docs/QUICK-GUIDE.md` with 4 pictures.
+- Open an in-app Help panel with the 10-step quick guide text and its local pictures; it works offline and uses no outside URL.
+- Shorten Custom option labels into expandable details, clarify headings and case notes for the first-time walk, and add `docs/QUICK-GUIDE.md` with its pictures.
 
 ## Tab-switch fix
 
@@ -83,4 +87,4 @@ Forecasts and plans are simulated model output, not measurements.
 
 ## Checks
 
-- 430 tests pass (2 expected failures, 1 warning), `node --check` passes for all 6 JS files, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
+- 431 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.

@@ -525,7 +525,7 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **327 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`, run 2026-12-20).
+- **The full test suite passes** (`.venv/bin/python -m pytest -q`), with expected failures (xfailed) documenting limitations; see `CHANGELOG.md` for the current count.
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.

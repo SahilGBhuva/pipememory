@@ -51,7 +51,7 @@ It runs four fixed cases: the EPA Fig2b example, the Custom example, and two pla
 Each line shows the answer, the reference stored in this copy, the expected range, PASS or FAIL, and the gap in percent.
 The two published examples use a 5% expected range around the reference; the plain finite-difference cases use 1%.
 A short line at the top says: `A check passes when the answer is inside the expected range for this copy.`
-The footer shows the version and the short build commit, for example `PIPEMEMORY version 0.1 · build abc1234`.
+The footer shows the version and the short build commit, in the form `PIPEMEMORY version 0.1 · build <short commit>`.
 If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.1, build <short commit>, and a screenshot of this page.`
 The build commit is read from `PIPEMEMORY_COMMIT` (or `VERCEL_GIT_COMMIT_SHA`) when set, then from `git rev-parse --short=7 HEAD`, and is `unknown` if neither is present.
 The page does not use or change your data, and it does not change the page address.
@@ -329,8 +329,8 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 21 December 2026: 425 passed, 2 xfailed, 1 warning in 194.34 seconds.
-The JS syntax check passed.
+The full test suite passes, with expected failures (xfailed) that document known limits; see [`CHANGELOG.md`](CHANGELOG.md) for the current count.
+The JS syntax check passes.
 `tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1% and no build line, that a different build with matching numbers also shows no build line, that a saved quantile changed by 2% shows one line naming both builds, the q50 and the difference, and that a damaged or out-of-range file is refused with the bad field and its allowed range and no build line. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build with no build line.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.

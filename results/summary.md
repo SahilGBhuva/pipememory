@@ -250,7 +250,7 @@ clean. No branch is stale and none conflicts. Checked against the local branch t
 **Head of the stack:** PR #14 (`freebuff/real-data-safety-fixes`). It sits on top of PR #13 and the rest of
 the chain. A scratch-copy merge test (clone in a temporary folder, `git merge --no-ff --no-commit`, no push)
 merged PR #14's head onto `main` and onto its immediate base `freebuff/noise-case-study`. Both merges were
-clean with no conflicts (83 files changed onto `main`; 37 files changed onto `freebuff/noise-case-study`).
+clean with no conflicts.
 The scratch copy was removed after the test; no GitHub merge or base-branch push was done.
 
 | PR | Base branch | Head branch | Merge check |
@@ -283,8 +283,9 @@ paragraph is long (five lines at this width), but each sentence has one idea and
 
 ## 6. Checks, limits and decisions
 
-- **Tests:** full suite `.venv/bin/python -m pytest -q` -> **327 passed, 2 xfailed** (92.55 s); JS check
-  `node --check web/js/*.js` passed. No default or setting changed. The latest update added the top-level
+- **Tests:** the full test suite passes (`.venv/bin/python -m pytest -q`), with expected failures (xfailed)
+  documenting limitations; see `CHANGELOG.md` for the current count. The JS syntax check
+  (`node --check web/js/*.js`) passes. No default or setting changed. An earlier update added the top-level
   `README.md`, fixed report wording to match the final matrix (guide width line; `noise_case_study.md`
   all-on setting label; earlier-estimator notes in `adaptive_sigma_option.md`, `flow_case_study.md`,
   `flow_ramp_study.md`, `large_ensemble_option.md` and `noise_scale_study.md`; historical labels in

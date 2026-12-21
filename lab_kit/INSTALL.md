@@ -8,7 +8,7 @@ You do not type commands. You double-click one file.
 1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory` (green **Code** button, then **Download ZIP**). If pull request #14 is not merged yet, open `https://github.com/SahilGBhuva/pipememory/pull/14` and choose branch `freebuff/real-data-safety-fixes` in the green **Code** button. Unzip it to a simple place, such as your Desktop.
    Before the merge of pull request #14, the ZIP name is `pipememory-freebuff-real-data-safety-fixes.zip`.
    After the merge, the ZIP name is `pipememory-main.zip`.
-   The ZIP holds 362 files. Its short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
+   The short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
    The download page shows the size and SHA-256 for the file you download.
 2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
    Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
@@ -68,9 +68,9 @@ PIPEMEMORY is decision support only. It does not certify water as safe.
 
 ## 6. Checks in this build
 
-The full test suite passed: 425 passed, 2 expected failures (xfailed), 1 warning.
-The JavaScript syntax check passed for all 6 files in `web/js`.
-`/selfcheck` passed all 4 cases.
-The ZIP holds 362 files. Its short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
+The full test suite passes; see `CHANGELOG.md` for the test count for this branch.
+The JavaScript syntax check passes for all files in `web/js`.
+`/selfcheck` passes all 4 cases.
+The short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
 The download page shows the size and SHA-256 for the file you download.
-The full test suite also passed from an unzipped copy of that ZIP: 425 passed, 2 expected failures (xfailed), 1 warning.
+An unzipped copy of the download ZIP also passed the full test suite.

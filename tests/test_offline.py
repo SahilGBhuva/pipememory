@@ -204,3 +204,35 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     assert mod.main() == 0
     out = capsys.readouterr().out
     assert "Using port 8024." in out and "Port 8000 is busy" not in out
+
+
+DOC_FILES_WITHOUT_COUNTS = (
+    "README.md",
+    "lab_kit/INSTALL.md",
+    "docs/QUICK-GUIDE.md",
+    "CLAUDE.md",
+    "PROGRESS.md",
+    "results/summary.md",
+)
+# Catch fixed test counts of 3+ digits (four-digit counts included) and 40-character SHAs.
+HARD_TEST_COUNT = re.compile(
+    r"(?:\b\d{3,}\s+(?:tests?\b|pass(?:es|ed|ing)?\b|fail(?:s|ed|ing)?\b|xfail(?:s|ed)?\b)"
+    r"|\b(?:tests?|passed|failed|xfailed)\s*[:=]?\s*\d{3,}\b)",
+    re.IGNORECASE,
+)
+SHA40 = re.compile(r"\b[0-9a-fA-F]{40}\b")
+
+
+def test_docs_have_no_hard_test_count_or_sha():
+    bad = []
+    for rel in DOC_FILES_WITHOUT_COUNTS:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for label, pattern in (
+                ("hard test count", HARD_TEST_COUNT),
+                ("40-character SHA", SHA40),
+            ):
+                match = pattern.search(line)
+                if match:
+                    bad.append(f"{rel}:{line_no} ({label}: {match.group(0)!r})")
+    assert not bad, "Hard number in docs: " + "; ".join(bad)
