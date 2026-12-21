@@ -42,6 +42,11 @@ This was checked with all outside requests blocked: EPA, Custom and Field charts
 **Export plan** downloads; **Report** opens (header button next to **Save case**; **Print report** in step 3 does the same);
 bad input shows its refusal; **Check this copy** runs four cases.
 
+A fresh copy unzipped from the download ZIP into an empty folder was checked with the network cut.
+The app started from that folder, ran the Custom example, opened **Help** with all four pictures loaded,
+saved a case, reopened the saved case and the example case, and opened the **Report** preview.
+It made no outside requests and showed no console errors.
+
 - [ ] System print dialog: not checked yet after **Report** opens the report.
 
 To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line. The **Report** page works for an opened case too, and its footer names the build that made the case file and the build that reran and printed it.
@@ -71,6 +76,7 @@ PIPEMEMORY is decision support only. It does not certify water as safe.
 The full test suite passes; see `CHANGELOG.md` for the test count for this branch.
 The JavaScript syntax check passes for all files in `web/js`.
 `/selfcheck` passes all 4 cases.
+The empty-folder, no-network check above passed for this build.
 The short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
 The download page shows the size and SHA-256 for the file you download.
 An unzipped copy of the download ZIP also passed the full test suite.
