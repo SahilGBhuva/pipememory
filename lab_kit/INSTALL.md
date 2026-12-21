@@ -8,8 +8,9 @@ You do not type commands. You double-click one file.
 1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory` (green **Code** button, then **Download ZIP**). If pull request #14 is not merged yet, open `https://github.com/SahilGBhuva/pipememory/pull/14` and choose branch `freebuff/real-data-safety-fixes` in the green **Code** button. Unzip it to a simple place, such as your Desktop.
    Before the merge of pull request #14, the ZIP name is `pipememory-freebuff-real-data-safety-fixes.zip`.
    After the merge, the ZIP name is `pipememory-main.zip`.
-   The ZIP built from commit `80a7a8c` is 17,407,454 bytes (16.6 MiB) and holds 353 files.
-   GitHub builds the ZIP again from each new commit, so its size and file count can be a little different.
+   The ZIP built from commit `48d5251` is 18,875,722 bytes (18.0 MiB) and holds 362 files.
+   SHA-256: `fe9548cc1cc334f6aa5517b0591fb462277309db964ea67d82e09e516502fde5`.
+   GitHub builds the ZIP again from each new commit, so its size, file count and SHA-256 can be a little different.
 2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
    Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
    On macOS, open the `.pkg` file and follow the installer.
@@ -70,5 +71,7 @@ PIPEMEMORY is decision support only. It does not certify water as safe.
 
 The full test suite passed: 422 passed, 2 expected failures (xfailed), 1 warning.
 The JavaScript syntax check passed for all 6 files in `web/js`.
-`/selfcheck` passed all 4 cases, with build `80a7a8c`.
-The ZIP built from commit `80a7a8c` holds 353 files and is 17,407,454 bytes (16.6 MiB).
+`/selfcheck` passed all 4 cases, with build `48d5251`.
+The ZIP built from commit `48d5251` holds 362 files and is 18,875,722 bytes (18.0 MiB).
+SHA-256: `fe9548cc1cc334f6aa5517b0591fb462277309db964ea67d82e09e516502fde5`.
+The full test suite also passed from an unzipped copy of that ZIP: 422 passed, 2 expected failures (xfailed), 1 warning.
