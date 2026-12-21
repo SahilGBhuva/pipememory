@@ -251,6 +251,14 @@ def selfcheck_run():
     return SC.run_selfcheck()
 
 
+@app.get("/api/selfcheck/case/{key}")
+def selfcheck_case(key: str):
+    """One fixed self-check case, for the in-app Check this copy panel."""
+    if key not in SC.CASE_KEYS:
+        raise HTTPException(status_code=404, detail="Unknown self-check case")
+    return SC.run_case(key)
+
+
 @app.get("/api/whats-new")
 def whats_new():
     """Top section of this copy's local CHANGELOG.md; no outside request."""

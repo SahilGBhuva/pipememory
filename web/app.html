@@ -203,6 +203,7 @@
   <div class="help-head">
     <h2 id="help-h">PIPEMEMORY quick guide</h2>
     <div class="help-acts">
+      <button class="btn" id="btn-check-copy" type="button" aria-haspopup="dialog" aria-controls="check-copy-dlg">Check this copy</button>
       <button class="btn" id="btn-whats-new" type="button" aria-haspopup="dialog" aria-controls="whats-new-dlg">What is new</button>
       <button class="btn" id="help-close" type="button">Close</button>
     </div>
@@ -248,6 +249,17 @@
   </div>
   <div class="help-body" id="whats-new-body">
     <p class="small">Loading the change list…</p>
+  </div>
+</dialog>
+<dialog id="check-copy-dlg" class="help-dlg check-dlg" aria-labelledby="check-copy-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="check-copy-h">Check this copy</h2>
+    <button class="btn" id="check-copy-close" type="button">Close</button>
+  </div>
+  <div class="help-body" id="check-copy-body">
+    <p class="small">Runs the same four fixed cases as /selfcheck, one after another, on this copy. It does not use the internet.</p>
+    <ul class="check-list" id="check-copy-rows"></ul>
+    <p class="check-summary" id="check-copy-summary">Checking...</p>
   </div>
 </dialog>
 <div class="tip" id="tip"></div>

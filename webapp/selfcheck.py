@@ -191,24 +191,28 @@ def evaluate_case(key: str, answer: float, reference: float | None = None,
                 passed=passed, status=status, line=line)
 
 
+def run_case(key: str) -> dict:
+    """Run one fixed case and return its result entry (the same entry as in run_selfcheck)."""
+    if key not in CASE_KEYS:
+        raise KeyError(key)
+    cfg = REFERENCE_VALUES[key]
+    try:
+        answer = _ANSWERS[key]()
+    except Exception:
+        ref, unit = float(cfg["reference"]), cfg["unit"]
+        return dict(
+            key=key, label=cfg["label"], unit=unit, answer=None, reference=ref,
+            tolerance_pct=float(cfg["tolerance_pct"]), expected_low=None, expected_high=None,
+            gap_pct=None, passed=False, status="FAIL",
+            line=f"{cfg['label']}: the answer could not be computed, reference {ref:.3f} {unit}, FAIL.",
+        )
+    return evaluate_case(key, answer)
+
+
 def run_selfcheck() -> dict:
     """Run the four fixed cases and return one result line for each."""
     version, build = S.APP_VERSION, build_commit()
-    results = []
-    for key in CASE_KEYS:
-        cfg = REFERENCE_VALUES[key]
-        try:
-            answer = _ANSWERS[key]()
-        except Exception:
-            ref, unit = float(cfg["reference"]), cfg["unit"]
-            results.append(dict(
-                key=key, label=cfg["label"], unit=unit, answer=None, reference=ref,
-                tolerance_pct=float(cfg["tolerance_pct"]), expected_low=None, expected_high=None,
-                gap_pct=None, passed=False, status="FAIL",
-                line=f"{cfg['label']}: the answer could not be computed, reference {ref:.3f} {unit}, FAIL.",
-            ))
-            continue
-        results.append(evaluate_case(key, answer))
+    results = [run_case(key) for key in CASE_KEYS]
     return dict(version=version, build=build, pass_meaning=PASS_MEANING,
                 fail_message=fail_message(version, build),
                 all_passed=all(r["passed"] for r in results), results=results)

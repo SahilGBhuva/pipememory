@@ -6,6 +6,7 @@ Forecasts and plans are simulated model output, not measurements.
 
 ## In-app change list
 
+- Add **Check this copy** in the **Help** header beside **What is new**: a plain panel runs the four fixed cases one after another inside the app with no outside request, shows one row per case with PASS or FAIL and a summary line such as "4 of 4 passed", puts focus on the panel and back on the button, and announces the summary once in the screen-reader live region.
 - Add a small **What is new** button in the **Help** header: a plain panel shows the top section of this local `CHANGELOG.md` (no outside request), closes with **Close** or Escape, puts focus on the panel and back on the button, and announces once in the screen-reader live region; a missing or empty changelog shows "No change list in this copy."
 
 ## Docs

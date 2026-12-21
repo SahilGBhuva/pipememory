@@ -5,6 +5,7 @@ import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
 import { HIST_EMPTY_TEXT, filterHistories, normalizeHistoryQuery } from "./history_filter.js";
 import { SETUP_RESTORED_TEXT, SETUP_START_FRESH_TEXT, readSavedSetup, writeSavedSetup, clearSavedSetup } from "./setup_store.js";
 import { WHATS_NEW_URL, wireWhatsNew } from "./whats_new.js";
+import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -1452,6 +1453,20 @@ $("#help-close").onclick = () => {
 };
 $("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
 $("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) $("#help-dlg").close(); });
+
+// "Check this copy" panel: runs the same four local cases as /selfcheck, one after another.
+wireCheckCopy({
+  dialog: $("#check-copy-dlg"), rows: $("#check-copy-rows"), summary: $("#check-copy-summary"),
+  openButton: $("#btn-check-copy"), closeButton: $("#check-copy-close"),
+  announce,
+  runCase: async (key) => {
+    const res = await fetch(CHECK_CASE_URL + encodeURIComponent(key), {
+      cache: "no-store", headers: { Accept: "application/json" },
+    });
+    if (!res.ok) throw new Error("Case could not run");
+    return res.json();
+  },
+});
 
 // "What is new" panel: reads the top of the app's own CHANGELOG.md from this server.
 wireWhatsNew({
