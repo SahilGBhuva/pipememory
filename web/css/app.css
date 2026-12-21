@@ -436,6 +436,9 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
   .stage-sub { display: none; }
   .legend #legend-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+.cu-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-color: rgba(45,102,80,.35); background: rgba(45,102,80,.05); margin: 0 0 14px; }
+.cu-setup span { min-width: 0; }
+.cu-setup .btn { flex: none; }
 .cu-start { padding: 14px 16px; border: 1px solid rgba(45,102,80,.35); border-radius: 10px; background: rgba(45,102,80,.05); margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .cu-start ol { margin: 6px 0 10px; padding-left: 20px; } .cu-start li { margin: 3px 0; }
 .cu-start p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }

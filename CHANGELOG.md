@@ -8,6 +8,10 @@ Forecasts and plans are simulated model output, not measurements.
 
 - Point living docs to `CHANGELOG.md` for test counts, remove fixed counts and stale ZIP or build numbers, and add a small test that fails on four-digit test counts or 40-character SHAs in touched docs.
 
+## Saved setup
+
+- Keep the last valid Custom pipe setup in local storage (pipe size, sample days without results or detection limits, budget, forecast day, wait and option switches); fill the form with it on return, show "Form filled from your last setup" with a "Start fresh" button, and skip saves while a setup field is invalid or a case is open.
+
 ## History filter
 
 - Add a search box above the chapter 3 competing-histories list that filters rows by name and shown values, with a count line, a one-line no-match message, a Clear button, and arrow-key movement through visible rows.
@@ -95,4 +99,4 @@ Forecasts and plans are simulated model output, not measurements.
 
 ## Checks
 
-- 433 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
+- 434 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.

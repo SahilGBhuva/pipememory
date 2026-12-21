@@ -3,6 +3,7 @@
 import * as d3 from "d3";
 import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
 import { HIST_EMPTY_TEXT, filterHistories, normalizeHistoryQuery } from "./history_filter.js";
+import { SETUP_RESTORED_TEXT, SETUP_START_FRESH_TEXT, readSavedSetup, writeSavedSetup, clearSavedSetup } from "./setup_store.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -53,6 +54,62 @@ function runFinishedLine(r, mode) {
   const day = mode === "epa" ? 27 : r.qoi.t_start;
   const mismatch = r.diagnostics?.mismatch ? " Model mismatch." : "";
   return `Run finished. Day-${day} forecast ${fmtR(q.q05, q.q95)} ${unit}.${mismatch}`;
+}
+// Last valid Custom pipe setup on this device. Results, cases and file data are never stored.
+let setupLoadedOnce = false;
+let setupRestored = false;
+function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
+function customSetupLimits() { return S.meta?.custom?.limits || {}; }
+function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
+function maybeSaveCustomSetup() {
+  if (S.mode !== "custom" || S.caseBuild) return null;
+  return writeSavedSetup(customSetupStorage(), S.custom, customSetupLimits(), customSetupMaterials());
+}
+function applySavedSetup(setup) {
+  const C = S.custom;
+  C.material = setup.pipeSize.material;
+  C.ra = setup.pipeSize.innerRadiusCm;
+  C.wall = setup.pipeSize.wallCm;
+  C.forecastDay = setup.forecastDay;
+  C.waitHours = setup.waitHours;
+  C.budget = setup.budget;
+  C.wallUnc = setup.options.wallUnc;
+  C.sigmaEst = setup.options.sigmaEst;
+  C.largeEns = setup.options.largeEns;
+  C.flowUnc = setup.options.flowUnc;
+  C.flowRamp = setup.options.flowRamp;
+  C.obs = setup.sampleDays.map((d) => ({ t_start: d.flushDay, hours: d.standHours, sampled: d.sampled, result: "", dl: "", source: "user" }));
+  C.units = "ug/L"; C.objective = "qoi_var"; C.threshold = 5;
+  C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null;
+  C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+}
+function restoreSavedSetupOnce() {
+  if (setupLoadedOnce) return false;
+  setupLoadedOnce = true;
+  const setup = readSavedSetup(customSetupStorage(), customSetupLimits(), customSetupMaterials());
+  if (!setup) return false;
+  applySavedSetup(setup);
+  setupRestored = true;
+  return true;
+}
+function startFreshCustom() {
+  const C = S.custom;
+  clearSavedSetup(customSetupStorage());
+  ++viewSeq;
+  pause();
+  S.hist = 0; S.frames = null;
+  C.obs = []; C.units = "ug/L"; C.material = "HDPE"; C.ra = ""; C.wall = "";
+  C.forecastDay = 57; C.waitHours = String(SAMPLE_WAIT_DEFAULT); C.budget = 3;
+  C.objective = "qoi_var"; C.threshold = 5; C.flushLogOk = false;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
+  C.res = null; C.stale = false; C.err = null; C.notes = [];
+  C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+  caseNote("", false);
+  renderCh2(); renderEmptyCustom();
+  announce(SETUP_START_FRESH_TEXT);
+  toast("Start fresh. Form reset to its starting values.");
+  $("#cu-example")?.focus({ preventScroll: true });
 }
 async function api(path, body) {
   busy(true);
@@ -607,6 +664,7 @@ function renderCustomCh2(body) {
   const q = C.forecastDay;
   const waitWarn = sampleWaitWarning(C.waitHours);
   body.innerHTML = `
+    ${setupRestored ? `<div class="callout cu-setup" id="cu-setup-note"><span>${esc(SETUP_RESTORED_TEXT)}</span> <button type="button" class="btn" id="cu-start-fresh">Start fresh</button></div>` : ""}
     <div class="cu-start"><b>How to start</b><ol>
       <li><a href="#cu-pipe"><b>Pipe:</b></a> pick the material and enter the inner radius and wall, or fill them from a measured EPA lab pipe.</li>
       <li><a href="#cu-flushes"><b>Results:</b></a> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
@@ -675,7 +733,7 @@ function renderCustomCh2(body) {
     <div id="cu-status"></div>`;
 
   const set = (k, v, structural = false) => { C[k] = v; markStale(structural); };
-  $("#cu-mat").onchange = (e) => { set("material", e.target.value); };
+  $("#cu-mat").onchange = (e) => { set("material", e.target.value); maybeSaveCustomSetup(); };
   $("#cu-preset").onchange = (e) => {
     const g = S.meta.geometry_presets[e.target.value]; if (!g) return;
     C.ra = String(g[0]); C.wall = String(g[1]); C.material = e.target.value.startsWith("PEX") ? "PEX" : "HDPE";
@@ -685,12 +743,13 @@ function renderCustomCh2(body) {
     if (raEl) raEl.value = C.ra;
     if (wallEl) wallEl.value = C.wall;
     updateRunState();
+    maybeSaveCustomSetup();
     toast(`Prefilled from ${e.target.value} (measured, SI Table S1)`);
   };
-  [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); }; });
-  $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
-  $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); };
-  $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); };
+  [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); }; $(id).onchange = () => { markStale(); maybeSaveCustomSetup(); }; });
+  $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); maybeSaveCustomSetup(); };
+  $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); maybeSaveCustomSetup(); };
+  $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); maybeSaveCustomSetup(); };
   $("#cu-wait-big").onclick = useLargerEnsemble;
   const syncFlowOptions = () => {
     const fu = $("#cu-flowunc"), ramp = $("#cu-flowramp"), note = $("#cu-flowunc-off"), lab = fu?.closest("label");
@@ -701,14 +760,15 @@ function renderCustomCh2(body) {
     lab?.classList.toggle("is-overridden", !!C.flowRamp);
     if (note) note.hidden = !C.flowRamp;
   };
-  $("#cu-flowunc").onchange = (e) => { C.flowUnc = e.target.checked; markStale(); };
-  $("#cu-flowramp").onchange = (e) => { C.flowRamp = e.target.checked; if (C.flowRamp) C.flowUnc = false; syncFlowOptions(); markStale(); };
+  $("#cu-flowunc").onchange = (e) => { C.flowUnc = e.target.checked; markStale(); maybeSaveCustomSetup(); };
+  $("#cu-flowramp").onchange = (e) => { C.flowRamp = e.target.checked; if (C.flowRamp) C.flowUnc = false; syncFlowOptions(); markStale(); maybeSaveCustomSetup(); };
   syncFlowOptions();
   $("#cu-units").onchange = (e) => {
     C.units = e.target.value;
     C.notes = [...C.notes.filter((n) => !n.startsWith("Units changed to")), `Units changed to ${UNIT_LABEL(C.units)}. Numbers were not converted. Check that every result and detection limit is in ${UNIT_LABEL(C.units)} before running.`];
     markStale(true); renderCh2(); $("#cu-units")?.focus({ preventScroll: true }); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
   };
+  if ($("#cu-start-fresh")) $("#cu-start-fresh").onclick = startFreshCustom;
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-epa2b").onclick = loadEpaFig2bExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
@@ -720,28 +780,28 @@ function renderCustomCh2(body) {
   };
   body.querySelectorAll("#cu-table [data-k]").forEach((el) => {
     const o = C.obs[+el.dataset.i], k = el.dataset.k;
-    if (k === "sampled") { el.onchange = () => { const idx = +el.dataset.i; o.sampled = el.checked; markStale(true); renderCh2(); document.querySelector(`#cu-table [data-i="${idx}"][data-k="sampled"]`)?.focus({ preventScroll: true }); }; return; }
-    el.oninput = () => { o[k] = el.value.trim(); if (k === "result") { const pr = parseResult(o[k]); el.classList.toggle("bad", !!(pr.err || pr.empty)); } updateRunState(); };
-    el.onchange = () => { if (k !== "result" && k !== "dl") markStale(true); else markStale(); };
+    if (k === "sampled") { el.onchange = () => { const idx = +el.dataset.i; o.sampled = el.checked; markStale(true); maybeSaveCustomSetup(); renderCh2(); document.querySelector(`#cu-table [data-i="${idx}"][data-k="sampled"]`)?.focus({ preventScroll: true }); }; return; }
+    el.oninput = () => { o[k] = el.value.trim(); if (k === "result") { const pr = parseResult(o[k]); el.classList.toggle("bad", !!(pr.err || pr.empty)); } updateRunState(); if (k === "t_start" || k === "hours") maybeSaveCustomSetup(); };
+    el.onchange = () => { if (k !== "result" && k !== "dl") markStale(true); else markStale(); if (k === "t_start" || k === "hours") maybeSaveCustomSetup(); };
   });
   body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
-    const idx = +b.dataset.del; C.obs.splice(idx, 1); markStale(true); renderCh2();
+    const idx = +b.dataset.del; C.obs.splice(idx, 1); markStale(true); maybeSaveCustomSetup(); renderCh2();
     const next = C.obs.length ? document.querySelector(`#cu-table [data-del="${Math.min(idx, C.obs.length - 1)}"]`) : $("#cu-add");
     next?.focus({ preventScroll: true });
   }));
   $("#cu-add").onclick = () => {
     const last = C.obs.at(-1), lastDl = [...C.obs].reverse().find((o) => o.sampled && o.dl !== "")?.dl ?? "";
     C.obs.push({ t_start: last ? Math.ceil(+last.t_start + +last.hours / 24) : 0, hours: 72, sampled: true, result: "", dl: lastDl });
-    markStale(true); renderCh2();
+    markStale(true); maybeSaveCustomSetup(); renderCh2();
     document.querySelector(`#cu-table [data-i="${C.obs.length - 1}"][data-k="result"]`)?.focus();
   };
   if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); $("#cu-add")?.focus({ preventScroll: true }); };
-  $("#cu-wait").oninput = (e) => { C.waitHours = e.target.value.trim(); updateRunState(); };
-  $("#cu-wait").onchange = () => { markStale(); };
-  $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
-  $("#cu-day").onchange = () => { markStale(); syncObjectiveLabels(); };
-  $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
-  $("#cu-budget").onchange = () => { markStale(); updateRunState(); };
+  $("#cu-wait").oninput = (e) => { C.waitHours = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); };
+  $("#cu-wait").onchange = () => { markStale(); maybeSaveCustomSetup(); };
+  $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); };
+  $("#cu-day").onchange = () => { markStale(); syncObjectiveLabels(); maybeSaveCustomSetup(); };
+  $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); };
+  $("#cu-budget").onchange = () => { markStale(); updateRunState(); maybeSaveCustomSetup(); };
   $("#cu-obj").onchange = (e) => set("objective", e.target.value);
   $("#cu-thr").onchange = (e) => set("threshold", +e.target.value);
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
@@ -776,6 +836,7 @@ async function useLargerEnsemble() {
   const cb = $("#cu-largeens"); if (cb) cb.checked = true;
   markStale();
   updateRunState();
+  maybeSaveCustomSetup();
   await runCustom();
 }
 async function runCustom(seq = null) {
@@ -854,7 +915,7 @@ async function loadEpaFig2bExample() {
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
-  C.notes = [p.note]; C.flushLogOk = false; C.err = null;
+  C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); renderCh5(); }
   renderCh2(); toast("EPA Fig2b lab data loaded (real measurements). Tick the confirmation, then Run.");
   const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
@@ -866,7 +927,7 @@ async function importCsvText(text) {
   catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
-  C.flushLogOk = false; C.err = null;
+  C.flushLogOk = false; C.err = null; setupRestored = false;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
   return true;
@@ -1425,6 +1486,7 @@ async function applyOpenedCase(c, seq = null) {
     C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
+  setupRestored = false;
   $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
   $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
   $("#mode-custom").setAttribute("aria-pressed", S.mode === "custom");
@@ -1510,7 +1572,12 @@ async function setMode(m) {
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = m;
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
-  if (m === "custom" && !R()) { renderCh2(); renderEmptyCustom(); return; }
+  if (m === "custom" && !R()) {
+    const restored = restoreSavedSetupOnce();
+    renderCh2(); renderEmptyCustom();
+    if (restored) announce(SETUP_RESTORED_TEXT);
+    return;
+  }
   const cached = R() && !(m !== "custom" && S[m].pending);
   if (cached) {
     renderCh2(); renderCh4(); renderCh5(); drawEvidence();
