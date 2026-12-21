@@ -14,15 +14,17 @@ const SAMPLE_WAIT_WARNING = "Past 168 hours the middle can sit low in one run. I
 
 const S = {
   mode: "epa", meta: null, slowPath: false,
-  epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null },
+  epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-    waitHours: String(SAMPLE_WAIT_DEFAULT), res: null },
+    waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
   caseBuild: null,
 };
+let viewSeq = 0; // increments on each tab switch, load, or refresh: only the latest may write the page
+let histSeq = 0; // latest history pick within the current tab
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
@@ -48,6 +50,7 @@ const tip = $("#tip");
 function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; tip.style.left = Math.min(e.clientX + 14, innerWidth - 300) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
 function hideTip() { tip.style.opacity = 0; }
 const R = () => (S.mode === "epa" ? S.epa.res : S.mode === "field" ? S.field.res : S.custom.res);
+const liveLoad = (seq, m, r) => seq === viewSeq && S.mode === m && (r === undefined || R() === r);
 const LS = () => (S.mode === "custom" ? S.custom : S.field); // line-mode (field or custom) settings
 const QDAY = () => (S.mode === "epa" ? 27 : (R()?.qoi?.t_start ?? 57));
 const QTAU = () => (R()?.qoi?.tau ?? 3);
@@ -81,10 +84,12 @@ async function fetchFrames(h) {
   return fr;
 }
 
-async function loadFrames(keepFrame = false) {
-  const r = R(); if (!r || !r.histories.length) return;
+async function loadFrames(keepFrame = false, seq = viewSeq, ok = null) {
+  const m = S.mode, r = R();
+  if (!liveLoad(seq, m, r) || (ok && !ok()) || !r || !r.histories.length) return false;
   const h = r.histories[Math.min(S.hist, r.histories.length - 1)];
   const fr = await fetchFrames(h);
+  if (!liveLoad(seq, m, r) || (ok && !ok())) return false;
   const frac = S.frames ? S.f / (S.frames.frames.length - 1) : 0;
   S.frames = fr; S.frames.h = h; S.frames.scaleMax = scaleMaxFor(h);
   pipe.setGeometry({ inner_radius_cm: fr.inner_radius_cm, outer_radius_cm: fr.outer_radius_cm, r_faces: fr.r_faces });
@@ -94,6 +99,7 @@ async function loadFrames(keepFrame = false) {
   setFrame((S.playing || keepFrame) && frac > 0 ? frac * (fr.frames.length - 1) : Math.max(0, i0));
   renderLegend();
   renderStageText();
+  return true;
 }
 function fieldTests() {
   const r = R(); if (!r || S.mode === "epa") return [];
@@ -225,7 +231,16 @@ function renderChips() {
     b.onclick = () => selectHist(i); box.appendChild(b);
   });
 }
-async function selectHist(i) { S.hist = i; await loadFrames(true); renderHistList(); drawEvidence(); }
+async function selectHist(i) {
+  const seq = viewSeq, m = S.mode, r = R(); if (!r) return;
+  const my = ++histSeq, ok = () => my === histSeq;
+  S.hist = i;
+  await loadFrames(true, seq, ok);
+  if (!liveLoad(seq, m, r) || !ok()) return;
+  await renderHistList(seq);
+  if (!liveLoad(seq, m, r) || !ok()) return;
+  drawEvidence();
+}
 
 // ------------------------------------------------------------------ evidence chart
 let EV = null;
@@ -734,45 +749,53 @@ async function useLargerEnsemble() {
   updateRunState();
   await runCustom();
 }
-let customBusy = false;
-async function runCustom() {
-  if (customBusy) return; customBusy = true;
-  try { await runCustomOnce(); } finally { customBusy = false; }
-}
-async function runCustomOnce() {
+async function runCustom(seq = null) {
+  if (typeof seq !== "number") seq = ++viewSeq;
+  const m = S.mode;
+  if (seq !== viewSeq || m !== "custom") return false;
   const C = S.custom, P = customProblems();
-  if (P.length) { renderCh2(); toast(P[0], true); return; }
+  if (P.length) { renderCh2(); toast(P[0], true); return false; }
   const body = buildCustomRequest();
   const id = ++C.wallCheckSeq;
   let res;
   try { res = await api("/api/custom/analyze", body); }
-  catch (e) { C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return; }
+  catch (e) {
+    if (seq !== viewSeq || S.mode !== m) return false;
+    C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return false;
+  }
+  if (seq !== viewSeq || S.mode !== m) return false;
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
-  await renderHistList(); await loadFrames(true);
+  await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return false;
+  await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== m) return false;
+  const live = () => seq === viewSeq && S.mode === m && id === C.wallCheckSeq && C.res === res && !C.stale;
   if (res.geometry?.wall_uncertain && !res.wall_blocked) {
     try {
       const wc = await api("/api/custom/wall_check", body);
-      if (id === C.wallCheckSeq && C.res === res && !C.stale) { res.diagnostics.wall_check = wc.wall_check; await renderHistList(); }
+      if (live()) { res.diagnostics.wall_check = wc.wall_check; await renderHistList(seq); }
     } catch (e) {
-      if (id === C.wallCheckSeq && C.res === res && !C.stale) {
+      if (live()) {
         res.diagnostics.wall_check = { status: "error", line: "WALL CHECK: not available. " + e.message };
-        await renderHistList();
+        await renderHistList(seq);
       }
     }
+    if (seq !== viewSeq || S.mode !== m) return false;
   }
   const sens = await sensP;
-  if (id === C.wallCheckSeq && C.res === res && !C.stale && res.answer_rests_on) {
+  if (seq !== viewSeq || S.mode !== m) return false;
+  if (live() && res.answer_rests_on) {
     res.answer_rests_on.sensitivity = sens?.error
       ? { status: "error", line: "Option check: not available (" + sens.error + ")." }
       : sens;
     res.answer_rests_on.sensitivity_line = res.answer_rests_on.sensitivity.line;
-    await renderHistList();
+    await renderHistList(seq);
+    if (seq !== viewSeq || S.mode !== m) return false;
   }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast("Analysis complete · your measurements in, simulated forecasts out");
   if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  return true;
 }
 async function loadCustomExample() {
   const C = S.custom;
@@ -868,8 +891,10 @@ function restsOnHtml(r) {
     <p class="ro-sens">${roText(sens.line || ro.sensitivity_line || "")}</p>
   </section>`;
 }
-async function renderHistList() {
-  const r = R(), box = $("#hist-list"); box.innerHTML = "";
+async function renderHistList(seq = viewSeq) {
+  const m = S.mode, r = R();
+  if (!liveLoad(seq, m, r) || !r) return false;
+  const box = $("#hist-list"); box.innerHTML = "";
   const d = r.diagnostics;
   const planSigma = d.plan_sigma ?? d.sigma;
   const wallDiag = S.mode === "custom" && r.geometry?.wall_uncertain && !r.wall_blocked
@@ -899,10 +924,16 @@ async function renderHistList() {
     box.appendChild(row);
   }
   await Promise.all(r.histories.map(async (h, i) => {
-    try { const fr = await fetchFrames(h); const cv = box.children[i]?.querySelector("canvas"); if (cv) ringCanvas(cv, startFrame(fr).Cp, fr, scaleMaxFor(h)); } catch {}
+    if (!liveLoad(seq, m, r)) return;
+    try {
+      const fr = await fetchFrames(h);
+      if (!liveLoad(seq, m, r)) return;
+      const cv = box.children[i]?.querySelector("canvas"); if (cv) ringCanvas(cv, startFrame(fr).Cp, fr, scaleMaxFor(h));
+    } catch {}
   }));
+  if (!liveLoad(seq, m, r)) return false;
   const mh = r.marginal_hists, names = { C_exp: `exposure conc. (${U()})`, T_exp_days: "exposure duration (d)", D_cm2_s: "diffusivity D (cm²/s)", K: "partition K" };
-  const truth = S.mode === "epa" ? { C_exp: r.truth_protocol.C0_mgL_fitted, T_exp_days: r.truth_protocol.soak_days, D_cm2_s: r.truth_protocol.D_cm2_s, K: r.truth_protocol.K } : null;
+  const truth = m === "epa" ? { C_exp: r.truth_protocol.C0_mgL_fitted, T_exp_days: r.truth_protocol.soak_days, D_cm2_s: r.truth_protocol.D_cm2_s, K: r.truth_protocol.K } : null;
   const mg = $("#marg"); mg.innerHTML = "";
   for (const k of ["C_exp", "T_exp_days", "D_cm2_s", "K"]) {
     const h = mh[k], q = r.marginals[k];
@@ -927,6 +958,7 @@ async function renderHistList() {
     : S.mode === "custom"
     ? `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after your measurements (posterior); grey shows what was possible before (prior). Wide amber means your data do not pin that quantity down.</p>`
     : `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after the measurements (posterior); grey shows what was possible before (prior). The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
+  return true;
 }
 
 // ------------------------------------------------------------------ chapter 4: optimizer
@@ -1023,20 +1055,25 @@ $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);
 $("#budget").onchange = (e) => { if (S.mode === "epa") S.epa.budget = +e.target.value; else LS().budget = +e.target.value; refresh(); };
 
 async function reveal(key) {
-  const before = R(), q0 = before.qoi.quantiles, firstBefore = before.plan[0];
-  if (S.mode === "epa") { const d = +key; S.epa.observed.push(d); S.epa.revealed.push(d); }
+  const m = S.mode, before = R(); if (!before) return;
+  const seq = ++viewSeq;
+  const q0 = before.qoi.quantiles, firstBefore = before.plan[0];
+  if (m === "epa") { const d = +key; S.epa.observed.push(d); S.epa.revealed.push(d); }
   else {
     const [a, b] = key.split("|").map(Number);
-    const res = await api("/api/field/reveal", { t_start: a, tau: b, observations: S.field.obs, geometry: before.geometry.name });
+    let res;
+    try { res = await api("/api/field/reveal", { t_start: a, tau: b, observations: S.field.obs, geometry: before.geometry.name }); }
+    catch (e) { if (seq === viewSeq && S.mode === m) toast(e.message, true); return; }
+    if (!liveLoad(seq, m, before)) return;
     S.field.obs.push({ t_start: a, tau: b, value: res.value, dl: res.dl, source: "simulated" });
   }
-  await refresh();
+  if (!(await refresh(seq)) || !liveLoad(seq, m)) return;
   const r = R(), q1 = r.qoi.quantiles, nxt = r.plan[0];
-  const got = S.mode === "epa" ? r.points.find((p) => p.day === +key) : S.field.obs.at(-1);
+  const got = m === "epa" ? r.points.find((p) => p.day === +key) : S.field.obs.at(-1);
   const w0 = q0.q95 / q0.q05, w1 = q1.q95 / q1.q05;
-  const lab = (p) => (p ? (S.mode === "epa" ? "day " + p.day : "day " + p.t_start + " · " + TAU_LABEL(p.tau)) : "none left");
+  const lab = (p) => (p ? (m === "epa" ? "day " + p.day : "day " + p.t_start + " · " + TAU_LABEL(p.tau)) : "none left");
   const out = { key, value: got.value, q0, q1, w0, w1, before: lab(firstBefore), after: lab(nxt) };
-  $("#reveal-out").innerHTML = `<div class="callout ok"><b>${S.mode === "epa" ? `MEASURED (EPA): day ${key} = ${fmt(got.value)} mg/L.` : `SIMULATED result: ${got.value == null ? "non-detect (< " + got.dl + ")" : fmt(got.value) + " µg/L"}.`}</b> The histories were re-weighted.<br>
+  $("#reveal-out").innerHTML = `<div class="callout ok"><b>${m === "epa" ? `MEASURED (EPA): day ${key} = ${fmt(got.value)} mg/L.` : `SIMULATED result: ${got.value == null ? "non-detect (< " + got.dl + ")" : fmt(got.value) + " µg/L"}.`}</b> The histories were re-weighted.<br>
     <span class="change">90% forecast: <span class="from">${fmtR(q0.q05, q0.q95)}</span> → <span class="to">${fmtR(q1.q05, q1.q95)}</span> ${U()} (before, the top of the range was ${fmt(w0, 2)}× the bottom; now ${fmt(w1, 2)}×)</span><br>
     ${w1 < w0 ? "The forecast range got narrower after this result." : "The forecast range did not narrow. A surprising result can widen it, which can mean the earlier forecast was too confident."}<br><span class="change">Top-ranked next test: <span class="from">${out.before}</span> → <span class="to">${out.after}</span></span></div>`;
   toast("New observation added · histories re-weighted · plan recomputed");
@@ -1064,10 +1101,14 @@ async function loadBench(b) {
   if (!S.epa.bench || S.epa.bench.budget !== b) S.epa.bench = await api(`/api/epa/benchmark?budget=${b}`);
   return S.epa.bench;
 }
-async function renderBench() {
+async function renderBench(seq = viewSeq) {
+  const m = S.mode, r = R();
+  if (m !== "epa" || !liveLoad(seq, m, r)) return;
   const b = Math.min(Math.max(S.epa.budget, 1), 6), box = $("#bench");
   if (!S.epa.bench || S.epa.bench.budget !== b) box.innerHTML = `<p class="small">Running the real-data benchmark (4 EPA pipes × 6 strategies)…</p>`;
-  let B; try { B = await loadBench(b); } catch (e) { box.innerHTML = `<div class="callout warn">${e.message}</div>`; return; }
+  let B; try { B = await loadBench(b); }
+  catch (e) { if (liveLoad(seq, m, r)) box.innerHTML = `<div class="callout warn">${e.message}</div>`; return; }
+  if (!liveLoad(seq, m, r)) return;
   const best = d3.min(B.pooled, (p) => p.mean_log_width90);
   const pct = (le) => `${fmt(100 * (Math.exp(le) - 1), 2)}%`;
   box.innerHTML = `<div class="subhead">Measured: tested against real EPA data · 4 pipes · ${B.budget} extra analyses each</div>
@@ -1254,7 +1295,9 @@ $("#compare-form").onsubmit = async (e) => {
   } finally { busy(false); }
 };
 
-async function applyOpenedCase(c) {
+async function applyOpenedCase(c, seq = null) {
+  if (typeof seq !== "number") seq = ++viewSeq;
+  if (seq !== viewSeq) return false;
   const sc = c.scenario, inp = c.inputs, opt = c.options;
   pause();
   S.slowPath = !!opt.slow_path;
@@ -1263,12 +1306,12 @@ async function applyOpenedCase(c) {
   if (sc === "epa") {
     S.epa.sheet = inp.sheet; S.epa.observed = [...inp.observed_days]; S.epa.budget = inp.budget;
     S.epa.revealTarget = !!opt.reveal_target; S.epa.showHoldout = !!opt.show_holdout;
-    S.epa.revealed = []; S.epa.res = c.results; S.epa.bench = null;
+    S.epa.revealed = []; S.epa.res = c.results; S.epa.bench = null; S.epa.pending = false;
   } else if (sc === "field") {
     S.field.obs = inp.observations.map((o) => ({ ...o }));
     S.field.geometry = inp.geometry; S.field.budget = inp.budget; S.field.objective = inp.objective;
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
-    S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results;
+    S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false;
   } else {
     const C = S.custom;
     C.obs = inp.observations.map((o) => ({
@@ -1295,20 +1338,25 @@ async function applyOpenedCase(c) {
   caseNote(c.build_note || "", false);
   if (!c.build_note) caseNote(`Case opened: ${c.file_name || "case file"}. The forecast was rerun.`, false);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
-  await renderHistList(); await loadFrames(true);
+  await renderHistList(seq); if (seq !== viewSeq || S.mode !== sc) return false;
+  await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== sc) return false;
   const g = $("#glance"); if (g) g.scrollIntoView({ block: "center" });
   toast("Case opened. The forecast was rerun.");
+  return true;
 }
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
+  const startSeq = viewSeq;
   try {
     let text;
     try { text = await f.text(); } catch { throw new Error("Case not opened. The file could not be read."); }
     const opened = await api("/api/case/open", { text });
+    if (startSeq !== viewSeq) return;
     opened.file_name = f.name;
     await applyOpenedCase(opened);
   } catch (err) {
+    if (startSeq !== viewSeq) return;
     const msg = err && err.message ? err.message : "Case not opened. The file is damaged.";
     caseNote(msg, true); toast(msg, true);
     $("#case-note")?.scrollIntoView({ block: "center" });
@@ -1316,30 +1364,59 @@ $("#case-file").onchange = async (e) => {
 };
 
 // ------------------------------------------------------------------ mode + refresh
-async function refresh() {
+async function refresh(seq = null) {
+  if (typeof seq !== "number") seq = ++viewSeq;
+  const m = S.mode;
+  if (seq !== viewSeq) return false;
+  if (m === "custom") return runCustom(seq);
   try {
-    if (S.mode === "custom") return runCustom();
-    if (S.mode === "epa") S.epa.res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
-    else {
+    let res;
+    if (m === "epa") {
+      S.epa.pending = true;
+      res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
+    } else {
       const p = sampleWaitProblem(S.field.waitHours);
-      if (p) { toast(p, true); return; }
-      S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
+      if (p) { if (seq === viewSeq && S.mode === m) toast(p, true); return false; }
+      S.field.pending = true;
+      res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
     }
-  } catch (e) { toast(e.message, true); return; }
+    if (seq !== viewSeq || S.mode !== m) return false;
+    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; }
+  } catch (e) {
+    if (seq === viewSeq && S.mode === m) {
+      if (m === "epa") S.epa.pending = false; else S.field.pending = false;
+      toast(e.message, true);
+    }
+    return false;
+  }
+  if (seq !== viewSeq || S.mode !== m) return false;
   S.caseBuild = null;
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
-  renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
+  renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+  await renderHistList(seq);
+  if (seq !== viewSeq || S.mode !== m) return false;
+  await loadFrames(true, seq);
+  return seq === viewSeq && S.mode === m;
 }
 async function setMode(m) {
   document.querySelector(".intro")?.remove();
   if (S.mode === m && R()) return;
+  const seq = ++viewSeq;
   S.mode = m; S.hist = 0; S.caseBuild = null; pause(); S.frames = null;
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = m;
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) { renderCh2(); renderEmptyCustom(); return; }
-  if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
+  const cached = R() && !(m !== "custom" && S[m].pending);
+  if (cached) {
+    renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+    await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return;
+    await loadFrames(false, seq);
+  } else {
+    if (!(await refresh(seq)) || seq !== viewSeq || S.mode !== m) return;
+    await loadFrames(false, seq);
+  }
 }
 $("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field"); $("#mode-custom").onclick = () => setMode("custom");
 document.querySelectorAll(".seg").forEach((seg) => {
