@@ -1,0 +1,86 @@
+# Changelog
+
+Changes on `freebuff/real-data-safety-fixes` since `main` (`f1cde83`).
+Lines in each topic run newest first. All five option switches stay off by default.
+Forecasts and plans are simulated model output, not measurements.
+
+## Safety fixes for real data
+
+- Add a fast forecast path and keep the old slow path behind a footer switch; the two paths match inside 0.1% at every tested wait.
+- Let Custom and Field use a sample wait from 1 to 2000 whole hours (default 72); waits above 168 hours show a short warning and a one-click **Use a larger history ensemble** button.
+- Add a 50-seed long-wait study: the low seed-0 middle at long waits is one random draw, not a physics bias, and the larger ensemble gives a steadier middle.
+- Add an independent finite-difference check from 24 to 2000 hours, with tests for thin-wall, thick-wall, short-exposure and long-stagnation cases.
+- Show **What this answer rests on** in step 3 and the export: the forecast, options used or blocked, the two most important warnings, and a one-switch-at-a-time comparison.
+- Update README, the what-to-turn-on guide, the refused and warned input table, the results index and the limitation register to match the checks and warnings.
+- Show a `MODEL LIMIT` line in every run and export: no switch adds batch exposure or a sealed outer pipe wall.
+- Warn plainly when an option cannot be used and fall back to the default run: `WALL OPTION NOT USED`, `NOISE OPTION NOT USED` and `LARGER ENSEMBLE OPTION NOT USED`.
+- Give a `RAMP OPTION LIMIT` warning on falling or flat results with idle gaps; the four-case ramp run still runs.
+- Block flow answers when every test starts as the last one ends, with no idle gap; the flow switch stays on, but the run uses and shows the stagnant answer with `STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED`.
+- Refuse bad Custom inputs before a run with plain reasons: pipe size, row order, overlap, stand time, sample wait, result and detection-limit limits, empty or unsampled table, tests after the forecast day, lab budget and forecast day.
+- Warn and still run for fewer than 3 detected results, results below the detection limit, all non-detects, large results, budget 0 and units changes; show `NO ROOM FOR NEW TESTS` and `LONG HORIZON` warnings too.
+- Limit the uncertain-wall option to 0.8 to 1.25 times the entered wall, and show three quick forecasts with the wall fixed at 0.8×, entered and 1.25× with their spread in step 3 and the export.
+- Check `MODEL MISMATCH` at the starting lab-noise level (0.15) when the lab-noise option is on, so a higher noise estimate cannot clear the warning; noise and mismatch are separate warnings.
+- Estimate the lab-noise level by comparing each result with a fit that leaves that result out (leave-one-out residuals), never lower it, need 3 detected results, and use the same level for the plan when the option is on.
+- Add five Custom option switches, all off by default: uncertain wall thickness, lab-noise estimate, larger history ensemble (900×270), possible flow between tests, and rising flow ramp. The ramp switch replaces the flow switch when both are on.
+- Add two model test options that are not checkboxes in the app: continuous wall thickness and a lab-error curve that allows more large misses; defaults are unchanged.
+- Add study reports and scripts for the five options, the seven-case matrix, real-lab checks on EPA Fig2b and Huang 2018, bias, sensitivity and all-five misses; simulated numbers are marked [SYN] and real-lab numbers [REAL-LAB].
+
+## Case files
+
+- Show one line naming both builds and the biggest difference only when a reopened number differs by more than 0.1%.
+- Refresh the saved example `results/lab-a-to-lab-b-custom-case.json` for this build.
+- Open case restores the inputs and options and reruns the forecast; matching forecast numbers, chance of going over the threshold and plan rows open with no build line.
+- Refuse a damaged or out-of-range case file with the bad field and allowed range before the page changes, with no build line.
+- Add **Save case** and **Open case** in the header; Save writes one plain-text `.json` file with the scenario, inputs, options, results, version and build ID.
+
+## Report and compare
+
+- Add **Compare** beside **Save case**: choose two saved case files and open a one-page side-by-side page with differing inputs marked, the top difference line, full warnings, per-file refusals and both builds in the footer.
+- For an EPA case with no chance of going over the threshold, Compare and Report say `Not provided in this result.` and give the reason.
+- Add **Report** beside **Save case** and **Print report** in step 3; both open a clean black-on-white report page and ask the browser to print it.
+- Report lists the scenario and inputs, all five forecast numbers (quantiles), chance of going over the threshold, detection limit, full sample plan, **What this answer rests on**, every warning, model limits and a footer with version, build ID and date, using plain option names.
+- Report works in EPA, Field and Custom modes and for an opened case; the footer names the build that made the file and the build that reran and printed it, plus any difference line.
+
+## Self check
+
+- Show the short build ID in the footer from the environment, git, or the ZIP `.git_archival.txt` file; show `unknown` if none is found.
+- Add **Check this copy** in the header; it opens `/selfcheck` in a new tab and leaves your data and the page address alone.
+- Run four fixed cases (EPA Fig2b, Custom example, and plain finite-difference cases at 72 and 336 hours); each line shows answer, stored reference, expected range, PASS or FAIL, and gap in percent.
+- Use a 5% expected range around the two worked examples and 1% around the two finite-difference cases, and show `This copy may be broken.` with what to send back when a case fails.
+
+## Offline use
+
+- Point ZIP size and SHA-256 to the download page instead of quoting old values in the docs; keep the clean unzipped-copy check in the install note.
+- Keep the commit ID inside the downloaded ZIP via `.git_archival.txt` so an extracted copy without `.git` shows its build.
+- Store fonts, Three.js and D3 locally under `web` with full license files, and add offline tests that check no page uses an outside file URL.
+- Add a no-terminal lab kit with Start files for Windows, macOS and Linux, a local Python launcher, ports 8000 then 8010 and up when busy, and an install note.
+- Show the real port in the busy-port message so the address in the black window matches the port in use.
+
+## Phone layout
+
+- Fit all header controls and mode tabs inside 390 px and laptop widths; a slightly tighter header at 1241–1440 px makes room for Help.
+- Make Report and Compare fit phone screens, and fit the Help panel at 1280 and 390 px with pictures in 2 columns on wide screens and 1 column on phone, with no sideways scroll.
+- Fit the Custom table, evidence key and chart labels at narrow and desktop widths, and stop the header clipping Export plan at 761–1440 px.
+- Pause and hide the off-screen 3D pipe picture so scrolling and Open case do not stall on narrow screens.
+
+## Keyboard access
+
+- Show a visible 2 px teal focus outline on links, buttons, summaries, text areas and tabbable items; table inputs use a 1 px outline.
+- Hide closed guided-demo controls from Tab and keep Tab inside the welcome panel while it is open.
+- Make history rows and mode tabs usable from the keyboard: Enter or Space selects a history, and arrow keys switch mode.
+- Move focus to the next useful control after add row, remove row, clear table, sample checkbox or unit change; focus the confirmation box when needed.
+- Press Enter in a Custom number or text field to run the analysis when it is ready, or to show the reason it cannot run.
+
+## Help
+
+- Add a **Help** link in the header next to **Check this copy**, with a visible 2 px teal focus ring; Enter opens Help, Close or Escape closes it, and focus returns to the link.
+- Open an in-app Help panel with the 10-step quick guide text and 4 local pictures; it works offline and uses no outside URL.
+- Shorten Custom option labels into expandable details, clarify headings and case notes for the first-time walk, and add `docs/QUICK-GUIDE.md` with 4 pictures.
+
+## Tab-switch fix
+
+- Make scenario tab clicks last-click-wins: give each tab click, refresh, custom run, history pick, reveal and case open a new tag, and ignore late answers from earlier actions before they change the page or throw an error.
+
+## Checks
+
+- 430 tests pass (2 expected failures, 1 warning), `node --check` passes for all 6 JS files, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
