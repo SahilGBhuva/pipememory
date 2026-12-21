@@ -147,7 +147,7 @@ The same answer is recorded in [`results/summary.md`](results/summary.md).
 These rows are placeholders, not real data.
 The app sends your entries to the local server only to compute the result. It does not store them.
 
-To hand a case to another lab, click **Save case** in the header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again; a file from a different build opens with a short note that names both builds, and a damaged or out-of-range file is refused with the bad field and its allowed range.
+To hand a case to another lab, click **Save case** in the header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line.
 
 ## Field scenario
 
@@ -328,9 +328,9 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 21 December 2026: 420 passed, 2 xfailed, 1 warning in 181.07 seconds.
+Last run on 21 December 2026: 422 passed, 2 xfailed, 1 warning in 186.88 seconds.
 The JS syntax check passed.
-`tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1%, that a different build opens with its short note, and that a damaged or out-of-range file is refused with the bad field and its allowed range. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build.
+`tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1% and no build line, that a different build with matching numbers also shows no build line, that a saved quantile changed by 2% shows one line naming both builds, the q50 and the difference, and that a damaged or out-of-range file is refused with the bad field and its allowed range and no build line. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build with no build line.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 `tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.

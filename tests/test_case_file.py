@@ -115,7 +115,7 @@ def test_saved_case_reopens_with_same_numbers_inside_0_1_percent():
     assert out["results"]["qoi"]["quantiles"] == saved_q
 
 
-def test_different_build_opens_and_shows_one_short_line():
+def test_different_build_with_same_numbers_shows_no_build_line():
     saved = _saved_custom_case()
     data = json.loads(saved["text"])
     current = SC.build_commit()
@@ -124,8 +124,45 @@ def test_different_build_opens_and_shows_one_short_line():
     assert out.status_code == 200, out.text
     body = out.json()
     assert body["saved_build"] == data["build"] and body["opened_build"] == current
-    assert body["build_note"] == f"Made with build {data['build']}; opened with build {current}."
+    assert body["build_note"] is None
     assert body["results"]["qoi"]["quantiles"] == data["results"]["qoi"]["quantiles"]
+
+
+def test_saved_quantile_changed_by_2_percent_shows_one_line_with_q50_and_difference():
+    path = ROOT / "results" / "lab-a-to-lab-b-custom-case.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    quantiles = data["results"]["qoi"]["quantiles"]
+    original_q50 = quantiles["q50"]
+    quantiles["q50"] = round(original_q50 / 1.02, 6)
+    out = client.post("/api/case/open", json={"text": json.dumps(data)})
+    assert out.status_code == 200, out.text
+    body = out.json()
+    current = SC.build_commit()
+    assert body["build_note"] == (
+        f"Made with build {data['build']}; opened with build {current}. "
+        "The q50 is 2.0% higher on this build.")
+    assert "\n" not in body["build_note"]
+    assert body["results"]["qoi"]["quantiles"]["q50"] == original_q50
+
+
+def test_damaged_file_is_refused_and_shows_no_build_line():
+    saved = _saved_custom_case()
+    text = saved["text"]
+    bad = client.post("/api/case/open", json={"text": text[: len(text) // 2]})
+    assert bad.status_code == 422
+    body = bad.json()
+    assert set(body) == {"detail"} and "build_note" not in body
+    assert "damaged" in body["detail"] and "JSON" in body["detail"]
+
+    data = json.loads(text)
+    data["build"] = "other99"
+    data["inputs"]["inner_radius_cm"] = 9
+    bad = client.post("/api/case/open", json={"text": json.dumps(data)})
+    assert bad.status_code == 422
+    body = bad.json()
+    assert set(body) == {"detail"} and "build_note" not in body
+    detail = body["detail"]
+    assert "inputs.inner_radius_cm" in detail and "0.3" in detail and "3 cm" in detail
 
 
 def test_damaged_or_out_of_range_file_is_refused_with_field_and_range():
@@ -183,9 +220,7 @@ def test_saved_example_file_reopens_inside_0_1_percent_on_this_build():
     out = opened.json()
     current = SC.build_commit()
     assert out["saved_build"] == data["build"] and out["opened_build"] == current
-    expected_note = None if data["build"].lower() == current.lower() else (
-        f"Made with build {data['build']}; opened with build {current}.")
-    assert out["build_note"] == expected_note
+    assert out["build_note"] is None
     assert out["inputs"] == data["inputs"]
     assert out["options"] == data["options"]
     saved_q = data["results"]["qoi"]["quantiles"]
@@ -212,6 +247,7 @@ def test_header_controls_and_open_is_atomic_in_static_files():
     assert "await api(\"/api/case/open\", { text })" in js
     # State changes only after the whole file was validated and rerun.
     assert js.index("await api(\"/api/case/open\", { text })") < js.index("await applyOpenedCase(opened)")
-    assert "caseNote(c.build_note" in js
+    assert 'caseNote(c.build_note || "", false)' in js
+    assert "caseNote(msg, true)" in js
     assert 'download(new Blob([res.text]' in js
     assert "State (.json)" in html  # existing export stays

@@ -270,7 +270,7 @@ def case_open(req: CaseOpenReq):
     opened = SC.build_commit()
     return dict(scenario=case["scenario"], inputs=case["inputs"], options=case["options"],
                 version=case["version"], saved_build=case["build"], opened_build=opened,
-                build_note=CF.build_note(case["build"], opened), results=result)
+                build_note=CF.build_note(case["build"], opened, case["results"], result), results=result)
 
 
 @app.post("/api/epa/analyze")

@@ -372,10 +372,73 @@ def parse_case_text(text: str) -> dict:
     }
 
 
-def build_note(saved_build: str, opened_build: str) -> str | None:
-    if str(saved_build).strip().lower() != str(opened_build).strip().lower():
-        return f"Made with build {saved_build}; opened with build {opened_build}."
-    return None
+DIFF_TOL_PCT = 0.1
+PLAN_DIFF_KEYS = (
+    ("rank", "plan row {i} rank"),
+    ("t_start", "plan row {i} start day"),
+    ("tau", "plan row {i} stagnation time"),
+    ("reduction", "plan row {i} reduction"),
+    ("expected_objective_after", "plan row {i} expected objective"),
+    ("eig_bits", "plan row {i} eig_bits"),
+)
+
+
+def _signed_pct(live, saved) -> float:
+    """Percent change of the reopened number from the saved number."""
+    live, saved = float(live), float(saved)
+    if saved == 0.0:
+        return 0.0 if live == 0.0 else (100.0 if live > 0.0 else -100.0)
+    return 100.0 * (live - saved) / abs(saved)
+
+
+def results_difference(saved_results, live_results, tol_pct: float = DIFF_TOL_PCT) -> str | None:
+    """One clause for the largest saved-vs-reopened difference outside tol_pct, else None.
+
+    Compares the five quantiles, p_exceed, the number of plan rows and every
+    numeric plan-row value. Percentages are relative to the saved number.
+    """
+    if not isinstance(saved_results, dict) or not isinstance(live_results, dict):
+        return None
+    diffs: list[tuple[float, str]] = []
+
+    def add(label: str, live, saved):
+        if _is_number(live) and _is_number(saved):
+            pct = _signed_pct(live, saved)
+            direction = "higher" if pct > 0 else "lower"
+            diffs.append((abs(pct), f"The {label} is {abs(pct):.1f}% {direction} on this build."))
+
+    s_qoi = saved_results.get("qoi") if isinstance(saved_results.get("qoi"), dict) else {}
+    l_qoi = live_results.get("qoi") if isinstance(live_results.get("qoi"), dict) else {}
+    s_quant = s_qoi.get("quantiles") if isinstance(s_qoi.get("quantiles"), dict) else {}
+    l_quant = l_qoi.get("quantiles") if isinstance(l_qoi.get("quantiles"), dict) else {}
+    for key in QUANTILES:
+        add(key, l_quant.get(key), s_quant.get(key))
+    add("p_exceed", l_qoi.get("p_exceed"), s_qoi.get("p_exceed"))
+
+    s_plan = saved_results.get("plan") if isinstance(saved_results.get("plan"), list) else []
+    l_plan = live_results.get("plan") if isinstance(live_results.get("plan"), list) else []
+    if len(s_plan) != len(l_plan):
+        add("number of plan rows", len(l_plan), len(s_plan))
+    for i, (sp, lp) in enumerate(zip(s_plan, l_plan), start=1):
+        if not isinstance(sp, dict) or not isinstance(lp, dict):
+            continue
+        for key, label in PLAN_DIFF_KEYS:
+            add(label.format(i=i), lp.get(key), sp.get(key))
+
+    if not diffs:
+        return None
+    worst, clause = max(diffs, key=lambda d: d[0])
+    if worst <= tol_pct + 1e-12:
+        return None
+    return clause
+
+
+def build_note(saved_build: str, opened_build: str, saved_results: dict, live_results: dict) -> str | None:
+    """One line only when the reopened numbers differ from the saved numbers by more than 0.1%."""
+    clause = results_difference(saved_results, live_results)
+    if clause is None:
+        return None
+    return f"Made with build {saved_build}; opened with build {opened_build}. {clause}"
 
 
 def run_case(case: dict) -> dict:

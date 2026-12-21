@@ -40,7 +40,7 @@ This was checked with all outside requests blocked: EPA, Custom and Field charts
 
 - [ ] System print dialog: not checked yet after **Print report** opens the report.
 
-To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again; a file from a different build opens with a short note that names both builds, and a damaged or out-of-range file is refused with the bad field and its allowed range.
+To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line.
 
 ## 4. If port 8000 is already used
 

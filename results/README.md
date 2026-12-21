@@ -8,7 +8,7 @@ true answers inside the app's 90% forecast range; the target is 90%.
 
 **Speed:** On a normal laptop, a new forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds. The footer has an off-by-default **Use old slow path (comparison only)** switch for comparison. See `results/forecast_timing.md`.
 
-**Sharing a case:** Click **Save case** in the header, choose a clear file name and save the one plain-text `.json` file. Send that file by email or file sharing. Another lab clicks **Open case**, picks the file, and the app restores the inputs and options and runs the forecast again; a file from a different build opens with a short note that names both builds, and a damaged or out-of-range file is refused with the bad field and its allowed range.
+**Sharing a case:** Click **Save case** in the header, choose a clear file name and save the one plain-text `.json` file. Send that file by email or file sharing. Another lab clicks **Open case**, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line.
 
 | What you see in the data | What to turn on | What the switch does | What it cannot do |
 |---|---|---|---|
