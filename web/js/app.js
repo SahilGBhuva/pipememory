@@ -6,6 +6,7 @@ import { HIST_EMPTY_TEXT, filterHistories, normalizeHistoryQuery } from "./histo
 import { SETUP_RESTORED_TEXT, SETUP_START_FRESH_TEXT, readSavedSetup, writeSavedSetup, clearSavedSetup } from "./setup_store.js";
 import { WHATS_NEW_URL, wireWhatsNew } from "./whats_new.js";
 import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
+import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -23,7 +24,7 @@ const S = {
     waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
+    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
   caseBuild: null,
 };
@@ -64,7 +65,7 @@ function customSetupStorage() { try { return window.localStorage; } catch { retu
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
 function maybeSaveCustomSetup() {
-  if (S.mode !== "custom" || S.caseBuild) return null;
+  if (!shouldSaveSetup({ mode: S.mode, caseBuild: S.caseBuild, sample: S.custom.sample })) return null;
   return writeSavedSetup(customSetupStorage(), S.custom, customSetupLimits(), customSetupMaterials());
 }
 function applySavedSetup(setup) {
@@ -82,7 +83,7 @@ function applySavedSetup(setup) {
   C.flowRamp = setup.options.flowRamp;
   C.obs = setup.sampleDays.map((d) => ({ t_start: d.flushDay, hours: d.standHours, sampled: d.sampled, result: "", dl: "", source: "user" }));
   C.units = "ug/L"; C.objective = "qoi_var"; C.threshold = 5;
-  C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null;
+  C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null; C.sample = false;
   C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
 }
 function restoreSavedSetupOnce() {
@@ -100,12 +101,7 @@ function startFreshCustom() {
   ++viewSeq;
   pause();
   S.hist = 0; S.frames = null;
-  C.obs = []; C.units = "ug/L"; C.material = "HDPE"; C.ra = ""; C.wall = "";
-  C.forecastDay = 57; C.waitHours = String(SAMPLE_WAIT_DEFAULT); C.budget = 3;
-  C.objective = "qoi_var"; C.threshold = 5; C.flushLogOk = false;
-  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
-  C.res = null; C.stale = false; C.err = null; C.notes = [];
-  C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+  resetCustomFields(C);
   setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
   caseNote("", false);
   renderCh2(); renderEmptyCustom();
@@ -295,7 +291,7 @@ $("#details-btn").onclick = (e) => { const on = $("#stage").classList.toggle("de
 function renderStageText() {
   const h = S.frames.h, r = R();
   const epa = S.mode === "epa";
-  $("#stage-title").textContent = epa ? r.case.label : S.mode === "custom" ? `Your ${r.geometry.material} line` : `Simulated ¾″ HDPE line`;
+  $("#stage-title").textContent = epa ? r.case.label : S.mode === "custom" ? `${S.custom.sample ? "Sample" : "Your"} ${r.geometry.material} line` : `Simulated ¾″ HDPE line`;
   $("#stage-sub").innerHTML = `${S.mode === "custom" ? `r ${r.geometry.inner_radius_cm} cm, wall ${r.geometry.wall_cm} cm · ` : ""}Representative history ${S.hist + 1} of ${r.histories.length}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}`;
   renderChips();
 }
@@ -395,12 +391,12 @@ function drawEvidence() {
   const dots = svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", (d) => (d.nd ? "pt-hold" : d.cls)).attr("cx", (d) => x(d.x)).attr("cy", (d) => y(d.y)).attr("r", 4.2);
   dots.on("mousemove", (e, d) => showTip(e, `<b>${d.nd ? "< " : ""}${fmt(d.y)} ${U()}</b> · day ${fmt(d.x, 3)}<br>${d.lab}`)).on("mouseleave", hideTip);
   svg.append("line").attr("id", "ev-play").attr("class", "now-line").attr("y1", m.t).attr("y2", H - m.b).attr("x1", -10).attr("x2", -10);
-  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? "Stagnation tests · your measurements" : "Stagnation tests · simulated site";
-  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : S.mode === "custom" ? `dots = your results · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast` : `dots = simulated results · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast`;
+  $("#ev-title").textContent = epa ? `Extraction series · EPA ${r.sheet}` : S.mode === "custom" ? (S.custom.sample ? "Stagnation tests · sample case" : "Stagnation tests · your measurements") : "Stagnation tests · simulated site";
+  $("#ev-sub").textContent = epa ? "days after the soak · each dot = benzene measured after the water stood still · band = forecast range" : S.mode === "custom" ? `${S.custom.sample ? "dots = built-in sample values" : "dots = your results"} · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast` : `dots = simulated results · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours · amber band = simulated forecast`;
   $("#ev-key").innerHTML = epa
     ? `<span><i class="k-dot" style="background:var(--teal)"></i>measured · used</span><span><i class="k-ring"></i>measured · held out</span><span><i class="k-band"></i>simulated forecast 90/50%</span><span><i class="k-band" style="background:rgba(27,31,28,.05);border-color:rgba(27,31,28,.3)"></i>prior</span>`
     : S.mode === "custom"
-    ? `<span><i class="k-dot" style="background:var(--teal)"></i>your measurement</span><span><i class="k-ring"></i>your non-detect (at DL)</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`
+    ? `<span><i class="k-dot" style="background:var(--teal)"></i>${S.custom.sample ? "sample value" : "your measurement"}</span><span><i class="k-ring"></i>${S.custom.sample ? "sample non-detect (at DL)" : "your non-detect (at DL)"}</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`
     : `<span><i class="k-dot" style="background:var(--violet)"></i>simulated result</span><span><i class="k-band"></i>simulated forecast 90/50%</span>`;
   if (S.mode === "field") svg.selectAll(".pt-obs").style("fill", "var(--violet)");
   if (S.frames) moveEvidencePlayhead(S.tNow ?? -1);
@@ -671,6 +667,7 @@ function renderCustomCh2(body) {
       <li><a href="#cu-pipe"><b>Pipe:</b></a> pick the material and enter the inner radius and wall, or fill them from a measured EPA lab pipe.</li>
       <li><a href="#cu-flushes"><b>Results:</b></a> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
       <li><a href="#cu-budget-h"><b>Run:</b></a> choose the forecast day, ${SAMPLE_WAIT_LABEL}, and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
+      <p><button class="btn primary" id="cu-sample" type="button">Try a sample case</button> <span class="small">Fills the form with a built-in sample case and runs the normal analysis. Edit it or press Reset; it is not saved unless you press Save case.</span></p>
       <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p>
       <p><button class="btn" id="cu-epa2b">Load EPA Fig2b lab data</button> <span class="small">Fills real EPA lab results for a lab pipe, so you can try the option ticks below (entered in mg/L, analysed in µg/L).</span></p></div>
     <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan is <b>simulated model output</b>. Your data are sent only to compute this page and are not stored.</div>
@@ -732,6 +729,7 @@ function renderCustomCh2(body) {
 
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless a flowing-use option is ticked.</span></label>
     <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" aria-live="polite"></span></div>
+    ${C.sample ? sampleNoteHtml(esc) : ""}
     <div id="cu-status"></div>`;
 
   const set = (k, v, structural = false) => { C[k] = v; markStale(structural); };
@@ -771,6 +769,7 @@ function renderCustomCh2(body) {
     markStale(true); renderCh2(); $("#cu-units")?.focus({ preventScroll: true }); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
   };
   if ($("#cu-start-fresh")) $("#cu-start-fresh").onclick = startFreshCustom;
+  $("#cu-sample").onclick = trySampleCase;
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-epa2b").onclick = loadEpaFig2bExample;
   $("#cu-import").onclick = () => $("#cu-file").click();
@@ -832,6 +831,9 @@ $("#ch2-body")?.addEventListener("change", (e) => {
   const P = customProblems();
   if (P.length) announce(P[0]);
 });
+$("#ch2-body")?.addEventListener("click", (e) => {
+  if (S.mode === "custom" && e.target?.closest?.("#cu-sample-reset")) { e.preventDefault(); resetSampleCase(); }
+});
 async function useLargerEnsemble() {
   const C = S.custom;
   C.largeEns = true;
@@ -886,10 +888,40 @@ async function runCustom(seq = null) {
     if (seq !== viewSeq || S.mode !== m) return false;
   }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
-  else toast("Analysis complete · your measurements in, simulated forecasts out");
+  else toast(C.sample ? "Sample case complete · built-in values in, simulated forecasts out" : "Analysis complete · your measurements in, simulated forecasts out");
   announce(runFinishedLine(res, m));
-  if (!window.PM_NO_SCROLL) document.getElementById("ch-4")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  if (!window.PM_NO_SCROLL) {
+    const target = C.sample ? document.getElementById("cu-status") : document.getElementById("ch-4");
+    target?.scrollIntoView({ block: C.sample ? "center" : "start", behavior: "smooth" });
+  }
   return true;
+}
+async function trySampleCase() {
+  const C = S.custom;
+  return startSampleCase({
+    C,
+    replaceRows: () => !(C.obs.length && !C.sample) || confirm(`Replace the ${C.obs.length} row(s) in the table with the sample case?`),
+    switchToCustom: async () => {
+      if (S.mode !== "custom") await setMode("custom");
+      pause(); S.hist = 0; S.frames = null;
+      setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+      caseNote("", false);
+    },
+    showFilled: () => { renderCh2(); renderEmptyCustom(); },
+    run: () => runCustom(),
+  });
+}
+function resetSampleCase() {
+  const C = S.custom;
+  ++viewSeq;
+  pause(); S.hist = 0; S.frames = null;
+  resetCustomFields(C);
+  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+  caseNote("", false);
+  renderCh2(); renderEmptyCustom();
+  announce(SAMPLE_RESET_TEXT);
+  toast(SAMPLE_RESET_TEXT);
+  $("#cu-sample")?.focus({ preventScroll: true });
 }
 async function loadCustomExample() {
   const C = S.custom;
@@ -897,7 +929,7 @@ async function loadCustomExample() {
   const g = S.meta.geometry_presets["HDPE A 3/4in"];
   C.material = "HDPE"; C.ra = String(g[0]); C.wall = String(g[1]); C.units = "ug/L";
   C.forecastDay = "57"; C.waitHours = String(SAMPLE_WAIT_DEFAULT); C.budget = "3"; C.objective = "qoi_var"; C.threshold = 5;
-  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
@@ -914,7 +946,7 @@ async function loadEpaFig2bExample() {
   C.material = p.material; C.ra = String(p.inner_radius_cm); C.wall = String(p.wall_cm); C.units = p.units;
   C.forecastDay = String(p.forecast_day); C.waitHours = String(p.forecast_stagnation_hours ?? SAMPLE_WAIT_DEFAULT);
   C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
-  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
   C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false;
@@ -929,7 +961,7 @@ async function importCsvText(text) {
   catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
-  C.flushLogOk = false; C.err = null; setupRestored = false;
+  C.flushLogOk = false; C.err = null; C.sample = false; setupRestored = false;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
   return true;
@@ -1158,7 +1190,7 @@ function renderGlance() {
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} forecast (${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours) <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
-  const src = epa ? "real EPA lab data" : S.mode === "custom" ? "your measurements" : "a simulated site";
+  const src = epa ? "real EPA lab data" : S.mode === "custom" ? (S.custom.sample ? "the sample case" : "your measurements") : "a simulated site";
   g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
 }
 function renderCh4() {
@@ -1453,6 +1485,11 @@ $("#help-close").onclick = () => {
 };
 $("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
 $("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) $("#help-dlg").close(); });
+$("#help-sample")?.addEventListener("click", () => {
+  const dlg = $("#help-dlg");
+  if (dlg && dlg.open) { if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open"); }
+  trySampleCase();
+});
 
 // "Check this copy" panel: runs the same four local cases as /selfcheck, one after another.
 wireCheckCopy({
@@ -1511,7 +1548,7 @@ async function applyOpenedCase(c, seq = null) {
     C.budget = String(inp.budget); C.objective = inp.objective; C.threshold = String(inp.threshold);
     C.flushLogOk = !!opt.flush_log_confirmed; C.wallUnc = !!opt.wall_uncertain; C.sigmaEst = !!opt.adaptive_sigma;
     C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
-    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = false; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
   setupRestored = false;
