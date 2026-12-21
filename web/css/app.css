@@ -60,7 +60,7 @@ a { color: var(--teal); text-decoration: none; border-bottom: 1px solid currentC
 .btn.primary { background: #1E4636; border-color: #1E4636; color: #F4F1EA; }
 .btn.primary:hover { background: #2D6650; border-color: #2D6650; }
 .btn:disabled { opacity: .4; cursor: default; }
-.btn:focus-visible, .seg button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.btn:focus-visible, .seg button:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
 /* ---------- layout ---------- */
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--rail); padding-top: var(--top); }
@@ -198,7 +198,8 @@ table.data input[type=checkbox] { accent-color: var(--teal); }
 table.data input[type=number], table.data input[type=text], table.data select { width: 70px; background: transparent; border: 1px solid transparent; border-radius: 4px;
   padding: 2px 4px; font-family: var(--mono); font-size: var(--fs-l); }
 table.data input:hover, table.data select:hover { border-color: var(--rule-2); }
-table.data input:focus { border-color: var(--teal); outline: none; background: var(--bg-2); }
+table.data input:focus { border-color: var(--teal); background: var(--bg-2); }
+table.data input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 .x { background: none; border: 0; color: var(--ink-4); cursor: pointer; padding: 0 4px; }
 .x:hover { color: var(--coral); }
 .scroll-table { max-height: 280px; overflow: auto; border-top: 1px solid var(--rule); }
@@ -257,8 +258,8 @@ ul.lim li { margin: 4px 0; }
 
 .tour { position: fixed; left: 30px; bottom: 330px; width: 420px; z-index: 55; background: rgba(251,250,246,.97); border: 1px solid var(--rule);
   border-radius: 14px; padding: 22px 24px 18px; box-shadow: 0 30px 70px -20px rgba(27,31,28,.35); backdrop-filter: blur(10px);
-  opacity: 0; transform: translateY(8px); pointer-events: none; transition: all .35s var(--ease); }
-.tour.on { opacity: 1; transform: none; pointer-events: auto; }
+  opacity: 0; transform: translateY(8px); pointer-events: none; visibility: hidden; transition: all .35s var(--ease); }
+.tour.on { opacity: 1; transform: none; pointer-events: auto; visibility: visible; }
 .tour .tk { font-family: var(--mono); font-size: var(--fs-xs); color: var(--teal); letter-spacing: .14em; text-transform: uppercase; }
 .tour h3 { font-family: var(--serif); font-weight: 380; font-size: 27px; letter-spacing: -.01em; margin: 4px 0 6px; line-height: 1.15; }
 .tour p { margin: 0 0 16px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
@@ -378,6 +379,14 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 .cu-table tr.is-planned td { background: rgba(63,127,166,.07); }
 .cu-table td.cu-empty { text-align: center; padding: 18px 6px; font-style: italic; }
 .cu-confirm { padding: 12px 14px; border: 1px solid var(--rule-2); border-radius: 10px; background: var(--bg-2); margin-top: 22px; }
+.cu-opt { margin-top: 22px; }
+.cu-opt .cu-confirm { margin-top: 0; }
+.cu-opt-more { margin: 6px 0 0 12px; padding-top: 0; border-top: 0; }
+.cu-opt-more > summary { font-size: 12.5px; }
+.cu-opt-more > summary::before { width: 16px; height: 16px; font-size: 11px; }
+.cu-opt-more p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+.ctl input.bad, .ctl select.bad { border-color: var(--coral); background: rgba(184,73,42,.06); }
+.cu-start li a { color: var(--teal); }
 .cu-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 4px; }
 .cu-run .note { font-size: 13px; }
 .cu-alert { display: block; padding: 9px 12px; margin: 0 0 10px; border-radius: 8px; font-size: 13.5px; line-height: 1.45; border: 1px solid; }
@@ -547,6 +556,13 @@ dialog.case-dlg .case-dlg-row { display: flex; justify-content: flex-end; gap: 8
   dialog.case-dlg { padding: 18px 18px 16px; }
   dialog.case-dlg input { font-size: 16px; }
 }
+/* Option help: keep the long evidence notes closed under their own shorter labels. */
+details.more.cu-opt-more { margin: 6px 0 0 12px; padding-top: 0; border-top: 0; }
+details.more.cu-opt-more > summary { font-size: 12.5px; }
+details.more.cu-opt-more > summary::before { width: 16px; height: 16px; font-size: 11px; }
+details.more.cu-opt-more[open] > summary { margin-bottom: 6px; }
+details.more.cu-opt-more p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+
 /* Keep all header buttons inside the window: drop the small mode tags and the long disclaimer
    on laptop and medium desktop widths, and wrap the modes onto a second row below 1240 px. */
 @media (min-width: 761px) and (max-width: 1920px) {

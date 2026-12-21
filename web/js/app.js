@@ -364,7 +364,7 @@ function renderCh2() {
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
       <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
-      <div class="ctl"><label for="objective">Decision focus</label><select id="objective">${[["qoi_var", "Narrow the day-57 rebound forecast"], ["exceed", "Would the day-57 first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="ctl"><label for="objective">What to focus on</label><select id="objective">${[["qoi_var", "Narrow the day-57 rebound forecast"], ["exceed", "Would the day-57 first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
       <div class="ctl"><label for="field-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="field-wait" min="1" max="2000" step="1" inputmode="numeric" value="${esc(S.field.waitHours)}"><span class="unit">hours</span></div></div>
       <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day 57. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
@@ -504,10 +504,10 @@ function buildCustomRequest() {
 function customAlert() {
   if (S.mode !== "custom") return "";
   const C = S.custom, r = C.res; let h = "";
-  if (C.stale) h += `<span class="cu-alert stale"><b>Inputs changed.</b> The results on this page are from the previous analysis. Run the analysis again in step 2.</span>`;
-  if (r?.diagnostics.mismatch) h += `<span class="cu-alert bad"><b>Model mismatch.</b> No modelled history reproduces your measurements. Do not rely on these forecasts or this plan (details in step 3).</span>`;
+  if (C.stale) h += `<span class="cu-alert stale"><b>Inputs changed.</b> The results on this page are from the previous analysis. Run the analysis again to update them.</span>`;
+  if (r?.diagnostics.mismatch) h += `<span class="cu-alert bad"><b>Model mismatch.</b> No modelled history reproduces your measurements. Do not rely on these forecasts or this plan. Details are in the warning list.</span>`;
   if (r?.flow_blocked) h += `<span class="cu-alert warn"><b>Flow answer blocked.</b> The tests have no idle gap (a stagnant soak protocol), so the flow option is not supported. The stagnant answer is the one to use.</span>`;
-  if (r?.options_not_used && Object.keys(r.options_not_used).some((k) => k !== "flow")) h += `<span class="cu-alert warn"><b>An option was not used.</b> The warnings in step 3 say which option and why.</span>`;
+  if (r?.options_not_used && Object.keys(r.options_not_used).some((k) => k !== "flow")) h += `<span class="cu-alert warn"><b>An option was not used.</b> The warnings say which option and why.</span>`;
   if (r && !r.geometry.in_measured_range) h += `<span class="cu-alert warn"><b>Outside the measured pipe range.</b> The physics extrapolates beyond the lab pipes behind its parameters.</span>`;
   return h;
 }
@@ -527,18 +527,36 @@ function customStatusHtml() {
     h += `<div class="callout ${d.mismatch || r.flow_blocked || r.wall_blocked || r.adaptive_sigma_blocked || r.large_ensemble_blocked ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
       <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${wallNote}${noiseNote}${largeNote}${flowNote}
       Day-${r.qoi.t_start} first-draw forecast · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
-      ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${r.flow_blocked ? "<br><b>Flow answer blocked: the stagnant answer is the one to use.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in step 3.` : ""}</div>`;
+      ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${r.flow_blocked ? "<br><b>Flow answer blocked: the stagnant answer is the one to use.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in the warning list.` : ""}</div>`;
   }
   return h;
 }
+function customRangeWarnHtml() {
+  const C = S.custom, mr = S.meta.custom.measured_range, ra = parseFloat(C.ra), wl = parseFloat(C.wall);
+  const outR = isFinite(ra) && (ra < mr.inner_radius_cm[0] || ra > mr.inner_radius_cm[1]);
+  const outW = isFinite(wl) && (wl < mr.wall_cm[0] || wl > mr.wall_cm[1]);
+  if (!outR && !outW) return "";
+  return `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>`;
+}
+function syncObjectiveLabels() {
+  const q = S.custom.forecastDay, obj = $("#cu-obj"); if (!obj) return;
+  const labels = { qoi_var: `Narrow the day-${q} rebound forecast`, exceed: `Would the day-${q} first draw exceed the threshold? (modelled)`,
+    history_var: "Pin down the exposure concentration and duration", eig: "Learn the most about the whole history" };
+  Object.entries(labels).forEach(([k, l]) => { const o = obj.querySelector(`option[value="${k}"]`); if (o) o.textContent = l; });
+}
 function updateRunState() {
   if (S.mode !== "custom" || !$("#cu-run")) return;
-  const P = customProblems();
+  const C = S.custom, L = S.meta.custom.limits, P = customProblems();
   $("#cu-run").disabled = P.length > 0;
   $("#cu-why").textContent = P.length ? (P.length > 1 ? `Still needed: ${P.join(" · ")}` : P[0]) : "Ready. The analysis takes a few seconds.";
-  const warn = sampleWaitWarning(S.custom.waitHours), el = $("#cu-wait-warn"), big = $("#cu-wait-big");
+  const badNum = (raw, lo, hi, whole = false) => { const s = String(raw ?? "").trim(); if (s === "") return false; const x = +s; return !isFinite(x) || x < lo || x > hi || (whole && !Number.isInteger(x)); };
+  const checks = [["#cu-ra", badNum(C.ra, ...L.inner_radius_cm)], ["#cu-wall", badNum(C.wall, ...L.wall_cm)],
+    ["#cu-day", badNum(C.forecastDay, 1, 365, true)], ["#cu-wait", badNum(C.waitHours, 1, 2000, true)], ["#cu-budget", badNum(C.budget, 0, 10, true)]];
+  checks.forEach(([sel, bad]) => { const f = $(sel); if (!f) return; f.classList.toggle("bad", !!bad); if (bad) f.setAttribute("aria-invalid", "true"); else f.removeAttribute("aria-invalid"); });
+  const rw = $("#cu-range-warn"); if (rw) rw.innerHTML = customRangeWarnHtml();
+  const warn = sampleWaitWarning(C.waitHours), el = $("#cu-wait-warn"), big = $("#cu-wait-big");
   if (el) { el.textContent = warn; el.hidden = !warn; }
-  if (big) big.hidden = !(warn && !S.custom.largeEns);
+  if (big) big.hidden = !(warn && !C.largeEns);
   $("#cu-status").innerHTML = customStatusHtml();
 }
 function markStale(resetConfirm = false) {
@@ -558,46 +576,46 @@ function renderCustomCh2(body) {
   const waitWarn = sampleWaitWarning(C.waitHours);
   body.innerHTML = `
     <div class="cu-start"><b>How to start</b><ol>
-      <li><b>Pipe:</b> pick the material and enter the inner radius and wall, or prefill them from a measured EPA lab pipe.</li>
-      <li><b>Results:</b> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
-      <li><b>Run:</b> choose the forecast day, ${SAMPLE_WAIT_LABEL}, and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
+      <li><a href="#cu-pipe"><b>Pipe:</b></a> pick the material and enter the inner radius and wall, or fill them from a measured EPA lab pipe.</li>
+      <li><a href="#cu-flushes"><b>Results:</b></a> type one row per flush, or download the <a href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>, fill it in and import it.</li>
+      <li><a href="#cu-budget-h"><b>Run:</b></a> choose the forecast day, ${SAMPLE_WAIT_LABEL}, and lab budget, confirm the flush history, then press <i>Run analysis</i>.</li></ol>
       <p><button class="btn" id="cu-example">Load an example</button> <span class="small">Fills a measured ¾″ HDPE pipe and four placeholder rows (not real data) so you can see a full run.</span></p>
-      <p><button class="btn" id="cu-epa2b">Load EPA Fig2b lab data</button> <span class="small">Fills the real EPA Fig2b lab rows in Custom so the five option switches can be tested (entered in mg/L, analysed in µg/L).</span></p></div>
-    <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan computed from them is <b>simulated model output</b>. Your data are sent to the analysis server only to compute this page and are not stored.</div>
+      <p><button class="btn" id="cu-epa2b">Load EPA Fig2b lab data</button> <span class="small">Fills real EPA lab results for a lab pipe, so you can try the option ticks below (entered in mg/L, analysed in µg/L).</span></p></div>
+    <div class="callout cu-scope"><b>Your measurements, simulated forecasts.</b> Values you enter are shown as <b>your measurements</b>; PIPEMEMORY does not verify them. Every history, forecast and plan is <b>simulated model output</b>. Your data are sent only to compute this page and are not stored.</div>
     <div class="callout warn cu-apply"><b>Use only within the model's scope.</b><ul>
       <li>Benzene in polyethylene pipe (HDPE or PEX) only. Not copper, PVC or other contaminants.</li>
-      <li>The line stood stagnant (unused) between flushes unless you tick the flowing-use option. The physics was validated on stagnant lab pipe at 19–22 °C, not on flowing, heated or fire-damaged pipe.</li>
-      <li>When a pipe behaves differently from the model, our benchmark shows the forecast intervals miss the truth in most cases. If the analysis reports <b>model mismatch</b>, do not use its forecasts.</li>
-      <li>Decision support only. It does not certify water as safe and does not replace required sampling or the judgement of engineers, laboratories and regulators.</li></ul></div>
+      <li>The line stood still between flushes unless you tick a flowing-use option. The physics was tested on still lab pipe at 19–22 °C, not on flowing, heated or fire-damaged pipe.</li>
+      <li>If the pipe behaves differently from the model, forecast intervals miss the truth in most cases. If the analysis reports <b>model mismatch</b>, do not use its forecasts.</li>
+      <li>Decision support only. It does not certify water as safe or replace required sampling or the judgement of engineers, laboratories and regulators.</li></ul></div>
 
-    <h3 class="cu-h"><span>1</span>Pipe</h3>
+    <h3 class="cu-h" id="cu-pipe"><span>1</span>Pipe</h3>
     <div class="ctl"><label for="cu-mat">Material</label><select id="cu-mat">${Object.entries(M.materials).map(([k, l]) => `<option value="${k}" ${C.material === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-    <p class="small cu-matnote"><b>HDPE and PEX share the same modelled parameter ranges.</b> The wall diffusivity and partition coefficient are drawn from one range that spans EPA's HDPE and PEX-b lab pipes, so choosing the material does not change the prediction; it records that the pipe is polyethylene, which is in scope. Of the pipe inputs, only the dimensions change the physics. PEX-a was not tested by EPA.</p>
-    <div class="ctl"><label for="cu-preset">Prefill from</label><select id="cu-preset"><option value="">A measured EPA lab pipe (optional)…</option>${presets}</select></div>
+    <p class="small cu-matnote"><b>HDPE and PEX use the same model ranges.</b> The material records the pipe type; only the dimensions change the physics. PEX-a was not tested by EPA.</p>
+    <div class="ctl"><label for="cu-preset">Fill pipe size from</label><select id="cu-preset"><option value="">A measured EPA lab pipe (optional)…</option>${presets}</select></div>
     <div class="ctl"><label for="cu-ra">Inner radius</label><div class="inline"><input type="number" id="cu-ra" min="${L.inner_radius_cm[0]}" max="${L.inner_radius_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.95" value="${esc(C.ra)}"><span class="unit">cm</span></div></div>
     <div class="ctl"><label for="cu-wall">Wall thickness</label><div class="inline"><input type="number" id="cu-wall" min="${L.wall_cm[0]}" max="${L.wall_cm[1]}" step="any" inputmode="decimal" placeholder="e.g. 0.22" value="${esc(C.wall)}"><span class="unit">cm</span></div></div>
     <p class="small">Inner radius is half the inner diameter. Accepted: radius ${L.inner_radius_cm[0]}–${L.inner_radius_cm[1]} cm, wall ${L.wall_cm[0]}–${L.wall_cm[1]} cm. The wall diffusivity and partition coefficient are not measured for your pipe; they come from EPA lab pipes with radius ${mr.inner_radius_cm[0]}–${mr.inner_radius_cm[1]} cm and wall ${mr.wall_cm[0]}–${mr.wall_cm[1]} cm.</p>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Vary the wall at random from 0.8× to 1.25× the value entered (for example, 0.19–0.30 cm for an entered 0.24 cm wall; simulated). The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result. The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong. Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions. With this box ticked, the app adds three quick fixed-wall forecasts (wall at 0.8×, 1.0× and 1.25× the entered value) and shows one line in step 3 Diagnostics and one field in the export with the three answers and their spread as a percent; the wall check has no warning banner and no cut-off. If the entered wall is so far off that 0.8×–1.25× cannot reach the measured lab-pipe wall range (0.16–0.337 cm), this option is not used and a warning says so. Slower: negligible without this box; with it, about 0.7 s the first time, then cached (about instant on repeat).</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Fit once with the assumed noise (sigma = 0.15), compare each detected result with a fit that leaves that result out (leave-one-out residuals), raise sigma if those residuals are larger, and fit again (simulated, experimental). A high noise estimate can also mean the model fits your data badly, not only that the lab is noisy. The model-mismatch warning is still checked at the starting noise level, so raising sigma does not remove it. Slower: slightly (an extra pass over your results; a forecast-only test took about 64 ms vs 59 ms). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate. With fewer than 3 detected results, this option is not used and a warning says so.</span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble (900×270 instead of 300×90).</b> Slower: about 9× to build the ensemble (about 0.55 s vs 0.06 s in our test); a full example analysis also takes longer (about 1.55 s vs 1.2 s in our test). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default. With fewer than 3 tests that have lab results, this option is not used and a warning says so.</span></label>
-    <label class="confirm cu-confirm${rampOn ? " is-overridden" : ""}"><input type="checkbox" id="cu-flowunc" ${!rampOn && C.flowUnc ? "checked" : ""} ${rampOn ? "disabled" : ""}><span><b>Water may have flowed between tests (normal use).</b> Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Slower: slightly (about 0.10 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered by this option (0.46); tick the ramp option below to add it. The forecast and the plan use the mixture. If every test starts as the previous one ends (as in a lab soak or changeout series), the flow answer is not supported by this protocol: the app blocks the flow option and shows the stagnant answer as the one to use. The switch stays on, but this run does not use flow.<span id="cu-flowunc-off" class="cu-override"${rampOn ? "" : " hidden"}>Overridden by the flow ramp option below: this three-case mixture is switched off and is not used in the analysis.</span></span></label>
-    <label class="confirm cu-confirm"><input type="checkbox" id="cu-flowramp" ${C.flowRamp ? "checked" : ""}><span><b>Flow may ramp up steadily between tests.</b> Mix four cases: stagnant gaps (default), clean-water flow for the whole gap, an unknown flowing fraction of each gap, and a steady rising ramp whose flowing fraction of each gap increases from gap to gap (simulated, experimental). The ramp case gets half the prior weight and the other three one-sixth each; when ticked, it overrides and switches off the flowing-use option above, whether or not that box was ticked first, and it also works on its own. Slower: slightly (about 0.11 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals, 100 truths, adaptive sigma off): shallow ramp 0.55 → 0.92, medium ramp 0.34 → 0.86, steep ramp 0.33 → 0.89 at 300×90; larger ensemble 0.56 → 0.95, 0.37 → 0.85, 0.36 → 0.93; stagnant control 0.88 → 0.91 (flow option 0.90), larger 0.91 → 0.92. Adaptive sigma on gives 0.86–0.95 on ramps and control 0.92–0.93. The forecast and the plan use the mixture. If every test starts as the previous one ends (as in a lab soak or changeout series), the flow answer is not supported by this protocol: the app blocks the flow option and shows the stagnant answer as the one to use. The switch stays on, but this run does not use flow. It only models a rising flow fraction; if the detected results fall from test to test, a warning says that a falling flow is not modelled.</span></label>
-    ${outR || outW ? `<div class="callout warn"><b>Outside the measured range.</b> ${outR ? `The radius ${ra} cm` : ""}${outR && outW ? " and " : ""}${outW ? `${outR ? "the" : "The"} wall ${wl} cm` : ""} ${outR && outW ? "are" : "is"} outside the lab pipes behind the model's parameters. The analysis will run, but the physics extrapolates and every result will be flagged.</div>` : ""}
+    <div class="cu-opt"><label class="confirm cu-confirm"><input type="checkbox" id="cu-wallunc" ${C.wallUnc ? "checked" : ""}><span><b>My wall thickness is uncertain.</b> Try walls from 0.8× to 1.25× the value you entered (simulated). Off by default.</span></label><details class="more cu-opt-more"><summary>More detail</summary><p>Vary the wall at random from 0.8× to 1.25× the value entered (for example, 0.19–0.30 cm for an entered 0.24 cm wall; simulated). The estimate stays close to the wall you entered, so a wrong wall entry gives a wrong result. The switch mostly helps when the wall you entered is close to the real wall, and it cannot rescue a wall typed far wrong. Off by default: unlike the wall, the inner radius is not varied, and results are only as good as the entered dimensions. With this box ticked, the app adds three quick fixed-wall forecasts (wall at 0.8×, 1.0× and 1.25× the entered value) and shows one line in step 3 Diagnostics and one field in the export with the three answers and their spread as a percent; the wall check has no warning banner and no cut-off. If the entered wall is so far off that 0.8×–1.25× cannot reach the measured lab-pipe wall range (0.16–0.337 cm), this option is not used and a warning says so. Slower: negligible without this box; with it, about 0.7 s the first time, then cached (about instant on repeat).</p></details></div>
+    <div class="cu-opt"><label class="confirm cu-confirm"><input type="checkbox" id="cu-sigmaest" ${C.sigmaEst ? "checked" : ""}><span><b>Estimate the lab noise level from my results.</b> Raise the assumed lab noise if your results vary more than expected (simulated, experimental). Needs 3 or more detected results. Off by default.</span></label><details class="more cu-opt-more"><summary>More detail</summary><p>Fit once with the assumed noise (sigma = 0.15), compare each detected result with a fit that leaves that result out (leave-one-out residuals), raise sigma if those residuals are larger, and fit again (simulated, experimental). A high noise estimate can also mean the model fits your data badly, not only that the lab is noisy. The model-mismatch warning is still checked at the starting noise level, so raising sigma does not remove it. Slower: slightly (an extra pass over your results; a forecast-only test took about 64 ms vs 59 ms). Off by default: sigma is never lowered, 3 detected results are needed, and a few results give a rough estimate. With fewer than 3 detected results, this option is not used and a warning says so.</p></details></div>
+    <div class="cu-opt"><label class="confirm cu-confirm"><input type="checkbox" id="cu-largeens" ${C.largeEns ? "checked" : ""}><span><b>Use a larger history ensemble.</b> Try more possible histories for a steadier range. Slower, and needs 3 or more tests with lab results. Off by default.</span></label><details class="more cu-opt-more"><summary>More detail</summary><p>Larger history ensemble (900×270 instead of 300×90). Slower: about 9× to build the ensemble (about 0.55 s vs 0.06 s in our test); a full example analysis also takes longer (about 1.55 s vs 1.2 s in our test). Samples the possible histories more finely and gives a better calibrated 90% interval (simulated check: about 1.6% wider in the control case, up to about 14% wider when the model is wrong). The forecast and the plan use the same larger ensemble. Off by default. With fewer than 3 tests that have lab results, this option is not used and a warning says so.</p></details></div>
+    <div class="cu-opt"><label class="confirm cu-confirm${rampOn ? " is-overridden" : ""}"><input type="checkbox" id="cu-flowunc" ${!rampOn && C.flowUnc ? "checked" : ""} ${rampOn ? "disabled" : ""}><span><b>Water may have flowed between tests (normal use).</b> Allow flowing use between tests (simulated, experimental). Off by default.<span id="cu-flowunc-off" class="cu-override"${rampOn ? "" : " hidden"}>Overridden by the flow ramp option below: this three-case mixture is switched off and is not used in the analysis.</span></span></label><details class="more cu-opt-more"><summary>More detail</summary><p>Mix three equal-weight cases: stagnant gaps (default), clean-water flow for the whole gap, and an unknown flowing fraction of each gap estimated from your results (simulated, experimental). Slower: slightly (about 0.10 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals): flowing use 0.27 → 0.90, stagnant control 0.88 → 0.90 (larger ensemble: 0.38 → 0.91 and 0.91 → 0.91); the control interval is about 6% wider. A flow that ramps up over time is still under-covered by this option (0.46); tick the ramp option below to add it. The forecast and the plan use the mixture. If every test starts as the previous one ends (as in a lab soak or changeout series), the flow answer is not supported by this protocol: the app blocks the flow option and shows the stagnant answer as the one to use. The switch stays on, but this run does not use flow.</p></details></div>
+    <div class="cu-opt"><label class="confirm cu-confirm"><input type="checkbox" id="cu-flowramp" ${C.flowRamp ? "checked" : ""}><span><b>Flow may ramp up steadily between tests.</b> Allow a steady rising flow between tests (simulated, experimental). Switches off the flowing-use option above. Off by default.</span></label><details class="more cu-opt-more"><summary>More detail</summary><p>Mix four cases: stagnant gaps (default), clean-water flow for the whole gap, an unknown flowing fraction of each gap, and a steady rising ramp whose flowing fraction of each gap increases from gap to gap (simulated, experimental). The ramp case gets half the prior weight and the other three one-sixth each; when ticked, it overrides and switches off the flowing-use option above, whether or not that box was ticked first, and it also works on its own. Slower: slightly (about 0.11 s vs 0.06 s to build the mixture in our test; the full example analysis took about the same). Off by default: flowing use is outside the conditions the EPA model was validated for. Simulated check (90% intervals, 100 truths, adaptive sigma off): shallow ramp 0.55 → 0.92, medium ramp 0.34 → 0.86, steep ramp 0.33 → 0.89 at 300×90; larger ensemble 0.56 → 0.95, 0.37 → 0.85, 0.36 → 0.93; stagnant control 0.88 → 0.91 (flow option 0.90), larger 0.91 → 0.92. Adaptive sigma on gives 0.86–0.95 on ramps and control 0.92–0.93. The forecast and the plan use the mixture. If every test starts as the previous one ends (as in a lab soak or changeout series), the flow answer is not supported by this protocol: the app blocks the flow option and shows the stagnant answer as the one to use. The switch stays on, but this run does not use flow. It only models a rising flow fraction; if the detected results fall from test to test, a warning says that a falling flow is not modelled.</p></details></div>
+    <div id="cu-range-warn">${customRangeWarnHtml()}</div>
 
-    <h3 class="cu-h"><span>2</span>Flushes and laboratory results</h3>
-    <p class="small">One row per flush, in time order. <b>Day 0</b> is the first flush after contaminated water stopped entering the line. A row means: flush on that day, let the water stand for the stagnation time, collect the first draw. Untick <i>sampled</i> for a flush whose water was not analysed; it still counts, because every flush empties the water and changes what the wall releases next.</p>
+    <h3 class="cu-h" id="cu-flushes"><span>2</span>Flushes and laboratory results</h3>
+    <p class="small">One row per flush, in time order. <b>Day 0</b> is the first flush after contaminated water stopped entering the line. A row means: flush on that day, let the water stand for the row's stand time, collect the first draw. Untick <i>sampled</i> for a flush whose water was not analysed; it still counts, because every flush empties the water and changes what the wall releases next.</p>
     <div class="cu-tools">
       <label class="cu-units" for="cu-units">Units <select id="cu-units"><option value="ug/L" ${C.units === "ug/L" ? "selected" : ""}>µg/L (ppb)</option><option value="mg/L" ${C.units === "mg/L" ? "selected" : ""}>mg/L (ppm)</option></select></label>
       <button class="btn" id="cu-import">Import CSV</button><input type="file" id="cu-file" accept=".csv,text/csv" hidden>
       <a class="btn" id="cu-template" href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>
     </div>
     ${C.notes.length ? `<div class="callout cu-notes">${C.notes.map(esc).join("<br>")}</div>` : ""}
-    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th>#</th><th>flush day</th><th>stagnation (h)</th><th>sampled</th><th>result (${u})</th><th>DL (${u})</th><th></th></tr></thead><tbody>
+    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th>#</th><th>flush day</th><th>stand time (h)</th><th>sampled</th><th>result (${u})</th><th>DL (${u})</th><th></th></tr></thead><tbody>
     ${C.obs.length ? C.obs.map((o, i) => {
       const pr = o.sampled ? parseResult(o.result) : {}, bad = o.sampled && (pr.err || pr.empty);
       return `<tr class="is-obs ${o.planned ? "is-planned" : ""}"><td class="txt">${i + 1}</td>
         <td><input type="number" min="0" max="365" step="any" inputmode="decimal" value="${esc(o.t_start)}" data-i="${i}" data-k="t_start" aria-label="row ${i + 1} flush day"></td>
-        <td><input type="number" min="0" max="720" step="any" inputmode="decimal" value="${esc(o.hours)}" data-i="${i}" data-k="hours" aria-label="row ${i + 1} stagnation hours"></td>
+        <td><input type="number" min="0" max="720" step="any" inputmode="decimal" value="${esc(o.hours)}" data-i="${i}" data-k="hours" aria-label="row ${i + 1} stand time in hours"></td>
         <td><input type="checkbox" ${o.sampled ? "checked" : ""} data-i="${i}" data-k="sampled" aria-label="row ${i + 1} sampled"></td>
         <td><input type="text" class="${bad ? "bad" : ""}" value="${o.sampled ? esc(o.result) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "number or ND" : "flush only"}" data-i="${i}" data-k="result" aria-label="row ${i + 1} result in ${u}"></td>
         <td><input type="number" min="0" step="any" inputmode="decimal" value="${o.sampled ? esc(o.dl) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "required" : "–"}" data-i="${i}" data-k="dl" aria-label="row ${i + 1} detection limit in ${u}"></td>
@@ -607,7 +625,7 @@ function renderCustomCh2(body) {
     <p><button class="btn" id="cu-add">+ Add row</button> ${C.obs.length ? `<button class="btn" id="cu-clear">Clear table</button>` : ""}</p>
     <p class="small"><b>Non-detects:</b> type <span class="mono">ND</span> or <span class="mono">&lt;DL</span> as the result. They are treated as censored below that row's detection limit: never as zero, and never as proof of absence. Results below the detection limit are also treated as censored. Enter the laboratory's reporting limit for every sampled row; PIPEMEMORY does not assume one for your data.</p>
 
-    <h3 class="cu-h"><span>3</span>Forecast and budget</h3>
+    <h3 class="cu-h" id="cu-budget-h"><span>3</span>Forecast and budget</h3>
     <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
     <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
     <div class="wait-warn-row">
@@ -617,7 +635,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
     <p class="small">The forecast is the first draw after the water stands for the wait above, starting on this day. Your entered tests must finish by this day; new tests in the plan must finish 3 days before it.</p>
     <div class="ctl"><label for="cu-budget">Lab budget</label><div class="inline"><input type="number" id="cu-budget" min="0" max="10" step="1" value="${esc(C.budget)}"><span class="unit">additional tests (0–10)</span></div></div>
-    <div class="ctl"><label for="cu-obj">Decision focus</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} rebound forecast`], ["exceed", `Would the day-${q} first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="ctl"><label for="cu-obj">What to focus on</label><select id="cu-obj">${[["qoi_var", `Narrow the day-${q} rebound forecast`], ["exceed", `Would the day-${q} first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${C.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="ctl"><label for="cu-thr">Threshold</label><select id="cu-thr"><option value="5" ${C.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${C.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
 
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless a flowing-use option is ticked.</span></label>
@@ -629,9 +647,15 @@ function renderCustomCh2(body) {
   $("#cu-preset").onchange = (e) => {
     const g = S.meta.geometry_presets[e.target.value]; if (!g) return;
     C.ra = String(g[0]); C.wall = String(g[1]); C.material = e.target.value.startsWith("PEX") ? "PEX" : "HDPE";
-    markStale(); renderCh2(); toast(`Prefilled from ${e.target.value} (measured, SI Table S1)`);
+    markStale();
+    const mat = $("#cu-mat"), raEl = $("#cu-ra"), wallEl = $("#cu-wall");
+    if (mat) mat.value = C.material;
+    if (raEl) raEl.value = C.ra;
+    if (wallEl) wallEl.value = C.wall;
+    updateRunState();
+    toast(`Prefilled from ${e.target.value} (measured, SI Table S1)`);
   };
-  [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); renderCh2(); }; });
+  [["#cu-ra", "ra"], ["#cu-wall", "wall"]].forEach(([id, k]) => { $(id).oninput = (e) => { C[k] = e.target.value.trim(); updateRunState(); }; $(id).onchange = () => { markStale(); }; });
   $("#cu-wallunc").onchange = (e) => { C.wallUnc = e.target.checked; markStale(); };
   $("#cu-sigmaest").onchange = (e) => { C.sigmaEst = e.target.checked; markStale(); };
   $("#cu-largeens").onchange = (e) => { C.largeEns = e.target.checked; markStale(); };
@@ -651,7 +675,7 @@ function renderCustomCh2(body) {
   $("#cu-units").onchange = (e) => {
     C.units = e.target.value;
     C.notes = [...C.notes.filter((n) => !n.startsWith("Units changed to")), `Units changed to ${UNIT_LABEL(C.units)}. Numbers were not converted. Check that every result and detection limit is in ${UNIT_LABEL(C.units)} before running.`];
-    markStale(true); renderCh2(); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
+    markStale(true); renderCh2(); $("#cu-units")?.focus({ preventScroll: true }); toast(`Units set to ${UNIT_LABEL(C.units)} for every result and detection limit. Numbers are not converted: check them.`);
   };
   $("#cu-example").onclick = loadCustomExample;
   $("#cu-epa2b").onclick = loadEpaFig2bExample;
@@ -664,28 +688,42 @@ function renderCustomCh2(body) {
   };
   body.querySelectorAll("#cu-table [data-k]").forEach((el) => {
     const o = C.obs[+el.dataset.i], k = el.dataset.k;
-    if (k === "sampled") { el.onchange = () => { o.sampled = el.checked; markStale(true); renderCh2(); }; return; }
+    if (k === "sampled") { el.onchange = () => { const idx = +el.dataset.i; o.sampled = el.checked; markStale(true); renderCh2(); document.querySelector(`#cu-table [data-i="${idx}"][data-k="sampled"]`)?.focus({ preventScroll: true }); }; return; }
     el.oninput = () => { o[k] = el.value.trim(); if (k === "result") { const pr = parseResult(o[k]); el.classList.toggle("bad", !!(pr.err || pr.empty)); } updateRunState(); };
     el.onchange = () => { if (k !== "result" && k !== "dl") markStale(true); else markStale(); };
   });
-  body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { C.obs.splice(+b.dataset.del, 1); markStale(true); renderCh2(); }));
+  body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => {
+    const idx = +b.dataset.del; C.obs.splice(idx, 1); markStale(true); renderCh2();
+    const next = C.obs.length ? document.querySelector(`#cu-table [data-del="${Math.min(idx, C.obs.length - 1)}"]`) : $("#cu-add");
+    next?.focus({ preventScroll: true });
+  }));
   $("#cu-add").onclick = () => {
     const last = C.obs.at(-1), lastDl = [...C.obs].reverse().find((o) => o.sampled && o.dl !== "")?.dl ?? "";
     C.obs.push({ t_start: last ? Math.ceil(+last.t_start + +last.hours / 24) : 0, hours: 72, sampled: true, result: "", dl: lastDl });
     markStale(true); renderCh2();
     document.querySelector(`#cu-table [data-i="${C.obs.length - 1}"][data-k="result"]`)?.focus();
   };
-  if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); };
+  if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); $("#cu-add")?.focus({ preventScroll: true }); };
   $("#cu-wait").oninput = (e) => { C.waitHours = e.target.value.trim(); updateRunState(); };
-  $("#cu-wait").onchange = () => { markStale(); renderCh2(); };
+  $("#cu-wait").onchange = () => { markStale(); };
   $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); };
-  $("#cu-day").onchange = () => { markStale(); renderCh2(); };
+  $("#cu-day").onchange = () => { markStale(); syncObjectiveLabels(); };
   $("#cu-budget").oninput = (e) => { C.budget = e.target.value.trim(); updateRunState(); };
   $("#cu-budget").onchange = () => { markStale(); updateRunState(); };
   $("#cu-obj").onchange = (e) => set("objective", e.target.value);
   $("#cu-thr").onchange = (e) => set("threshold", +e.target.value);
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
   $("#cu-run").onclick = runCustom;
+  body.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.defaultPrevented) return;
+    const t = e.target;
+    if (!t || !t.matches || !t.matches("input[type=number], input[type=text]") || t.disabled || t.readOnly) return;
+    e.preventDefault();
+    t.blur();
+    const btn = $("#cu-run");
+    if (btn && !btn.disabled) btn.click();
+    else if ($("#cu-why")) toast($("#cu-why").textContent, true);
+  };
   updateRunState();
 }
 async function useLargerEnsemble() {
@@ -747,7 +785,7 @@ async function loadCustomExample() {
   if (await importCsvText(text)) {
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
     renderCh2(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
-    const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge");
+    const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
   }
 }
 async function loadEpaFig2bExample() {
@@ -765,7 +803,7 @@ async function loadEpaFig2bExample() {
   C.notes = [p.note]; C.flushLogOk = false; C.err = null;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); renderCh5(); }
   renderCh2(); toast("EPA Fig2b lab data loaded (real measurements). Tick the confirmation, then Run.");
-  const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge");
+  const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
 }
 async function importCsvText(text) {
   const C = S.custom;
@@ -792,13 +830,13 @@ function addPlannedTest(key) {
 function renderEmptyCustom() {
   renderGlance();
   pause(); S.frames = null;
-  const ld = $("#pipe-loading"); ld.style.display = ""; ld.textContent = "Run the analysis in step 2 to compute your pipe's wall profile."; $("#pipe").style.opacity = ".2";
+  const ld = $("#pipe-loading"); ld.style.display = ""; ld.textContent = "Run the analysis in chapter 02 to compute your pipe's wall profile."; $("#pipe").style.opacity = ".2";
   $("#stage-title").textContent = "Custom investigation"; $("#stage-sub").textContent = "Your pipe and measurements have not been analysed yet."; $("#chips").innerHTML = "";
   $("#readouts").innerHTML = ""; $("#segs").innerHTML = ""; $("#ticks").innerHTML = ""; $("#tl-meta").textContent = "";
   d3.select("#ev-svg").selectAll("*").remove(); EV = null;
   $("#ev-title").textContent = "Stagnation tests · your measurements"; $("#ev-sub").textContent = "nothing analysed yet"; $("#ev-key").innerHTML = "";
-  $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in step 2 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = "";
-  $("#ch4-intro").innerHTML = "Run the analysis in step 2 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
+  $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in chapter 02 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = "";
+  $("#ch4-intro").innerHTML = "Run the analysis in chapter 02 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
   $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
 }
 
@@ -856,7 +894,9 @@ async function renderHistList() {
     const row = document.createElement("div"); row.className = "hist" + (i === S.hist ? " sel" : "");
     row.innerHTML = `<canvas></canvas><div><div class="t"><span style="color:${HIST_COLORS[i]}">●</span> History ${i + 1}: ${fmt(h.C_exp)} ${U()} for ${fmt(h.T_exp_days, 2)} days</div>
       <div class="m">fits ${Math.round(100 * h.rel_weight)}% as well as the best match · D ${fmtD(h.D_cm2_s)} cm²/s · K ${fmt(h.K, 3)}</div></div>`;
-    row.onclick = () => selectHist(i); box.appendChild(row);
+    row.tabIndex = 0; row.setAttribute("role", "button"); row.onclick = () => selectHist(i);
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectHist(i); } };
+    box.appendChild(row);
   }
   await Promise.all(r.histories.map(async (h, i) => {
     try { const fr = await fetchFrames(h); const cv = box.children[i]?.querySelector("canvas"); if (cv) ringCanvas(cv, startFrame(fr).Cp, fr, scaleMaxFor(h)); } catch {}
@@ -937,7 +977,7 @@ function plainWhy(rank) {
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
   const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
-  if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">step 02</a>, or load the example there, then run.</p>`; return; }
+  if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">chapter 02</a>, or load the example there, then run.</p>`; return; }
   const q = r.qoi.quantiles, p = r.plan[0];
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} forecast (${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours) <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
@@ -1253,6 +1293,7 @@ async function applyOpenedCase(c) {
   document.body.dataset.mode = S.mode;
   try { const u = new URL(location.href); if (S.mode === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   caseNote(c.build_note || "", false);
+  if (!c.build_note) caseNote(`Case opened: ${c.file_name || "case file"}. The forecast was rerun.`, false);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   await renderHistList(); await loadFrames(true);
   const g = $("#glance"); if (g) g.scrollIntoView({ block: "center" });
@@ -1265,10 +1306,12 @@ $("#case-file").onchange = async (e) => {
     let text;
     try { text = await f.text(); } catch { throw new Error("Case not opened. The file could not be read."); }
     const opened = await api("/api/case/open", { text });
+    opened.file_name = f.name;
     await applyOpenedCase(opened);
   } catch (err) {
     const msg = err && err.message ? err.message : "Case not opened. The file is damaged.";
     caseNote(msg, true); toast(msg, true);
+    $("#case-note")?.scrollIntoView({ block: "center" });
   } finally { e.target.value = ""; }
 };
 
@@ -1299,6 +1342,17 @@ async function setMode(m) {
   if (R()) { renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(); } else { await refresh(); await loadFrames(); }
 }
 $("#mode-epa").onclick = () => setMode("epa"); $("#mode-field").onclick = () => setMode("field"); $("#mode-custom").onclick = () => setMode("custom");
+document.querySelectorAll(".seg").forEach((seg) => {
+  const btns = [...seg.querySelectorAll("button")];
+  seg.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    const i = btns.indexOf(document.activeElement); if (i < 0) return;
+    e.preventDefault();
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+    const next = btns[(i + step + btns.length) % btns.length];
+    next.focus(); next.click();
+  });
+});
 $("#slow-path").onchange = (e) => {
   S.slowPath = e.target.checked;
   toast(S.slowPath ? "Old slow path on. Run the forecast again to compare." : "Fast path on.");
@@ -1368,6 +1422,14 @@ function showIntro() {
   el.querySelector('[data-intro="explore"]').onclick = () => close(false);
   el.querySelector('[data-intro="custom"]').onclick = async () => { close(false); await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); };
   el.addEventListener("click", (e) => { if (e.target === el) close(false); });
+  el.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...el.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")].filter((x) => !x.disabled);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   addEventListener("keydown", function k(e) { if (e.key === "Escape" && document.body.contains(el)) { close(false); removeEventListener("keydown", k); } });
   requestAnimationFrame(() => el.classList.add("on"));
   el.querySelector('[data-intro="tour"]').focus();
