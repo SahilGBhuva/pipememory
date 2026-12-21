@@ -328,7 +328,7 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 21 December 2026: 422 passed, 2 xfailed, 1 warning in 180.23 seconds.
+Last run on 21 December 2026: 423 passed, 2 xfailed, 1 warning in 178.73 seconds.
 The JS syntax check passed.
 `tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1% and no build line, that a different build with matching numbers also shows no build line, that a saved quantile changed by 2% shows one line naming both builds, the q50 and the difference, and that a damaged or out-of-range file is refused with the bad field and its allowed range and no build line. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build with no build line.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.

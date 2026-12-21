@@ -34,6 +34,17 @@ def test_web_files_have_no_outside_asset_urls():
         assert "https://cdn.jsdelivr.net" not in text, path
 
 
+def test_pipe_scene_stops_and_hides_the_offscreen_webgl_layer():
+    js = (WEB / "js" / "pipe3d.js").read_text(encoding="utf-8")
+    # On narrow screens the stage scrolls off-screen above the narrative. Keep the
+    # WebGL layer hidden and the render loop stopped until the stage is back in view.
+    assert "new IntersectionObserver" in js
+    assert "this._io.observe(container)" in js
+    assert 'this.renderer.domElement.style.display = on ? "block" : "none"' in js
+    assert "if (this._disposed || !this._visible) return;" in js
+    assert "this._io?.disconnect()" in js
+
+
 def test_local_font_and_library_files_are_served(client):
     app_html = client.get("/app").text
     assert '<link rel="stylesheet" href="/css/fonts.css">' in app_html
