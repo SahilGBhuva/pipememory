@@ -1,0 +1,332 @@
+{
+  "base": "http://127.0.0.1:8032",
+  "network_namespace": "unshare -rn network namespace with only loopback; all non-local browser requests blocked and recorded",
+  "zip": {
+    "name": "pipememory-freebuff-real-data-safety-fixes.zip",
+    "bytes": 17407454,
+    "files": 353,
+    "sha256": "259490c3a9e40badda074feeb1df6b1b543a87bebdbf43dae6b61c28983ee9ef"
+  },
+  "example_file": "/tmp/clean_lab_zip/pipememory-freebuff-real-data-safety-fixes/results/lab-a-to-lab-b-custom-case.json",
+  "started": "2026-12-21T09:18:30.554Z",
+  "widths": {
+    "390": {
+      "width": 390,
+      "height": 844,
+      "app_open": {
+        "intro": "After a wildfire, which water sample should the lab analyse next?",
+        "intro_buttons": [
+          "Take the guided demo · 7 steps",
+          "Use my own data",
+          "Explore the EPA example"
+        ],
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from real EPA lab data: day-27 forecast 1.64–5.58 mg/L (lab-soak scale: 1 mg/L = 1,000 µg/L) (90% interval, simulated) · next test: analyse the day-20 extraction. Why this test ↓",
+        "footer": "PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed.  Use old slow path (comparison only; off by default)"
+      },
+      "original": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Analysis complete · your measurements in, simulated forecasts out",
+        "scrollY": 7233,
+        "overflow_px": 0
+      },
+      "save": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-lab-to-lab-case.json",
+        "downloaded_name": "clean-lab-to-lab-case.json",
+        "bytes": 4566,
+        "sha256": "3230dd66396948483d18a618c3547bb328e688e19f68c8ac1878d92b8948182a",
+        "lines": 138,
+        "build": "80a7a8c",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 3.454,
+        "p_exceed": 0.1885,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": true,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads/390-clean-lab-to-lab-case.json"
+      },
+      "open_saved": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 886,
+        "overflow_px": 0
+      },
+      "open_example": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 886,
+        "overflow_px": 0
+      }
+    },
+    "1280": {
+      "width": 1280,
+      "height": 900,
+      "app_open": {
+        "intro": "After a wildfire, which water sample should the lab analyse next?",
+        "intro_buttons": [
+          "Take the guided demo · 7 steps",
+          "Use my own data",
+          "Explore the EPA example"
+        ],
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from real EPA lab data: day-27 forecast 1.64–5.58 mg/L (lab-soak scale: 1 mg/L = 1,000 µg/L) (90% interval, simulated) · next test: analyse the day-20 extraction. Why this test ↓",
+        "footer": "PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed.  Use old slow path (comparison only; off by default)"
+      },
+      "original": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Analysis complete · your measurements in, simulated forecasts out",
+        "scrollY": 5123,
+        "overflow_px": 0
+      },
+      "save": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-lab-to-lab-case.json",
+        "downloaded_name": "clean-lab-to-lab-case.json",
+        "bytes": 4566,
+        "sha256": "3230dd66396948483d18a618c3547bb328e688e19f68c8ac1878d92b8948182a",
+        "lines": 138,
+        "build": "80a7a8c",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 3.454,
+        "p_exceed": 0.1885,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": true,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads/1280-clean-lab-to-lab-case.json"
+      },
+      "open_saved": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 0,
+        "overflow_px": 0
+      },
+      "open_example": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 0,
+        "overflow_px": 0
+      }
+    }
+  },
+  "outsideRequests": [],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "dialogs": [],
+  "crashes": [],
+  "network": {
+    "outside_requests": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "dialogs": 0,
+    "crashes": 0
+  }
+}

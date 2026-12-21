@@ -1,6 +1,7 @@
 """Offline and lab-kit checks: local assets, no outside page requests, install note."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -107,7 +108,9 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     attribution = (ROOT / "web" / "vendor" / "README.md").read_text(encoding="utf-8")
     assert "LICENSE-three-MIT.txt" in attribution and "LICENSE-d3-ISC.txt" in attribution
     assert ".git_archival.txt export-subst" in (ROOT / ".gitattributes").read_text(encoding="utf-8")
-    assert "$Format:%H$" in (ROOT / ".git_archival.txt").read_text(encoding="utf-8")
+    archival = (ROOT / ".git_archival.txt").read_text(encoding="utf-8")
+    # A git checkout keeps the placeholders; a GitHub archive fills the commit hash.
+    assert "$Format:%H$" in archival or re.search(r"(?m)^node: [0-9a-f]{40}$", archival)
     import importlib.util
     import sys
     import types
