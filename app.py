@@ -19,6 +19,7 @@ from webapp import casefile as CF
 from webapp import report as RPT
 from webapp import selfcheck as SC
 from webapp import service as S
+from webapp import whats_new as WN
 
 # Slim serverless images may lack these in their MIME table.
 mimetypes.add_type("image/webp", ".webp")
@@ -27,6 +28,7 @@ mimetypes.add_type("text/javascript", ".js")
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 RESULTS = ROOT / "results"
+CHANGELOG = ROOT / "CHANGELOG.md"
 
 app = FastAPI(title="PIPEMEMORY", version=S.APP_VERSION, docs_url="/api/docs")
 
@@ -247,6 +249,12 @@ def health():
 @app.get("/api/selfcheck")
 def selfcheck_run():
     return SC.run_selfcheck()
+
+
+@app.get("/api/whats-new")
+def whats_new():
+    """Top section of this copy's local CHANGELOG.md; no outside request."""
+    return JSONResponse(WN.latest_section(CHANGELOG))
 
 
 @app.get("/api/meta")

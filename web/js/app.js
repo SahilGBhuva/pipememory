@@ -4,6 +4,7 @@ import * as d3 from "d3";
 import { PipeScene, contaminationColor, COLORMAP_STOPS } from "./pipe3d.js";
 import { HIST_EMPTY_TEXT, filterHistories, normalizeHistoryQuery } from "./history_filter.js";
 import { SETUP_RESTORED_TEXT, SETUP_START_FRESH_TEXT, readSavedSetup, writeSavedSetup, clearSavedSetup } from "./setup_store.js";
+import { WHATS_NEW_URL, wireWhatsNew } from "./whats_new.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -1451,6 +1452,18 @@ $("#help-close").onclick = () => {
 };
 $("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
 $("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) $("#help-dlg").close(); });
+
+// "What is new" panel: reads the top of the app's own CHANGELOG.md from this server.
+wireWhatsNew({
+  dialog: $("#whats-new-dlg"), body: $("#whats-new-body"),
+  openButton: $("#btn-whats-new"), closeButton: $("#whats-new-close"),
+  announce,
+  load: async () => {
+    const res = await fetch(WHATS_NEW_URL, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("No change list");
+    return res.json();
+  },
+});
 
 async function applyOpenedCase(c, seq = null) {
   if (typeof seq !== "number") seq = ++viewSeq;

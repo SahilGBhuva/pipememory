@@ -202,7 +202,10 @@
 <dialog id="help-dlg" class="help-dlg" aria-labelledby="help-h">
   <div class="help-head">
     <h2 id="help-h">PIPEMEMORY quick guide</h2>
-    <button class="btn" id="help-close" type="button">Close</button>
+    <div class="help-acts">
+      <button class="btn" id="btn-whats-new" type="button" aria-haspopup="dialog" aria-controls="whats-new-dlg">What is new</button>
+      <button class="btn" id="help-close" type="button">Close</button>
+    </div>
   </div>
   <div class="help-body">
     <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
@@ -236,6 +239,15 @@
         <img src="/img/help/quick-guide-compare.png" alt="Two saved cases side by side" width="794" height="600">
       </figure>
     </div>
+  </div>
+</dialog>
+<dialog id="whats-new-dlg" class="help-dlg whats-new-dlg" aria-labelledby="whats-new-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="whats-new-h">What is new</h2>
+    <button class="btn" id="whats-new-close" type="button">Close</button>
+  </div>
+  <div class="help-body" id="whats-new-body">
+    <p class="small">Loading the change list…</p>
   </div>
 </dialog>
 <div class="tip" id="tip"></div>

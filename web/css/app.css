@@ -628,3 +628,18 @@ dialog.help-dlg::backdrop { background: rgba(27,31,28,.32); }
   .top .btn { padding: 6px 7px; font-size: 11px; }
   .cases-export-status { top: calc(var(--top) + 8px); right: 10px; max-width: calc(100vw - 20px); font-size: 12px; }
 }
+
+/* "What is new" panel: plain changelog section in the same style as the Help steps. */
+dialog.whats-new-dlg { width: min(640px, calc(100vw - 28px)); }
+.help-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.help-acts .btn { flex: none; }
+.whats-new-topic { font-family: var(--serif); font-weight: 500; font-size: 22px; line-height: 1.2; margin: 2px 0 12px; color: var(--ink); letter-spacing: -.005em; }
+.whats-new-sub { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 6px; }
+.whats-new-list { margin: 0 0 12px; }
+.whats-new-empty { margin: 0; }
+@media (max-width: 760px) {
+  dialog.whats-new-dlg { width: calc(100vw - 20px); max-width: calc(100vw - 20px); }
+  .help-acts { gap: 6px; }
+  .help-acts .btn { padding: 6px 8px; font-size: 12px; }
+  .whats-new-topic { font-size: 19px; }
+}

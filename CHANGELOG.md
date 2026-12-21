@@ -4,6 +4,10 @@ Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
 
+## In-app change list
+
+- Add a small **What is new** button in the **Help** header: a plain panel shows the top section of this local `CHANGELOG.md` (no outside request), closes with **Close** or Escape, puts focus on the panel and back on the button, and announces once in the screen-reader live region; a missing or empty changelog shows "No change list in this copy."
+
 ## Docs
 
 - Point living docs to `CHANGELOG.md` for test counts, remove fixed counts and stale ZIP or build numbers, and add a small test that fails on four-digit test counts or 40-character SHAs in touched docs.
