@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from functools import lru_cache
+from html import unescape
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 import app as A
+from webapp import report as RPT
 from webapp import selfcheck as SC
 from webapp import service as S
 
@@ -237,10 +240,57 @@ def test_saved_example_file_reopens_inside_0_1_percent_on_this_build():
         assert _close(sp["eig_bits"], lp["eig_bits"])
 
 
+def _report_text(page: str) -> str:
+    body = page.split("<body", 1)[1].split("</body>", 1)[0]
+    body = re.sub(r"<script.*?</script>", " ", body, flags=re.S)
+    body = re.sub(r"<[^>]+>", " ", body)
+    return re.sub(r"\s+", " ", unescape(body)).strip()
+
+
+def test_report_for_opened_case_uses_rerun_numbers_and_names_both_builds():
+    path = ROOT / "results" / "lab-a-to-lab-b-custom-case.json"
+    raw = path.read_text(encoding="utf-8")
+    data = json.loads(raw)
+    opened = client.post("/api/case/open", json={"text": raw})
+    assert opened.status_code == 200, opened.text
+    out = opened.json()
+    r = out["results"]
+    current = SC.build_commit()
+    resp = client.post("/api/report", json={"state": r, "case_build": out["saved_build"],
+                                             "case_note": out["build_note"]})
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/html")
+    text = _report_text(resp.text)
+    # The opened case carries its inputs, scenario, quantiles, p_exceed, detection limit and full plan.
+    assert "Custom investigation" in text
+    assert "Inner radius 1.028 cm" in text and "Wall thickness 0.308 cm" in text
+    assert "Options on" in text
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        assert f"{RPT._plain_num(r['qoi']['quantiles'][key])} µg/L" in text
+    assert f"Chance of exceeding {RPT._report_num(r['qoi']['threshold'])} µg/L (p_exceed)" in text
+    assert RPT._report_detection_limit(r) in text
+    assert len(r["plan"]) == 3 and resp.text.count("<li data-rank=") == len(r["plan"])
+    for p in r["plan"]:
+        assert f"Day {RPT._report_num(p['t_start'])}:" in text
+        assert RPT._report_duration(p["tau"]) in text
+    for warning in RPT._report_warnings(r):
+        assert warning in text
+    # The foot names the build that made the case file and the build that reran and printed it.
+    assert f"PIPEMEMORY version {S.APP_VERSION}" in text
+    assert f"Made with build {current}" in text
+    assert f"Case file made with build {data['build']}" in text
+    assert f"opened and forecast rerun with build {current}" in text
+    # A saved-to-reopened difference line is carried onto the report when present.
+    note = f"Made with build {data['build']}; opened with build {current}. The q50 is 2.0% higher on this build."
+    resp2 = client.post("/api/report", json={"state": r, "case_build": out["saved_build"], "case_note": note})
+    assert resp2.status_code == 200
+    text2 = _report_text(resp2.text)
+    assert "Opened case check:" in text2 and note in text2
+
+
 def test_header_controls_and_open_is_atomic_in_static_files():
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
-    for needle in ('id="btn-save-case"', 'id="btn-open-case"', 'id="case-file"',
+    for needle in ('id="btn-save-case"', 'id="btn-report"', 'id="btn-open-case"', 'id="case-file"',
                    'id="case-save-dlg"', 'id="case-filename"', 'id="case-note"'):
         assert needle in html
     assert 'api("/api/case/save"' in js and 'api("/api/case/open"' in js

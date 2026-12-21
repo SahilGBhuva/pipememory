@@ -8,9 +8,8 @@ You do not type commands. You double-click one file.
 1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory` (green **Code** button, then **Download ZIP**). If pull request #14 is not merged yet, open `https://github.com/SahilGBhuva/pipememory/pull/14` and choose branch `freebuff/real-data-safety-fixes` in the green **Code** button. Unzip it to a simple place, such as your Desktop.
    Before the merge of pull request #14, the ZIP name is `pipememory-freebuff-real-data-safety-fixes.zip`.
    After the merge, the ZIP name is `pipememory-main.zip`.
-   The ZIP built from commit `48d5251` (before the WebGL visibility fix) is 18,875,722 bytes (18.0 MiB) and holds 362 files.
-   SHA-256: `fe9548cc1cc334f6aa5517b0591fb462277309db964ea67d82e09e516502fde5`.
-   GitHub builds the ZIP again from each new commit, so its size, file count and SHA-256 can be a little different.
+   The ZIP holds 362 files. Its short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
+   The download page shows the size and SHA-256 for the file you download.
 2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
    Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
    On macOS, open the `.pkg` file and follow the installer.
@@ -40,12 +39,12 @@ Close the black window to stop PIPEMEMORY.
 
 All fonts and chart files are inside the `web` folder. No page asks another website for a file.
 This was checked with all outside requests blocked: EPA, Custom and Field charts draw;
-**Export plan** downloads; **Print report** opens; bad input shows its refusal;
-**Check this copy** runs four cases.
+**Export plan** downloads; **Report** opens (header button next to **Save case**; **Print report** in step 3 does the same);
+bad input shows its refusal; **Check this copy** runs four cases.
 
-- [ ] System print dialog: not checked yet after **Print report** opens the report.
+- [ ] System print dialog: not checked yet after **Report** opens the report.
 
-To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line.
+To hand a case to another lab, click **Save case** in the app header, choose a clear file name, and save the one plain-text `.json` file. Send that file by email or file sharing. The other lab clicks **Open case** in the header, picks the file, and the app restores the inputs and options and runs the forecast again. The case opens with no build line when the reopened numbers match the saved numbers inside 0.1%: every quantile, `p_exceed` and every plan row. If any saved number differs by more than 0.1%, it opens with one line that names both builds and the largest difference. A damaged or out-of-range file is refused with the bad field and its allowed range, before the page changes, and shows no build line. The **Report** page works for an opened case too, and its footer names the build that made the case file and the build that reran and printed it.
 
 ## 4. If port 8000 is already used
 
@@ -69,9 +68,9 @@ PIPEMEMORY is decision support only. It does not certify water as safe.
 
 ## 6. Checks in this build
 
-The full test suite passed: 423 passed, 2 expected failures (xfailed), 1 warning.
+The full test suite passed: 425 passed, 2 expected failures (xfailed), 1 warning.
 The JavaScript syntax check passed for all 6 files in `web/js`.
 `/selfcheck` passed all 4 cases.
-The ZIP built from commit `48d5251` (before the WebGL visibility fix) holds 362 files and is 18,875,722 bytes (18.0 MiB).
-SHA-256: `fe9548cc1cc334f6aa5517b0591fb462277309db964ea67d82e09e516502fde5`.
-The full test suite also passed from an unzipped copy of that ZIP: 422 passed, 2 expected failures (xfailed), 1 warning.
+The ZIP holds 362 files. Its short build ID (the commit) is in `.git_archival.txt` inside the ZIP and in the app footer.
+The download page shows the size and SHA-256 for the file you download.
+The full test suite also passed from an unzipped copy of that ZIP: 425 passed, 2 expected failures (xfailed), 1 warning.

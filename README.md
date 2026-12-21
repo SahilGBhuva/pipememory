@@ -25,7 +25,7 @@ python3 -m venv .venv
 ```
 
 Pull request #14 adds this guide. If that pull request is not merged yet, clone its branch instead: `git clone --branch freebuff/real-data-safety-fixes --single-branch https://github.com/SahilGBhuva/pipememory.git`. After the merge, the default `main` branch has the same guide.
-**No internet needed after setup:** all fonts and chart files are local, and no page makes an outside request. For a start without a terminal, see the [lab kit install note](lab_kit/INSTALL.md).
+**No internet needed after setup:** all fonts and chart files are local, and no page makes an outside request. For a start without a terminal, see the [lab kit install note](lab_kit/INSTALL.md). To get the ZIP instead, use the GitHub **Code** button: the download page shows the size and SHA-256 for the file you download.
 Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.
 
@@ -138,9 +138,10 @@ The page shows:
 The status line calls chapter 03 "step 3".
 The three warnings are two edge-of-range warnings (D and T_exp) and the general `MODEL LIMIT` line. They do not mean model mismatch.
 The export has the same block under `## What this answer rests on` (numbers use `ug/L` in the export).
-The **Print report** button in the same step 3 block opens a clean A4 page (black text on white, no app menus) and asks the browser to print it.
-The page lists, in order: what was entered (pipe, wall, inner radius, rows with days and results, detection limits, options on), the answer (median, 90% range, unit, next test day), the block "What this answer rests on", the full warning list, the model limits, and a footer with the app version and date.
+The **Report** button in the header (next to **Save case**) and the **Print report** button in step 3 open the same clean one-page report and ask the browser to print it. The report is black text on white, with no app menus and no 3D stage, and prints on one page in A4 and Letter.
+The page lists, in order: the scenario and what was entered (pipe, wall, inner radius, rows with days and results, detection limits, options on), the answer (all five quantiles, the 90% range, `p_exceed` with its threshold, the detection limit and the next test day), the recommended sample plan with days in plain words, the block "What this answer rests on", every warning in full, the model limits, and a footer with the app version, build ID and date.
 It uses plain option names (for example "the lab-noise option") and no switch keys.
+An opened case file prints the same report; the footer names the build that made the case file and the build that reran and printed it, and shows any saved-to-reopened difference line.
 It works in EPA, Field and Custom modes; the Export plan Markdown remains available separately.
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
@@ -328,14 +329,14 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 21 December 2026: 423 passed, 2 xfailed, 1 warning in 178.73 seconds.
+Last run on 21 December 2026: 425 passed, 2 xfailed, 1 warning in 194.34 seconds.
 The JS syntax check passed.
 `tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1% and no build line, that a different build with matching numbers also shows no build line, that a saved quantile changed by 2% shows one line naming both builds, the q50 and the difference, and that a damaged or out-of-range file is refused with the bad field and its allowed range and no build line. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build with no build line.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 `tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.
 `tests/test_forecast_fast_path.py` checks the fast path against the old slow path inside 0.1% at every wait in the sweep, seed for seed, for EPA, Custom and Field. It also checks that the slow-path switch is off by default and that bad switch input is refused.
-The print-report tests check that the report text matches the screen answer, the section order, the table rows, the full warning list, plain option names without switch keys, and the report API.
+The print-report tests check that the report text matches the screen answer, the section order, the scenario, inputs with units, options on, all five quantiles, `p_exceed`, the detection limit, the full sample plan with days in plain words, every warning in full, the build ID foot, opened-case builds and difference lines, the table rows, plain option names without switch keys, and the report API. One test ties every reported forecast number to the forecast result and changes those numbers to show the report cannot drift.
 The custom-mode and API tests include bad-input checks: missing or out-of-range geometry, row order and overlap, detection-limit limits, below-limit results, very large and very small values, budget or forecast text, and the sample wait in Custom and Field (whole hours 1 to 2000, with a warning above 168 hours).
 The self-check tests compare the four fixed cases with their stored references, check the PASS lines and a forced FAIL line, check the build ID in the fail line, and check that the page script has no storage, history or address changes.
 The build ID falls back to the `.git_archival.txt` commit value that git writes into the downloaded ZIP, so an extracted copy without `.git` still shows its short commit.

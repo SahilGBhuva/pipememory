@@ -21,6 +21,7 @@ const S = {
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
+  caseBuild: null,
 };
 
 // ------------------------------------------------------------------ utils
@@ -708,7 +709,7 @@ async function runCustomOnce() {
   let res;
   try { res = await api("/api/custom/analyze", body); }
   catch (e) { C.err = e.message; renderCh2(); toast("Not analysed: " + e.message, true); return; }
-  C.res = res; C.stale = false; C.err = null; S.hist = 0; pause();
+  C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
   await renderHistList(); await loadFrames(true);
@@ -1057,15 +1058,18 @@ async function printReport() {
     return toast("The option check is still running. Try printing again in a moment.", true);
   const w = window.open("", "_blank");
   if (!w) return toast("Allow pop-ups to open the print report.", true);
+  const payload = { state: r };
+  if (S.caseBuild) { payload.case_build = S.caseBuild.saved; payload.case_note = S.caseBuild.note; }
   busy(true);
   try {
-    const res = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
+    const res = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     const html = await res.text();
     w.document.open(); w.document.write(html); w.document.close(); w.focus();
     toast("Print report opened");
   } catch (e) { try { w.close(); } catch {} toast("Report failed: " + e.message, true); } finally { busy(false); }
 }
+$("#btn-report").onclick = printReport;
 $("#ch3-diag").addEventListener("click", (e) => { if (e.target.closest("#btn-print-report")) printReport(); });
 
 async function exportPlan() {
@@ -1198,6 +1202,7 @@ async function applyOpenedCase(c) {
     C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
     C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
+  S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
   $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
   $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
   $("#mode-custom").setAttribute("aria-pressed", S.mode === "custom");
@@ -1235,13 +1240,14 @@ async function refresh() {
       S.field.res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
     }
   } catch (e) { toast(e.message, true); return; }
+  S.caseBuild = null;
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence(); await renderHistList(); await loadFrames(true);
 }
 async function setMode(m) {
   document.querySelector(".intro")?.remove();
   if (S.mode === m && R()) return;
-  S.mode = m; S.hist = 0; pause(); S.frames = null;
+  S.mode = m; S.hist = 0; S.caseBuild = null; pause(); S.frames = null;
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = m;

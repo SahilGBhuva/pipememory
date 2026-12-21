@@ -202,6 +202,12 @@ class ExportReq(BaseModel):
     state: dict[str, Any]
 
 
+class ReportReq(BaseModel):
+    state: dict[str, Any]
+    case_build: str | None = Field(default=None, max_length=64)
+    case_note: str | None = Field(default=None, max_length=800)
+
+
 class CaseSaveReq(BaseModel):
     scenario: str = Field(max_length=16)
     inputs: dict[str, Any]
@@ -390,9 +396,10 @@ def export(req: ExportReq):
 
 
 @app.post("/api/report")
-def report(req: ExportReq):
+def report(req: ReportReq):
     try:
-        page = RPT.print_report_html(req.state)
+        page = RPT.print_report_html(req.state, build=SC.build_commit(), case_build=req.case_build,
+                                     case_note=req.case_note)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report: {e}")
     return HTMLResponse(page)

@@ -5,6 +5,7 @@ labelling of user data vs simulated forecasts, and the export. Field mode must b
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 from html import unescape
@@ -20,6 +21,7 @@ from src.inference.ensemble import (WALL_CHECK_PENDING, StagnationTest, update, 
                                     weighted_quantiles)
 from src.optimization.design import Designer
 from webapp import report as RPT
+from webapp import selfcheck as SC
 from webapp import service as S
 
 OBS = [dict(t_start=0, tau=3, value=12.0, dl=0.5), dict(t_start=4, tau=1, value=None, dl=0.5),
@@ -1615,7 +1617,22 @@ def report_list_items(page: str, cls: str) -> list[str]:
     m = re.search(r'<(?:ol|ul) class="' + re.escape(cls) + r'">(.*?)</(?:ol|ul)>', page, re.S)
     assert m, cls
     return [re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", x))).strip()
-            for x in re.findall(r"<li>(.*?)</li>", m.group(1), re.S)]
+            for x in re.findall(r"<li[^>]*>(.*?)</li>", m.group(1), re.S)]
+
+
+def report_quantiles(page: str) -> dict[str, str]:
+    out = {}
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        m = re.search(r'<div data-q="' + key + r'"><dt>([^<]+)</dt><dd>([^<]+)</dd></div>', page)
+        assert m, key
+        out[key] = unescape(m.group(2)).strip()
+    return out
+
+
+def report_value(page: str, elem_id: str) -> str:
+    m = re.search(r'id="' + re.escape(elem_id) + r'".*?<dd>(.*?)</dd>', page, re.S)
+    assert m, elem_id
+    return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip()
 
 
 def _report_block_matches_screen(page: str, r: dict) -> None:
@@ -1632,19 +1649,34 @@ def _report_block_matches_screen(page: str, r: dict) -> None:
 
 def test_print_report_custom_matches_screen_answer_and_order(client):
     r = S.custom_analyze(README_ROWS, budget=3, **README_KW)
-    page = RPT.print_report_html(r, generated="2026-12-20")
+    page = RPT.print_report_html(r, generated="2026-12-20", build="abc1234")
     text = report_text(page)
     _report_block_matches_screen(page, r)
-    # Answer numbers and next test day match the screen.
+    # Scenario, answer numbers, all five quantiles, p_exceed, detection limit and the full plan match the result.
+    assert "Custom investigation" in text
     assert "Median 4.26 µg/L" in text
     assert "90% range 3.16–5.50 µg/L" in text
-    assert "Unit µg/L" in text
-    assert "Next test day: Day 50: flush on day 50, 3 d stagnation, first draw" in text
+    assert report_quantiles(page) == {
+        "q05": f"{RPT._plain_num(r['qoi']['quantiles']['q05'])} µg/L",
+        "q25": f"{RPT._plain_num(r['qoi']['quantiles']['q25'])} µg/L",
+        "q50": "4.26 µg/L",
+        "q75": f"{RPT._plain_num(r['qoi']['quantiles']['q75'])} µg/L",
+        "q95": f"{RPT._plain_num(r['qoi']['quantiles']['q95'])} µg/L",
+    }
+    assert report_value(page, "p-exceed").startswith(RPT._report_prob(r["qoi"]["p_exceed"]) + " ")
+    assert "Chance of exceeding 5 µg/L (p_exceed)" in text
+    assert report_value(page, "detection-limit") == "0.5 µg/L"
+    plan = report_list_items(page, "plan")
+    assert len(plan) == len(r["plan"]) == 3
+    assert plan[0].startswith("Day 50: flush the pipe on day 50, let the water stand for 3 days (72 hours), "
+                              "then take the first draw.")
     # Required section order.
-    heads = ["What was entered", "The answer", "What this answer rests on", "Full warning list", "Model limits"]
+    heads = ["What was entered", "The answer", "Recommended sample plan", "What this answer rests on",
+             "Full warning list", "Model limits"]
     pos = [text.index(h) for h in heads]
     assert pos == sorted(pos)
     assert text.index("PIPEMEMORY version 0.1") > pos[-1]
+    assert "Made with build abc1234" in text
     assert "Generated 2026-12-20" in text
     # Entered pipe, rows, detection limits and options.
     assert "Inner radius 1.028 cm" in text and "Wall thickness 0.308 cm" in text
@@ -1657,21 +1689,27 @@ def test_print_report_custom_matches_screen_answer_and_order(client):
         ["3", "6", "24", "no", "flush only", "–"],
         ["4", "8", "72", "yes", "9", "0.5"],
     ]
-    # Full warning list has every warning, in plain words.
+    # Full warning list has every warning, in full plain words.
     warns = report_list_items(page, "warnings")
     assert len(warns) == len(r["diagnostics"]["warnings"]) == 3
-    assert warns[0].startswith("Wall diffusivity D sits at the top edge")
-    assert warns[1].startswith("Exposure duration sits at the top edge")
-    assert warns[2].startswith("Model limit: no option adds batch exposure")
-    # Model limits and print-ready CSS.
+    assert warns[0] == ("Wall diffusivity D sits at the top edge of its modelled range (46% of weight in the outer 10%); "
+                        "the true history may lie outside the modelled range, and forecasts may be biased.")
+    assert warns[1] == ("Exposure duration sits at the top edge of its modelled range (60% of weight in the outer 10%); "
+                        "the true history may lie outside the modelled range, and forecasts may be biased.")
+    assert warns[2].startswith("Model limit: no switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall.")
+    assert ("The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall "
+            "is open to the surroundings.") in warns[2]
+    # Model limits and print-ready CSS for A4 and Letter, with no 3D stage.
     assert "Research prototype and decision-support tool" in text
     assert "benzene only" in text
-    assert "@page { size: A4;" in page and "background: #fff" in page and "color: #000" in page
-    assert "window.print()" in page
-    # API returns the report page.
+    assert "@page { size: auto;" in page and "@media print" in page
+    assert "background: #fff" in page and "color: #000" in page
+    assert "window.print()" in page and "<canvas" not in page and "three.module" not in page
+    # API returns the report page with the current build ID at the foot.
     resp = client.post("/api/report", json={"state": r})
     assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/html")
     assert "What this answer rests on" in resp.text and "PIPEMEMORY version" in resp.text
+    assert f"Made with build {SC.build_commit()}" in report_text(resp.text)
 
 
 def test_print_report_epa_fig2b_custom_real_rows():
@@ -1683,11 +1721,13 @@ def test_print_report_epa_fig2b_custom_real_rows():
     text = report_text(page)
     _report_block_matches_screen(page, r)
     assert "Median 2573 µg/L" in text and "90% range 2116–2876 µg/L" in text
-    assert "Unit µg/L" in text
-    assert "Next test day: None. No test fits before the forecast day" in text
+    assert report_quantiles(page)["q50"] == "2573 µg/L"
+    assert "No test fits before the forecast day. A new test must finish 3 days before the forecast day." in text
     assert "Inner radius 0.794 cm" in text and "Wall thickness 0.239 cm" in text
     assert "Units entered mg/L" in text
     assert "Result (mg/L)" in text and "Detection limit (mg/L)" in text
+    assert "Chance of exceeding 5 µg/L (p_exceed)" in text
+    assert report_value(page, "detection-limit") == "240 µg/L (0.24 mg/L)"
     rows = report_rows(page, "cols-custom")
     assert len(rows) == 17
     assert rows[0] == ["1", "0", "24", "yes", "14.79", "0.24"]
@@ -1695,9 +1735,9 @@ def test_print_report_epa_fig2b_custom_real_rows():
     assert "Options on none. All five option switches are off." in text
     warns = report_list_items(page, "warnings")
     assert len(warns) == len(r["diagnostics"]["warnings"]) == 5
-    assert any(w.startswith("No room for new tests") for w in warns)
-    assert any(w.startswith("Low effective sample size") for w in warns)
-    assert warns[-1].startswith("Model limit: no option adds batch exposure")
+    assert any(w.startswith("No room for new tests: no candidate test fits") for w in warns)
+    assert any(w.startswith("Only ~") and "effective physics scenarios remain; results are coarse." in w for w in warns)
+    assert warns[-1].startswith("Model limit: no switch adds batch exposure")
 
 
 def test_print_report_epa_native_and_field(client):
@@ -1706,7 +1746,7 @@ def test_print_report_epa_native_and_field(client):
     _report_block_matches_screen(page, epa)
     text = report_text(page)
     assert "Median 2.37 mg/L" in text and "90% range 1.03–3.51 mg/L" in text
-    assert "Unit mg/L" in text and "Next test day: Day 20 extraction" in text
+    assert "Units mg/L" in text and "Day 20: analyse the water extracted on day 20." in text
     assert "Observation days used 0, 1, 2, 3" in text
     assert "Options on none (this mode has no option switches)." in text
     assert report_rows(page, "cols-epa")[0] == ["0", "end of soak", "27.57", "0.24"]
@@ -1717,7 +1757,7 @@ def test_print_report_epa_native_and_field(client):
     _report_block_matches_screen(fpage, field)
     ft = report_text(fpage)
     assert "Median 3.58 µg/L" in ft and "90% range 2.21–6.26 µg/L" in ft
-    assert "Next test day: Day 12: flush on day 12, 3 d stagnation, first draw" in ft
+    assert "Day 12: flush the pipe on day 12, let the water stand for 3 days (72 hours), then take the first draw." in ft
     assert "Options on none (this mode has no option switches)." in ft
     assert report_rows(fpage, "cols-field")[0][0] == "0"
     assert client.post("/api/report", json={"state": epa}).status_code == 200
@@ -1734,9 +1774,55 @@ def test_print_report_pending_errors_and_hooks(client):
     opts = RPT._report_options_on(dict(mode="custom", wall_uncertain=True, adaptive_sigma=True,
                                        large_ensemble=True, flow_uncertain=True, flow_ramp=False))
     assert "the lab-noise option" in opts and "the wall option" in opts and "adaptive_sigma" not in opts
+    html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
+    assert html.index('id="btn-save-case"') < html.index('id="btn-report"') < html.index('id="btn-open-case"')
+    assert ">Report</button>" in html
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
-    for text in ("Print report", "btn-print-report", "/api/report", "printReport",
+    for text in ("Print report", "btn-print-report", "btn-report", "/api/report", "printReport",
+                 "case_build", "case_note", "S.caseBuild",
                  "The option check is still running. Try printing again in a moment."):
         assert text in js
     css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
     assert ".ro-head" in css and ".ro-print" in css
+
+
+def test_report_content_comes_from_forecast_numbers(client):
+    body = req(observations=README_ROWS, budget=3, **README_KW)
+    resp = client.post("/api/custom/analyze", json=body)
+    assert resp.status_code == 200, resp.text
+    r = resp.json()
+    page = client.post("/api/report", json={"state": r}).text
+    # The report page is built from the same forecast numbers the API returned.
+    q = report_quantiles(page)
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        assert q[key] == f"{RPT._plain_num(r['qoi']['quantiles'][key])} µg/L"
+    assert report_value(page, "p-exceed").startswith(RPT._report_prob(r["qoi"]["p_exceed"]) + " ")
+    assert f"Chance of exceeding {RPT._report_num(r['qoi']['threshold'])} µg/L (p_exceed)" in report_text(page)
+    assert report_value(page, "detection-limit") == RPT._report_detection_limit(r)
+    plan = report_list_items(page, "plan")
+    assert len(plan) == len(r["plan"]) == 3
+    for item, p in zip(plan, r["plan"]):
+        assert f"Day {RPT._report_num(p['t_start'])}:" in item
+        assert RPT._report_duration(p["tau"]) in item
+    assert report_list_items(page, "warnings") == RPT._report_warnings(r)
+    # Change every reported forecast number: the page must follow the result, not fixed text.
+    r2 = copy.deepcopy(r)
+    r2["qoi"]["quantiles"] = {"q05": 1.11, "q25": 2.22, "q50": 3.33, "q75": 4.44, "q95": 5.55}
+    r2["qoi"]["p_exceed"] = 0.4321
+    r2["qoi"]["threshold"] = 7
+    r2["diagnostics"]["dl"] = 1.23
+    r2["plan"] = [dict(r["plan"][0], rank=1, t_start=31, tau=2.0)]
+    r2["diagnostics"]["warnings"] = ["Test warning with full detail 42.",
+                                      "MODEL LIMIT. Test limit detail stays."]
+    page2 = RPT.print_report_html(r2, generated="2026-12-20", build="abc1234")
+    q2 = report_quantiles(page2)
+    assert q2 == {"q05": "1.11 µg/L", "q25": "2.22 µg/L", "q50": "3.33 µg/L",
+                  "q75": "4.44 µg/L", "q95": "5.55 µg/L"}
+    assert report_value(page2, "p-exceed").startswith("0.43 ")
+    assert "Chance of exceeding 7 µg/L (p_exceed)" in report_text(page2)
+    assert report_value(page2, "detection-limit") == "1.23 µg/L"
+    plan2 = report_list_items(page2, "plan")
+    assert plan2 == ["Day 31: flush the pipe on day 31, let the water stand for 2 days (48 hours), then take the first draw. Rank 1; model estimate."]
+    assert report_list_items(page2, "warnings") == ["Test warning with full detail 42.",
+                                                    "Model limit: test limit detail stays."]
+    assert "Made with build abc1234" in report_text(page2)
