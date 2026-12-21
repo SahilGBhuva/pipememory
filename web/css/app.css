@@ -536,6 +536,8 @@ dialog.case-dlg label { display: block; font-size: 13px; color: var(--ink-3); ma
 dialog.case-dlg input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--rule-2); border-radius: 8px;
   background: var(--bg-2); color: var(--ink); font-family: var(--mono); font-size: 14px; }
 dialog.case-dlg p { margin: 10px 0 16px; line-height: 1.45; }
+dialog.case-dlg input[type="file"] { padding: 7px 8px; font-family: inherit; font-size: 12.5px; }
+dialog.case-dlg #compare-msg { min-height: 18px; margin: 10px 0 12px; color: #8a2b1b; }
 dialog.case-dlg .case-dlg-row { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 760px) {
   :root { --top: 134px; }

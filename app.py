@@ -219,6 +219,16 @@ class CaseOpenReq(BaseModel):
     text: str = Field(max_length=CF.MAX_FILE_BYTES + 10_000)
 
 
+class CompareCaseReq(BaseModel):
+    name: str = Field(default="", max_length=200)
+    text: str = ""
+
+
+class CompareReq(BaseModel):
+    a: CompareCaseReq
+    b: CompareCaseReq
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -402,6 +412,12 @@ def report(req: ReportReq):
                                      case_note=req.case_note)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report: {e}")
+    return HTMLResponse(page)
+
+
+@app.post("/api/compare")
+def compare(req: CompareReq):
+    page = RPT.compare_report_html(req.a.model_dump(), req.b.model_dump(), build=SC.build_commit())
     return HTMLResponse(page)
 
 

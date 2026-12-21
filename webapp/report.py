@@ -11,8 +11,14 @@ import math
 import re
 import time
 
+from webapp import casefile as CF
 from webapp.service import (APP_VERSION, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
                             SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _plain_num, _plain_range)
+
+P_EXCEED_MISSING_REASON = (
+    "EPA lab evidence has no drinking-water threshold and uses the lab-soak mg/L scale, "
+    "so it does not give p_exceed."
+)
 
 
 def _report_units(text) -> str:
@@ -337,10 +343,13 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
                       f'{_html.escape(unit)}</dd></div>')
     rng = _plain_range(q.get("q05"), q.get("q95"))
     pe_raw = qoi.get("p_exceed")
+    pe_why = ""
     if pe_raw is None:
         pe_label = "Chance of exceeding the limit (p_exceed)"
         pe_text = "Not provided in this result."
         pe_note = ""
+        if mode == "epa":
+            pe_why = P_EXCEED_MISSING_REASON
     else:
         threshold = qoi.get("threshold")
         if threshold is None:
@@ -467,6 +476,7 @@ table.data thead { display: table-header-group; }
         <dd><span class="p-val">{_html.escape(pe_text)}</span>{_html.escape(pe_note)}</dd></div>
       <div id="detection-limit"><dt>Detection limit</dt><dd>{_html.escape(dl_text)}</dd></div>
     </dl>
+    {f'<p class="note" id="p-exceed-why">{_html.escape(pe_why)}</p>' if pe_why else ''}
     <p class="note">Simulated model output. It is not a measurement and does not certify water as safe.</p>
   </section>
   <section id="plan-section" aria-labelledby="plan-heading">
@@ -501,6 +511,469 @@ window.addEventListener("load", function () {{
   }}
 }});
 </script>
+</body>
+</html>
+'''
+
+
+# --------------------------------------------------------------------------- case comparison
+
+_COMPARE_OBJECTIVES = {
+    "qoi_var": "forecast uncertainty (qoi_var)",
+    "exceed": "chance of exceeding the threshold (exceed)",
+    "eig": "history information (eig)",
+    "history_var": "exposure history (history_var)",
+}
+
+
+def _compare_filename(obj, label: str) -> str:
+    raw = obj.get("name") if isinstance(obj, dict) else ""
+    if not raw and isinstance(obj, dict):
+        raw = obj.get("filename", "")
+    name = str(raw or "").strip().replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[\x00-\x1f]", "", name).strip()[:120]
+    return name or f"Case {label}"
+
+
+def _open_compare_case(label: str, obj, opened_build: str) -> dict:
+    obj = obj if isinstance(obj, dict) else {}
+    name = _compare_filename(obj, label)
+    text = obj.get("text", "")
+    if not isinstance(text, str):
+        text = ""
+    try:
+        case = CF.parse_case_text(text)
+        result = CF.run_case(case)
+    except ValueError as e:
+        detail = str(e)
+        if not detail.startswith(("Case file", "Field ")):
+            detail = "Case not opened. " + detail
+        return dict(label=label, name=name, ok=False, error=detail)
+    except Exception:
+        return dict(label=label, name=name, ok=False, error="Case not opened. The case could not be read.")
+    return dict(
+        label=label, name=name, ok=True, case=case, result=result,
+        saved_build=case["build"], opened_build=opened_build,
+        build_note=CF.build_note(case["build"], opened_build, case["results"], result),
+    )
+
+
+def _compare_build_line(entry: dict) -> str:
+    return (f"Case file made with build {entry['saved_build']}; "
+            f"opened and forecast rerun with build {entry['opened_build']}.")
+
+
+def _compare_stay(tau) -> str:
+    try:
+        hours = float(tau or 0) * 24.0
+    except (TypeError, ValueError):
+        return "–"
+    if abs(hours - round(hours)) < 1e-6:
+        whole = int(round(hours))
+        if whole and whole % 24 == 0:
+            days = whole // 24
+            return f"{days} day{'s' if days != 1 else ''}"
+        return f"{whole} hour{'s' if whole != 1 else ''}"
+    return f"{_report_num(hours)} hours"
+
+
+def _compare_measurement(o: dict) -> str:
+    if o.get("sampled", True) is False:
+        return "flush only"
+    if o.get("value") is None:
+        text = "ND"
+    else:
+        text = _report_num(o.get("value"))
+    if o.get("dl") is not None:
+        text += f" (DL {_report_num(o.get('dl'))})"
+    return text
+
+
+def _compare_fields(entry: dict) -> list[tuple[str, str]]:
+    case = entry["case"]
+    state = entry["result"]
+    mode = case["scenario"]
+    inp = case["inputs"]
+    opt = case["options"]
+    qoi = state.get("qoi") or {}
+    fields: list[tuple[str, str]] = [("Scenario", _SCENARIOS.get(mode, str(mode)))]
+    if mode == "epa":
+        c = state.get("case") or {}
+        points = [p for p in (state.get("points") or []) if p.get("role") == "observed"]
+        days = state.get("observed_days") or inp.get("observed_days") or []
+        stags = []
+        for p in points:
+            if p.get("day") not in days:
+                continue
+            if p.get("stagnation_days") is None:
+                stags.append("end of soak")
+            else:
+                stags.append(_compare_stay(float(p["stagnation_days"])))
+        measurements = "; ".join(
+            f"day {p.get('day')}: {_report_num(p.get('value'))}" for p in points if p.get("day") in days
+        )
+        fields += [
+            ("Units", "mg/L (lab-soak scale)"),
+            ("Pipe", f"EPA {state.get('sheet', '')}: {c.get('label', '')} (Table 1 row {c.get('row', '')})"),
+            ("Inner radius", f"{_report_num(c.get('inner_radius_cm'))} cm (measured, SI Table S1)"),
+            ("Wall thickness", f"{_report_num(c.get('wall_cm'))} cm (measured, SI Table S1)"),
+            ("Test days", "observation days " + ", ".join(str(d) for d in days)),
+            ("Stagnation per test", ", ".join(stags) if stags else "–"),
+            ("Forecast day", "Day 27 extraction"),
+            ("Sample wait", "3 days (72 hours), fixed for the day-27 extraction"),
+            ("Measurements", (measurements + " (mg/L)") if measurements else "none"),
+            ("Lab budget", f"{_report_num(state.get('budget', inp.get('budget')))} archived analyses"),
+            ("Threshold", "No threshold in this mode"),
+            ("Objective", "day-27 extraction forecast (fixed by the paper)"),
+            ("Options on", f"reveal target {'on' if opt.get('reveal_target') else 'off'}; "
+                            f"show holdout {'on' if opt.get('show_holdout') else 'off'}"),
+            ("Flush log confirmed", "not in this mode"),
+            ("Slow path", "on" if opt.get("slow_path") else "off"),
+        ]
+        return fields
+
+    geom = state.get("geometry") or {}
+    obs = state.get("observations") or []
+    unit = _report_units(state.get("units", "ug/L"))
+    if mode == "custom":
+        material = geom.get("material_label") or geom.get("material") or inp.get("material") or "polyethylene"
+        iu = _report_units(state.get("input_units", inp.get("units", "ug/L")))
+        units_text = f"Entered in {iu}; forecast in {unit}"
+        pipe = str(material)
+    else:
+        units_text = unit
+        pipe = str(geom.get("name") or inp.get("geometry") or "polyethylene pipe")
+    radius = geom.get("inner_radius_cm", inp.get("inner_radius_cm"))
+    wall = geom.get("wall_cm", inp.get("wall_cm"))
+    days = ", ".join(_report_num(o.get("t_start")) for o in obs) or "none"
+    stags = ", ".join(_compare_stay(o.get("tau")) for o in obs) or "–"
+    measurements = "; ".join(
+        f"day {_report_num(o.get('t_start'))}: {_compare_measurement(o)}" for o in obs
+    )
+    qday = state.get("forecast_day")
+    if qday is None:
+        qday = qoi.get("t_start")
+    wait_hours = state.get("forecast_stagnation_hours")
+    if wait_hours is None:
+        wait_hours = int(round(float(qoi.get("tau", 3.0)) * 24))
+    threshold = qoi.get("threshold")
+    if threshold is None:
+        threshold = (state.get("thresholds") or {}).get("federal_mcl", MCL_FED_UGL)
+    objective = state.get("objective") or inp.get("objective")
+    objective_text = _COMPARE_OBJECTIVES.get(objective, str(objective))
+    flush_key = "flush_log_confirmed" if mode == "custom" else "flush_log_ok"
+    fields += [
+        ("Units", units_text),
+        ("Pipe", pipe),
+        ("Inner radius", f"{_report_num(radius)} cm"),
+        ("Wall thickness", f"{_report_num(wall)} cm"),
+        ("Test days", days),
+        ("Stagnation per test", stags),
+        ("Forecast day", f"Day {_report_num(qday)}"),
+        ("Sample wait", _report_duration(wait_hours / 24.0)),
+        ("Measurements", (measurements + f" ({unit})") if measurements else "none"),
+        ("Lab budget", f"{_report_num(state.get('budget', inp.get('budget')))} additional tests"),
+        ("Threshold", f"{_report_num(threshold)} µg/L"),
+        ("Objective", objective_text),
+        ("Options on", _report_options_on(state)),
+        ("Flush log confirmed", "on" if opt.get(flush_key) else "off"),
+        ("Slow path", "on" if opt.get("slow_path") else "off"),
+    ]
+    return fields
+
+
+def _compare_results(entry: dict) -> list[tuple[str, str]]:
+    state = entry["result"]
+    qoi = state.get("qoi") or {}
+    q = qoi.get("quantiles") or {}
+    unit = _report_units(state.get("units", ""))
+    rows = []
+    for key, label in (("q05", "5th percentile"), ("q25", "25th percentile"), ("q50", "Median"),
+                       ("q75", "75th percentile"), ("q95", "95th percentile")):
+        rows.append((label, f"{_plain_num(q.get(key))} {unit}"))
+    pe_raw = qoi.get("p_exceed")
+    if pe_raw is None:
+        pe_text = "Not provided in this result."
+    else:
+        threshold = qoi.get("threshold")
+        if threshold is None:
+            threshold = (state.get("thresholds") or {}).get("federal_mcl")
+        pe_text = _report_prob(pe_raw) + _report_prob_note(pe_raw)
+        if threshold is not None:
+            pe_text += f" at {_report_num(threshold)} {unit}"
+    rows.append(("Chance of exceeding the threshold (p_exceed)", pe_text))
+    rows.append(("Detection limit", _report_detection_limit(state)))
+    return rows
+
+
+def compare_difference_line(a_state: dict, b_state: dict) -> str:
+    """One plain line about the two middle values (q50), computed from the numbers themselves."""
+    qa = ((a_state or {}).get("qoi") or {}).get("quantiles") or {}
+    qb = ((b_state or {}).get("qoi") or {}).get("quantiles") or {}
+    va, vb = qa.get("q50"), qb.get("q50")
+    fa, fb = _plain_num(va), _plain_num(vb)
+    unit_a = _report_units((a_state or {}).get("units", ""))
+    unit_b = _report_units((b_state or {}).get("units", ""))
+    mode_a = (a_state or {}).get("mode")
+    mode_b = (b_state or {}).get("mode")
+    if mode_a != mode_b or unit_a != unit_b:
+        if unit_a != unit_b:
+            return (f"A's middle is {fa} {unit_a} and B's is {fb} {unit_b}. The cases have different units or "
+                    "different scenarios, so the app does not treat them as a match.")
+        return (f"A's middle is {fa} {unit_a} and B's is {fb} {unit_b}. The cases have different scenarios, "
+                "so the app does not treat them as a match.")
+    try:
+        xa, xb = float(va), float(vb)
+        if not (math.isfinite(xa) and math.isfinite(xb)):
+            raise ValueError
+        if xb == 0:
+            return (f"A's middle is {fa} {unit_a} and B's is {fb} {unit_b}. "
+                    "The app cannot compute a percent change from zero.")
+        pct = 100.0 * (xa - xb) / abs(xb)
+    except (TypeError, ValueError):
+        return "The middle values are not available, so the app cannot compare them."
+    tol = CF.DIFF_TOL_PCT
+    if abs(pct) <= tol + 1e-12:
+        return f"A and B match in the middle within the {tol:g}% this app treats as a match."
+    direction = "higher" if pct > 0 else "lower"
+    return (f"A is {abs(pct):.3g}% {direction} in the middle than B. "
+            f"That is more than the {tol:g}% this app treats as a match.")
+
+
+def _compare_warnings_list(entry: dict) -> tuple[list[str], str]:
+    warnings = _report_warnings(entry["result"])
+    if not warnings:
+        return warnings, '<p class="no-warn">No warnings.</p>'
+    html_list = ('<ol class="warnings">' +
+                 "".join(f"<li>{_report_prose(w)}</li>" for w in warnings) + "</ol>")
+    return warnings, html_list
+
+
+def _compare_both_html(a: dict, b: dict) -> str:
+    fields_b = dict(_compare_fields(b))
+    input_rows = []
+    for label, va in _compare_fields(a):
+        vb = fields_b.get(label, "")
+        differs = str(va) != str(vb)
+        cls = ' class="diff" data-diff="yes"' if differs else ""
+        mark = ' <span class="diff-mark">Differs</span>' if differs else ""
+        input_rows.append(f"<tr{cls}><th>{_html.escape(label)}{mark}</th>"
+                          f"<td>{_report_prose(va)}</td><td>{_report_prose(vb)}</td></tr>")
+    results_b = dict(_compare_results(b))
+    result_rows = []
+    for label, va in _compare_results(a):
+        result_rows.append(f"<tr><th>{_html.escape(label)}</th><td>{_report_prose(va)}</td>"
+                           f"<td>{_report_prose(results_b.get(label, ''))}</td></tr>")
+
+    def header(entry):
+        return (f'<span class="case-label">Case {entry["label"]}</span>'
+                f'<span class="file-name">{_html.escape(entry["name"])}</span>'
+                f'<span class="build-inline">{_html.escape(_compare_build_line(entry))}</span>')
+
+    def short_header(entry):
+        return (f'<span class="col-tag">Case {entry["label"]}</span>'
+                f'<span class="col-name">{_html.escape(entry["name"])}</span>')
+
+    checks = "".join(
+        f'<p class="case-check" id="case-check-{entry["label"].lower()}"><b>Case {entry["label"]} opened check:</b> '
+        f'{_report_prose(entry["build_note"])}</p>'
+        for entry in (a, b) if entry.get("build_note")
+    )
+    why = ""
+    if any((entry["result"].get("qoi") or {}).get("p_exceed") is None for entry in (a, b)):
+        why = f'<p class="note" id="p-exceed-why">{_html.escape(P_EXCEED_MISSING_REASON)}</p>'
+    warns_a, list_a = _compare_warnings_list(a)
+    warns_b, list_b = _compare_warnings_list(b)
+    return f'''<section id="comparison" aria-labelledby="comparison-heading">
+    <h2 id="comparison-heading">Inputs and options</h2>
+    <table class="data inputs" id="inputs-compare">
+      <colgroup><col class="c-label"><col><col></colgroup>
+      <thead><tr><th>Input</th><th>{header(a)}</th><th>{header(b)}</th></tr></thead>
+      <tbody>{"".join(input_rows)}</tbody>
+    </table>
+    <p class="note">A row marked <span class="diff-mark">Differs</span> has a different value in Case A and Case B. Rows without the mark match.</p>
+    {checks}
+    <h2>The answer</h2>
+    <table class="data results" id="results-compare">
+      <colgroup><col class="c-result"><col><col></colgroup>
+      <thead><tr><th>Result</th><th>{short_header(a)}</th><th>{short_header(b)}</th></tr></thead>
+      <tbody>{"".join(result_rows)}</tbody>
+    </table>
+    {why}
+    <p class="note">Simulated model output. It is not a measurement and does not certify water as safe.</p>
+    <h2>Warnings</h2>
+    <div class="warning-cols">
+      <div class="warning-col" id="warnings-a">
+        <h3>Case A warnings · {_html.escape(a["name"])} ({len(warns_a)})</h3>{list_a}
+      </div>
+      <div class="warning-col" id="warnings-b">
+        <h3>Case B warnings · {_html.escape(b["name"])} ({len(warns_b)})</h3>{list_b}
+      </div>
+    </div>
+  </section>'''
+
+
+def _compare_good_card(entry: dict) -> str:
+    side = entry["label"]
+    inp_rows = "".join(
+        f"<tr><th>{_html.escape(label)}</th><td>{_report_prose(value)}</td></tr>"
+        for label, value in _compare_fields(entry)
+    )
+    res_rows = "".join(
+        f"<tr><th>{_html.escape(label)}</th><td>{_report_prose(value)}</td></tr>"
+        for label, value in _compare_results(entry)
+    )
+    warns, warn_list = _compare_warnings_list(entry)
+    why = ""
+    if (entry["result"].get("qoi") or {}).get("p_exceed") is None:
+        why = f'<p class="note" id="p-exceed-why">{_html.escape(P_EXCEED_MISSING_REASON)}</p>'
+    check = ""
+    if entry.get("build_note"):
+        check = (f'<p class="case-check"><b>Case {side} opened check:</b> '
+                 f'{_report_prose(entry["build_note"])}</p>')
+    return f'''<section class="case-col good" id="case-{side.lower()}" aria-label="Case {side}">
+      <h2>Case {side} · <span class="card-file">{_html.escape(entry["name"])}</span></h2>
+      <p class="card-build">Case file made with build <b>{_html.escape(str(entry["saved_build"]))}</b>; opened and forecast rerun with build <b>{_html.escape(str(entry["opened_build"]))}</b>.</p>
+      {check}
+      <h3>Inputs — Case {side}</h3>
+      <table class="data single inputs" id="case-{side.lower()}-inputs"><tbody>{inp_rows}</tbody></table>
+      <h3>The answer — Case {side}</h3>
+      <table class="data single results" id="case-{side.lower()}-results"><tbody>{res_rows}</tbody></table>
+      {why}
+      <p class="note">Simulated model output. It is not a measurement and does not certify water as safe.</p>
+      <h3>Warnings — Case {side} ({len(warns)})</h3>
+      <div id="warnings-{side.lower()}">{warn_list}</div>
+    </section>'''
+
+
+def _compare_refused_card(entry: dict) -> str:
+    side = entry["label"]
+    return f'''<section class="case-col refused" id="case-{side.lower()}" aria-label="Case {side} refused">
+      <h2>Case {side} · <span class="card-file">{_html.escape(entry["name"])}</span></h2>
+      <div class="refusal-box" id="refusal-{side.lower()}">
+        <p class="refusal-head"><b>Case {side} could not be opened.</b></p>
+        <p>{_report_prose(entry["error"])}</p>
+      </div>
+    </section>'''
+
+
+def _compare_footer_builds(a: dict, b: dict, opened_build: str) -> str:
+    opened = _html.escape(str(opened_build))
+    if a["ok"] and b["ok"]:
+        return (f'Case A made with build <b>{_html.escape(str(a["saved_build"]))}</b>; '
+                f'Case B made with build <b>{_html.escape(str(b["saved_build"]))}</b>; '
+                f'both forecasts rerun and this page made with build <b>{opened}</b>.')
+    if a["ok"]:
+        return (f'Case A made with build <b>{_html.escape(str(a["saved_build"]))}</b>; '
+                f'Case B was refused; this page made with build <b>{opened}</b>.')
+    if b["ok"]:
+        return (f'Case A was refused; Case B made with build <b>{_html.escape(str(b["saved_build"]))}</b>; '
+                f'this page made with build <b>{opened}</b>.')
+    return f'Case A and Case B were refused; this page made with build <b>{opened}</b>.'
+
+
+def compare_report_html(a_obj, b_obj, generated: str | None = None, version: str = APP_VERSION,
+                        build: str | None = None) -> str:
+    """Build a self-contained one-page side-by-side comparison of two saved case files."""
+    if not build:
+        from webapp.selfcheck import build_commit
+        build = build_commit()
+    build = str(build or "unknown")
+    a = _open_compare_case("A", a_obj, build)
+    b = _open_compare_case("B", b_obj, build)
+    if a["ok"] and b["ok"]:
+        line = compare_difference_line(a["result"], b["result"])
+        body = _compare_both_html(a, b)
+    else:
+        if not a["ok"] and not b["ok"]:
+            line = "Both cases could not be opened. No comparison is made."
+        elif not a["ok"]:
+            line = "Case A could not be opened. Case B is shown on its own."
+        else:
+            line = "Case B could not be opened. Case A is shown on its own."
+        cards = "".join(_compare_good_card(e) if e["ok"] else _compare_refused_card(e) for e in (a, b))
+        body = f'<section id="comparison"><div class="single-grid">{cards}</div></section>'
+    date = generated or time.strftime("%Y-%m-%d")
+    footer_builds = _compare_footer_builds(a, b, build)
+    css = """
+@page { size: auto; margin: 7mm 9mm 6mm 9mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+body { font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif; font-size: 8.3pt; line-height: 1.16; }
+.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 7mm 9mm 6mm; background: #fff; box-shadow: 0 0 0 1px #888; }
+.toolbar { text-align: right; margin: 0 0 2pt; }
+.print-btn { font: inherit; font-size: 8pt; padding: 3pt 8pt; background: #fff; color: #000; border: .8pt solid #000; border-radius: 2pt; cursor: pointer; }
+.report-head { border-bottom: 1.1pt solid #000; padding-bottom: 2pt; margin-bottom: 3pt; }
+.kicker { font-size: 6.8pt; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 .8pt; }
+h1 { font-size: 12.2pt; line-height: 1.13; margin: 0 0 1.6pt; font-weight: 700; }
+.verdict { margin: 0; font-size: 9.6pt; font-weight: 700; line-height: 1.18; }
+h2 { font-size: 9.4pt; line-height: 1.18; margin: 3pt 0 1.2pt; padding-bottom: .6pt; border-bottom: .6pt solid #555; }
+h3 { font-size: 8.6pt; line-height: 1.18; margin: 2.2pt 0 .8pt; }
+p { margin: 1.2pt 0; }
+.note { font-size: 7pt; margin: .6pt 0 1.2pt; }
+table.data { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .8pt 0; font-size: 7.6pt; }
+table.data th, table.data td { border-bottom: .5pt solid #777; padding: .6pt 2.2pt; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.11; }
+table.data thead th { border-bottom: .8pt solid #000; font-weight: 700; vertical-align: bottom; }
+table.data tr { break-inside: avoid; page-break-inside: avoid; }
+table.data thead { display: table-header-group; }
+table.inputs .c-label { width: 25%; }
+table.results .c-result { width: 31%; }
+.case-label { display: block; font-size: 6.8pt; letter-spacing: .05em; text-transform: uppercase; }
+.file-name { display: block; font-size: 9pt; font-weight: 700; line-height: 1.13; }
+.build-inline { display: block; font-size: 6.8pt; font-weight: 400; line-height: 1.13; margin-top: .5pt; }
+.col-tag { display: block; font-size: 6.6pt; letter-spacing: .05em; text-transform: uppercase; }
+.col-name { display: block; font-size: 7.8pt; font-weight: 700; line-height: 1.12; }
+tr.diff th, tr.diff td { border-top: .8pt solid #000; border-bottom: .8pt solid #000; font-weight: 600; }
+.diff-mark { display: inline-block; border: .6pt solid #000; padding: 0 2.5pt; margin-left: 3pt; font-size: 6.2pt; line-height: 1.25; text-transform: uppercase; letter-spacing: .03em; font-weight: 700; white-space: nowrap; }
+.case-check { font-size: 7.2pt; margin: .6pt 0; }
+.warning-cols, .single-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9pt; align-items: start; }
+.warning-col, .case-col { min-width: 0; }
+.warning-col h3, .case-col h3 { font-size: 7.9pt; margin: 0 0 1pt; }
+.warnings { margin: .4pt 0 0; padding-left: 12pt; font-size: 7.6pt; line-height: 1.14; }
+.warnings li { margin: 0 0 .7pt; break-inside: avoid; page-break-inside: avoid; }
+.no-warn { font-size: 7.6pt; margin: .4pt 0; }
+.case-col h2 { font-size: 8.8pt; margin-top: 0; border-bottom: .6pt solid #000; padding-bottom: .8pt; }
+.card-file { font-weight: 700; overflow-wrap: anywhere; }
+.card-build { font-size: 7pt; margin: 1pt 0 1.5pt; }
+table.data.single { font-size: 7.3pt; margin: .5pt 0 1.5pt; }
+table.data.single th { width: 36%; font-weight: 700; }
+.refusal-box { border: 1pt solid #000; padding: 5pt 6pt; font-size: 8.2pt; line-height: 1.25; }
+.refusal-head { margin: 0 0 2pt; font-size: 8.8pt; }
+.report-foot { border-top: 1pt solid #000; margin-top: 3pt; padding-top: 1.5pt; font-size: 7.2pt; line-height: 1.16; }
+.foot-row { display: flex; justify-content: space-between; gap: 8pt; }
+.build-origin { margin: .8pt 0 0; font-size: 7pt; }
+@media print {
+  html, body { background: #fff; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  .toolbar { display: none; }
+  h2, h3, .report-head { break-after: avoid; page-break-after: avoid; }
+}
+"""
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIPEMEMORY case comparison</title>
+<style>{css}</style>
+</head>
+<body>
+<main class="sheet">
+  <div class="toolbar"><button class="print-btn" type="button" onclick="window.print()">Print / Save as PDF</button></div>
+  <header class="report-head">
+    <p class="kicker">PIPEMEMORY · case comparison</p>
+    <h1>Two cases side by side</h1>
+    <p class="verdict" id="difference-line">{_report_prose(line)}</p>
+  </header>
+  {body}
+  <footer class="report-foot">
+    <div class="foot-row">
+      <span>PIPEMEMORY version {_html.escape(str(version))}</span>
+      <span>Generated {_html.escape(date)}</span>
+    </div>
+    <p class="build-origin" id="foot-builds">{footer_builds}</p>
+  </footer>
+</main>
 </body>
 </html>
 '''

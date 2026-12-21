@@ -287,11 +287,208 @@ def test_report_for_opened_case_uses_rerun_numbers_and_names_both_builds():
     assert "Opened case check:" in text2 and note in text2
 
 
+def _open_results(text: str) -> dict:
+    opened = client.post("/api/case/open", json={"text": text})
+    assert opened.status_code == 200, opened.text
+    return opened.json()["results"]
+
+
+def _diff_labels(page: str) -> list[str]:
+    return [unescape(re.sub(r"<[^>]+>", "", m)).strip()
+            for m in re.findall(r'<tr class="diff"[^>]*><th>(.*?)</th>', page, re.S)]
+
+
+def test_compare_two_good_cases_side_by_side_shows_every_field_and_marks_differences():
+    saved_a = _saved_custom_case()
+    data_b = json.loads(saved_a["text"])
+    data_b["inputs"]["forecast_day"] = 60
+    data_b["inputs"]["budget"] = 2
+    data_b["inputs"]["threshold"] = 6
+    data_b["inputs"]["observations"][0]["value"] = 13.5
+    text_b = json.dumps(data_b)
+    text_a = saved_a["text"]
+    resp = client.post("/api/compare", json={
+        "a": {"name": "north-line.json", "text": text_a},
+        "b": {"name": "south-line.json", "text": text_b},
+    })
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/html")
+    page = resp.text
+    text = _report_text(page)
+    ra, rb = _open_results(text_a), _open_results(text_b)
+    current = SC.build_commit()
+
+    # Both files, scenarios, builds and day/wait rows are shown for each case.
+    for needle in ("north-line.json", "south-line.json", "Case A", "Case B", "Custom investigation",
+                   "Test days", "Sample wait", "Forecast day", "Detection limit", "p_exceed"):
+        assert needle in text, needle
+    assert "Sample wait" in text  # one shared row label, two value columns
+    assert f"Day {RPT._report_num(data_b['inputs']['forecast_day'])}" in text
+    assert RPT._report_duration(data_b["inputs"]["forecast_stagnation_hours"] / 24.0) in text
+    assert f"build {saved_a['build']}" in text and f"build {current}" in text
+    assert f"Case A made with build {saved_a['build']}" in text
+    assert f"Case B made with build {data_b['build']}" in text
+
+    # All five quantiles, p_exceed and detection limit match the rerun results for both cases.
+    for r in (ra, rb):
+        for key in ("q05", "q25", "q50", "q75", "q95"):
+            assert f"{RPT._plain_num(r['qoi']['quantiles'][key])} µg/L" in text, key
+        assert RPT._report_detection_limit(r) in text
+        assert RPT._report_prob(r["qoi"]["p_exceed"]) + RPT._report_prob_note(r["qoi"]["p_exceed"]) in text
+    assert "Chance of exceeding the threshold (p_exceed)" in text
+
+    # Every warning is printed in full for both cases, never shortened or hidden.
+    for r in (ra, rb):
+        for w in RPT._report_warnings(r):
+            assert w in text, w
+    assert f"Case A warnings · north-line.json ({len(RPT._report_warnings(ra))})" in text
+    assert f"Case B warnings · south-line.json ({len(RPT._report_warnings(rb))})" in text
+
+    # Changed inputs are marked; unchanged inputs are not.
+    labels = _diff_labels(page)
+    for want in ("Forecast day", "Lab budget", "Threshold", "Measurements"):
+        assert any(label.startswith(want) for label in labels), (want, labels)
+    for same in ("Scenario", "Pipe", "Inner radius", "Wall thickness", "Units", "Test days",
+                 "Sample wait", "Objective", "Options on", "Slow path"):
+        assert not any(label.startswith(same) for label in labels), (same, labels)
+    assert 'class="diff-mark">Differs</span>' in page
+    assert '<tr class="diff"' in page
+
+    # The difference line is computed from the rerun middle values, not from a label.
+    qa, qb = ra["qoi"]["quantiles"]["q50"], rb["qoi"]["quantiles"]["q50"]
+    pct = 100.0 * (qa - qb) / abs(qb)
+    assert abs(pct) > RPT.CF.DIFF_TOL_PCT
+    direction = "higher" if pct > 0 else "lower"
+    expected = (f"A is {abs(pct):.3g}% {direction} in the middle than B. "
+                f"That is more than the {RPT.CF.DIFF_TOL_PCT:g}% this app treats as a match.")
+    assert f'id="difference-line">{expected}</p>' in page
+    assert "@page" in page and "@media print" in page and "window.print()" in page
+
+
+def test_compare_refuses_damaged_second_file_without_breaking_first():
+    saved = _saved_custom_case()
+    text_a = saved["text"]
+    bad_b = text_a[: len(text_a) // 2]
+    open_bad = client.post("/api/case/open", json={"text": bad_b})
+    assert open_bad.status_code == 422
+    refused_detail = open_bad.json()["detail"]
+    resp = client.post("/api/compare", json={
+        "a": {"name": "good-line.json", "text": text_a},
+        "b": {"name": "broken-line.json", "text": bad_b},
+    })
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/html")
+    page = resp.text
+    text = _report_text(page)
+    assert "Case B could not be opened. Case A is shown on its own." in text
+    assert "good-line.json" in text and "broken-line.json" in text
+    assert refused_detail in text and "damaged" in text and "JSON" in text
+    ra = _open_results(text_a)
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        assert f"{RPT._plain_num(ra['qoi']['quantiles'][key])} µg/L" in text
+    assert RPT._report_detection_limit(ra) in text
+    for w in RPT._report_warnings(ra):
+        assert w in text
+    assert f"Case A made with build {saved['build']}" in text
+    assert "Case B was refused" in text
+    assert 'id="refusal-b"' in page and 'id="case-a-results"' in page
+
+    # The reverse case: a damaged first file leaves the second case readable.
+    rev = client.post("/api/compare", json={
+        "a": {"name": "broken-line.json", "text": "{not json"},
+        "b": {"name": "good-line.json", "text": text_a},
+    })
+    assert rev.status_code == 200
+    rev_text = _report_text(rev.text)
+    assert "Case A could not be opened. Case B is shown on its own." in rev_text
+    assert "Case A was refused" in rev_text
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        assert f"{RPT._plain_num(ra['qoi']['quantiles'][key])} µg/L" in rev_text
+    assert 'id="refusal-a"' in rev.text and 'id="case-b-results"' in rev.text
+
+
+def test_compare_difference_line_comes_from_the_middle_numbers():
+    def fake(q50, mode="custom", units="ug/L"):
+        return {"mode": mode, "units": units, "qoi": {"quantiles": {"q50": q50}}}
+
+    assert RPT.compare_difference_line(fake(112.0), fake(100.0)) == (
+        "A is 12% higher in the middle than B. That is more than the 0.1% this app treats as a match.")
+    assert RPT.compare_difference_line(fake(88.0), fake(100.0)) == (
+        "A is 12% lower in the middle than B. That is more than the 0.1% this app treats as a match.")
+    assert RPT.compare_difference_line(fake(100.05), fake(100.0)) == (
+        "A and B match in the middle within the 0.1% this app treats as a match.")
+    assert RPT.compare_difference_line(fake(100.2), fake(100.0)) == (
+        "A is 0.2% higher in the middle than B. That is more than the 0.1% this app treats as a match.")
+    other = RPT.compare_difference_line(fake(112.0, units="mg/L"), fake(100.0))
+    assert "different units" in other and "higher in the middle" not in other
+    other_mode = RPT.compare_difference_line(fake(112.0, mode="field"), fake(100.0))
+    assert "different scenarios" in other_mode and "higher in the middle" not in other_mode
+
+    # End to end: two real case files that differ by a known amount get a line that matches their numbers.
+    saved = _saved_custom_case()
+    data = json.loads(saved["text"])
+    data["inputs"]["forecast_day"] = 60
+    data["inputs"]["observations"][0]["value"] = 13.5
+    resp = client.post("/api/compare", json={
+        "a": {"name": "a.json", "text": saved["text"]},
+        "b": {"name": "b.json", "text": json.dumps(data)},
+    })
+    assert resp.status_code == 200
+    ra, rb = _open_results(saved["text"]), _open_results(json.dumps(data))
+    qa, qb = ra["qoi"]["quantiles"]["q50"], rb["qoi"]["quantiles"]["q50"]
+    pct = 100.0 * (qa - qb) / abs(qb)
+    assert abs(pct) > RPT.CF.DIFF_TOL_PCT
+    direction = "higher" if pct > 0 else "lower"
+    line = (f"A is {abs(pct):.3g}% {direction} in the middle than B. "
+            f"That is more than the {RPT.CF.DIFF_TOL_PCT:g}% this app treats as a match.")
+    assert f'id="difference-line">{line}</p>' in resp.text
+    assert line in _report_text(resp.text)
+
+    # Two identical cases match in the middle.
+    same = client.post("/api/compare", json={
+        "a": {"name": "a.json", "text": saved["text"]},
+        "b": {"name": "b.json", "text": saved["text"]},
+    })
+    same_text = _report_text(same.text)
+    assert "A and B match in the middle within the 0.1% this app treats as a match." in same_text
+    assert not _diff_labels(same.text)
+
+
+def test_epa_missing_p_exceed_states_why_in_report_and_compare():
+    analyzed = client.post("/api/epa/analyze", json={"sheet": "Fig2a", "observed_days": [0, 1, 2, 3], "budget": 0})
+    assert analyzed.status_code == 200, analyzed.text
+    r = analyzed.json()
+    assert r["qoi"].get("p_exceed") is None
+    rep = client.post("/api/report", json={"state": r})
+    assert rep.status_code == 200
+    rep_text = _report_text(rep.text)
+    assert "Not provided in this result." in rep_text
+    assert RPT.P_EXCEED_MISSING_REASON in rep_text
+    saved_epa = client.post("/api/case/save", json={
+        "scenario": "epa",
+        "inputs": {"sheet": "Fig2a", "observed_days": [0, 1, 2, 3], "budget": 0},
+        "options": {"reveal_target": False, "show_holdout": False, "slow_path": False},
+        "results": r,
+    })
+    assert saved_epa.status_code == 200, saved_epa.text
+    compared = client.post("/api/compare", json={
+        "a": {"name": "epa-line.json", "text": saved_epa.json()["text"]},
+        "b": {"name": "custom-line.json", "text": _saved_custom_case()["text"]},
+    })
+    assert compared.status_code == 200
+    comp_text = _report_text(compared.text)
+    assert "Not provided in this result." in comp_text
+    assert RPT.P_EXCEED_MISSING_REASON in comp_text
+    assert "EPA lab evidence" in comp_text and "Custom investigation" in comp_text
+    assert "different units or different scenarios" in comp_text
+    assert "No threshold in this mode" in comp_text
+
+
 def test_header_controls_and_open_is_atomic_in_static_files():
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
-    for needle in ('id="btn-save-case"', 'id="btn-report"', 'id="btn-open-case"', 'id="case-file"',
-                   'id="case-save-dlg"', 'id="case-filename"', 'id="case-note"'):
+    for needle in ('id="btn-save-case"', 'id="btn-compare"', 'id="btn-report"', 'id="btn-open-case"',
+                   'id="case-file"', 'id="case-save-dlg"', 'id="case-filename"', 'id="case-note"',
+                   'id="compare-dlg"', 'id="compare-form"', 'id="compare-file-a"', 'id="compare-file-b"',
+                   'id="compare-msg"'):
         assert needle in html
     assert 'api("/api/case/save"' in js and 'api("/api/case/open"' in js
     assert "await api(\"/api/case/open\", { text })" in js
@@ -301,3 +498,9 @@ def test_header_controls_and_open_is_atomic_in_static_files():
     assert "caseNote(msg, true)" in js
     assert 'download(new Blob([res.text]' in js
     assert "State (.json)" in html  # existing export stays
+    # Compare sits beside Save case, asks for two files, and uses the compare endpoint.
+    assert html.index('id="btn-save-case"') < html.index('id="btn-compare"') < html.index('id="btn-report"')
+    assert 'id="btn-compare"' in html and ">Compare</button>" in html
+    assert '/api/compare' in js and 'compare-file-a' in js and 'compare-file-b' in js
+    assert 'window.open(' in js and 'Comparison opened' in js
+    assert 'compare-dlg' in js and 'openCompareDialog' in js

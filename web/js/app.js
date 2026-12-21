@@ -1171,6 +1171,49 @@ $("#case-save-form").onsubmit = async (e) => {
 $("#case-save-cancel").onclick = () => $("#case-save-dlg").close();
 $("#case-save-dlg").addEventListener("close", () => { $("#case-save-dlg")._payload = null; });
 
+function openCompareDialog() {
+  const dlg = $("#compare-dlg");
+  if (!dlg || typeof dlg.showModal !== "function") { toast("Compare needs a modern browser.", true); return; }
+  $("#compare-form").reset();
+  const msg = $("#compare-msg"); if (msg) msg.textContent = "";
+  dlg.showModal();
+}
+$("#btn-compare").onclick = openCompareDialog;
+$("#compare-cancel").onclick = () => $("#compare-dlg").close();
+$("#compare-dlg").addEventListener("close", () => { $("#compare-form").reset(); const m = $("#compare-msg"); if (m) m.textContent = ""; });
+$("#compare-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const fa = $("#compare-file-a").files[0], fb = $("#compare-file-b").files[0];
+  const msg = $("#compare-msg");
+  if (!fa || !fb) {
+    const text = "Choose both case files: one for Case A and one for Case B.";
+    if (msg) msg.textContent = text;
+    toast(text, true); return;
+  }
+  const w = window.open("", "_blank");
+  if (!w) { const text = "Allow pop-ups to open the comparison page."; if (msg) msg.textContent = text; toast(text, true); return; }
+  busy(true);
+  try {
+    let ta = "", tb = "";
+    try { ta = await fa.text(); } catch {}
+    try { tb = await fb.text(); } catch {}
+    const res = await fetch("/api/compare", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ a: { name: fa.name, text: ta }, b: { name: fb.name, text: tb } }),
+    });
+    if (!res.ok) { let m = res.statusText; try { m = (await res.json()).detail || m; } catch {} throw new Error(m); }
+    const html = await res.text();
+    w.document.open(); w.document.write(html); w.document.close(); w.focus();
+    $("#compare-dlg").close();
+    toast("Comparison opened");
+  } catch (err) {
+    try { w.close(); } catch {}
+    const text = "Compare failed: " + (err && err.message ? err.message : "unknown error");
+    if (msg) msg.textContent = text;
+    toast(text, true);
+  } finally { busy(false); }
+};
+
 async function applyOpenedCase(c) {
   const sc = c.scenario, inp = c.inputs, opt = c.options;
   pause();
@@ -1301,7 +1344,7 @@ $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, casePayload, applyOpenedCase };
+window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, casePayload, applyOpenedCase, openCompareDialog };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.

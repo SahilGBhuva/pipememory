@@ -30,6 +30,7 @@
   <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
   <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
   <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
+  <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
   <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
   <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
   <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden>
@@ -170,6 +171,18 @@
     <input type="text" id="case-filename" name="filename" maxlength="80" spellcheck="false" autocomplete="off">
     <p class="small">One plain text file. It holds the scenario, every input, every option that was on, the results, the version and the build ID. Send it to another lab; they use Open case.</p>
     <div class="case-dlg-row"><button type="button" class="btn" id="case-save-cancel">Cancel</button><button type="submit" class="btn primary" id="case-save-ok">Save file</button></div>
+  </form>
+</dialog>
+<dialog id="compare-dlg" class="case-dlg compare-dlg" aria-labelledby="compare-h">
+  <form id="compare-form">
+    <h3 id="compare-h">Compare two cases</h3>
+    <p class="small">Choose two saved case files. Each file is checked with the same rules as Open case. The comparison opens in a new tab.</p>
+    <label for="compare-file-a">Case A file</label>
+    <input type="file" id="compare-file-a" accept=".json,.txt,application/json,text/plain">
+    <label for="compare-file-b">Case B file</label>
+    <input type="file" id="compare-file-b" accept=".json,.txt,application/json,text/plain">
+    <p class="small" id="compare-msg" role="status"></p>
+    <div class="case-dlg-row"><button type="button" class="btn" id="compare-cancel">Cancel</button><button type="submit" class="btn primary" id="compare-ok">Compare</button></div>
   </form>
 </dialog>
 <div class="tip" id="tip"></div>
