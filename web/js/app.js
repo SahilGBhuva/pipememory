@@ -1503,6 +1503,46 @@ async function applyOpenedCase(c, seq = null) {
   toast("Case opened. The forecast was rerun.");
   return true;
 }
+function casesExportLine(exported, skipped) {
+  return `${exported} case${exported === 1 ? "" : "s"} exported, ${skipped} skipped`;
+}
+function showCasesExportStatus(text) {
+  const el = $("#cases-export-status");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+$("#btn-export-cases").onclick = () => { $("#cases-files").value = ""; $("#cases-files").click(); };
+$("#cases-files").onchange = async (e) => {
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  if (!files.length) return;
+  showCasesExportStatus("");
+  busy(true);
+  try {
+    const cases = [];
+    for (const f of files) {
+      let text = "";
+      try { text = await f.text(); } catch {}
+      cases.push({ name: f.name, text, saved_at: new Date(f.lastModified || Date.now()).toISOString() });
+    }
+    const res = await fetch("/api/cases/export", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cases }),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    const csv = await res.text();
+    const exported = Number(res.headers.get("X-Cases-Exported") || 0);
+    const skipped = Number(res.headers.get("X-Cases-Skipped") || 0);
+    download(new Blob([csv], { type: "text/csv;charset=utf-8" }), "pipememory_saved_cases.csv");
+    const line = casesExportLine(exported, skipped);
+    showCasesExportStatus(line);
+    toast(line, skipped > 0);
+  } catch (err) {
+    const msg = "Export failed: " + (err && err.message ? err.message : "unknown error");
+    showCasesExportStatus(msg);
+    toast(msg, true);
+  } finally { busy(false); }
+};
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;

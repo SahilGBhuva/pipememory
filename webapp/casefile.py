@@ -8,9 +8,12 @@ A case file is one readable JSON document:
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import math
 import re
+from datetime import datetime, timezone
 
 from webapp import service as S
 from webapp.selfcheck import build_commit
@@ -309,23 +312,26 @@ def results_summary(result: dict) -> dict:
     return summary
 
 
-def make_case(scenario, inputs, options, results, version, build) -> dict:
+def make_case(scenario, inputs, options, results, version, build, saved_at=None) -> dict:
     clean_inputs, clean_options = validate_parts(scenario, inputs, options)
     summary = results_summary(results)
+    if not isinstance(saved_at, str) or not saved_at.strip():
+        saved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "format": CASE_FORMAT,
         "format_version": CASE_FORMAT_VERSION,
         "scenario": scenario,
         "version": version,
         "build": build,
+        "saved_at": saved_at.strip()[:64],
         "inputs": clean_inputs,
         "options": clean_options,
         "results": summary,
     }
 
 
-def save_text(scenario, inputs, options, results, version, build) -> str:
-    case = make_case(scenario, inputs, options, results, version, build)
+def save_text(scenario, inputs, options, results, version, build, saved_at=None) -> str:
+    case = make_case(scenario, inputs, options, results, version, build, saved_at=saved_at)
     return json.dumps(case, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -360,7 +366,12 @@ def parse_case_text(text: str) -> dict:
         _fail("Field results is missing; it must hold the saved forecast.")
     clean_inputs, clean_options = validate_parts(scenario, data["inputs"], data["options"])
     summary = _validate_results(data["results"])
-    return {
+    saved_at = data.get("saved_at")
+    if saved_at is not None:
+        if not isinstance(saved_at, str) or len(saved_at) > 64:
+            _fail(f"Field saved_at must be text of at most 64 characters; got {_show(saved_at)}.")
+        saved_at = saved_at.strip()
+    out = {
         "format": CASE_FORMAT,
         "format_version": CASE_FORMAT_VERSION,
         "scenario": scenario,
@@ -370,6 +381,135 @@ def parse_case_text(text: str) -> dict:
         "options": clean_options,
         "results": summary,
     }
+    if saved_at:
+        out["saved_at"] = saved_at
+    return out
+
+
+CSV_COLUMNS = (
+    "case_name", "pipe_material", "inner_radius_cm", "wall_thickness_cm", "detection_limit", "unit",
+    "sample_days_count", "budget", "forecast_day", "sample_wait_hours",
+    "fit_q05", "fit_q25", "fit_q50", "fit_q75", "fit_q95",
+    "forecast_low", "forecast_high", "status", "saved_at",
+)
+
+
+def _csv_name(raw, index: int) -> str:
+    name = str(raw or "").strip().replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[\x00-\x1f]", "", name).strip()[:200]
+    return name or f"Case {index}"
+
+
+def _csv_num(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float)) and math.isfinite(value):
+        number = float(value)
+        if number.is_integer():
+            return str(int(number))
+        return format(number, ".10g")
+    return str(value)
+
+
+def _case_status(results: dict) -> str:
+    diagnostics = results.get("diagnostics") or {}
+    if diagnostics.get("mismatch") or diagnostics.get("flow_blocked") or diagnostics.get("options_not_used"):
+        return "warning"
+    return "pass"
+
+
+def _csv_row(name: str, case: dict, saved_at_fallback=None) -> dict:
+    scenario = case["scenario"]
+    inputs, results = case["inputs"], case["results"]
+    qoi = results["qoi"]
+    quantiles = qoi["quantiles"]
+    diagnostics = results.get("diagnostics") or {}
+    forecast_day = None
+    wait_hours = inputs.get("forecast_stagnation_hours")
+    if scenario == "epa":
+        meta = S.epa_case(inputs["sheet"])
+        material = meta.get("material", "")
+        radius = meta.get("inner_radius_cm")
+        wall = meta.get("wall_cm")
+        sample_days = len(inputs.get("observed_days") or [])
+        forecast_day = qoi.get("day")
+    else:
+        radius = inputs.get("inner_radius_cm")
+        wall = inputs.get("wall_cm")
+        if scenario == "field":
+            geometry = inputs.get("geometry", "")
+            preset = S.GEOMETRY_PRESETS.get(geometry)
+            if preset:
+                radius, wall = preset
+            material = "PEX" if "PEX" in geometry.upper() else ("HDPE" if "HDPE" in geometry.upper() else geometry)
+        else:
+            material = inputs.get("material", "")
+        sample_days = len(inputs.get("observations") or [])
+        forecast_day = inputs.get("forecast_day")
+    if forecast_day is None:
+        forecast_day = qoi.get("t_start")
+    if forecast_day is None:
+        forecast_day = qoi.get("day")
+    if forecast_day is None and scenario == "epa":
+        forecast_day = 27
+    if wait_hours is None:
+        wait_hours = results.get("forecast_stagnation_hours")
+    if wait_hours is None:
+        wait_hours = qoi.get("stagnation_hours")
+    if wait_hours is None and qoi.get("tau") is not None:
+        wait_hours = round(float(qoi["tau"]) * 24.0, 6)
+    if wait_hours is None and scenario == "epa":
+        wait_hours = 72
+    detection_limit = diagnostics.get("dl")
+    if detection_limit is None:
+        sampled_dl = [o.get("dl") for o in (inputs.get("observations") or [])
+                      if o.get("sampled", True) is not False and o.get("dl") is not None]
+        detection_limit = sampled_dl[-1] if sampled_dl else None
+    saved_at = case.get("saved_at") or saved_at_fallback or ""
+    saved_at = str(saved_at).strip()[:64] if saved_at else ""
+    return {
+        "case_name": name,
+        "pipe_material": material,
+        "inner_radius_cm": _csv_num(radius),
+        "wall_thickness_cm": _csv_num(wall),
+        "detection_limit": _csv_num(detection_limit),
+        "unit": results.get("units") or ("mg/L" if scenario == "epa" else "µg/L"),
+        "sample_days_count": _csv_num(sample_days),
+        "budget": _csv_num(inputs.get("budget")),
+        "forecast_day": _csv_num(forecast_day),
+        "sample_wait_hours": _csv_num(wait_hours),
+        "fit_q05": _csv_num(quantiles.get("q05")),
+        "fit_q25": _csv_num(quantiles.get("q25")),
+        "fit_q50": _csv_num(quantiles.get("q50")),
+        "fit_q75": _csv_num(quantiles.get("q75")),
+        "fit_q95": _csv_num(quantiles.get("q95")),
+        "forecast_low": _csv_num(quantiles.get("q05")),
+        "forecast_high": _csv_num(quantiles.get("q95")),
+        "status": _case_status(results),
+        "saved_at": saved_at,
+    }
+
+
+def export_cases_csv(entries) -> tuple[str, int, int]:
+    """One CSV row per valid saved case; invalid entries are counted and left out."""
+    rows, skipped = [], 0
+    for index, entry in enumerate(entries or [], start=1):
+        if not isinstance(entry, dict):
+            skipped += 1
+            continue
+        try:
+            name = _csv_name(entry.get("name"), index)
+            case = parse_case_text(entry.get("text", ""))
+            rows.append(_csv_row(name, case, entry.get("saved_at")))
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+            skipped += 1
+    buf = io.StringIO(newline="")
+    writer = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue(), len(rows), skipped
 
 
 DIFF_TOL_PCT = 0.1

@@ -615,3 +615,16 @@ dialog.help-dlg::backdrop { background: rgba(27,31,28,.32); }
   .top { gap: 8px; padding-left: 16px; padding-right: 10px; }
   .top .btn { padding-left: 11px; padding-right: 11px; }
 }
+/* Keep Export all cases beside Save case and Open case without pushing the header wide. */
+@media (min-width: 761px) and (max-width: 1600px) {
+  .top { gap: 6px; }
+  .top .btn { padding-left: 8px; padding-right: 8px; }
+}
+.cases-export-status { position: fixed; top: calc(var(--top) + 10px); right: 18px; z-index: 39;
+  max-width: min(380px, calc(100vw - 36px)); padding: 6px 12px; border: 1px solid var(--rule-2); border-radius: 999px;
+  background: var(--bg); color: var(--ink); font-size: 12.5px; box-shadow: 0 6px 18px rgba(23,27,25,.12); }
+.cases-export-status[hidden] { display: none; }
+@media (max-width: 760px) {
+  .top .btn { padding: 6px 7px; font-size: 11px; }
+  .cases-export-status { top: calc(var(--top) + 8px); right: 10px; max-width: calc(100vw - 20px); font-size: 12px; }
+}

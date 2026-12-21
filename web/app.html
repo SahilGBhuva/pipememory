@@ -36,8 +36,11 @@
   <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
   <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
   <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden>
+  <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
+  <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden>
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
+<div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" hidden></div>
 
 <main class="layout">
   <section class="instrument" aria-label="Pipe instrument">
@@ -211,7 +214,7 @@
       <li>Press <strong>Run analysis</strong>, or press Enter in a field. Read the answer box: the forecast range in µg/L and the next test to run. Treat any forecast marked <strong>model mismatch</strong> with caution.</li>
       <li>Press <strong>Save case</strong>, enter a file name and press <strong>Save file</strong>. Keep the saved <code>.json</code> file: it holds the inputs, results and build.</li>
       <li>Press <strong>Report</strong> to open the one-page report. Print it or save it as a PDF from your browser's print dialog.</li>
-      <li>Press <strong>Open case</strong> and choose a saved <code>.json</code> file. Check the note above the answer box (for example, <strong>Case opened: case-a.json</strong>) and the rerun forecast.</li>
+      <li>Press <strong>Open case</strong> and choose a saved <code>.json</code> file. Check the note above the answer box (for example, <strong>Case opened: case-a.json</strong>) and the rerun forecast. Press <strong>Export all cases</strong> to pick saved <code>.json</code> case files and download one CSV summary; invalid files are skipped and counted under the button.</li>
       <li>Press <strong>Compare</strong>, choose <strong>Case A file</strong> and <strong>Case B file</strong>, then press <strong>Compare</strong>. Read the comparison page: rows marked <strong>Differs</strong> changed between the cases, and the top line states the difference.</li>
       <li>Type <code>9</code> in <strong>Inner radius</strong> to see a refusal. See the field turn red, <strong>Run analysis</strong> disable, and the message give the accepted range (0.3–3 cm). Open a damaged file to see the refusal note near the top of chapter 01.</li>
     </ol>

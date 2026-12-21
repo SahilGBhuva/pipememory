@@ -229,6 +229,16 @@ class CompareReq(BaseModel):
     b: CompareCaseReq
 
 
+class ExportCaseReq(BaseModel):
+    name: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=CF.MAX_FILE_BYTES + 10_000)
+    saved_at: str | None = Field(default=None, max_length=64)
+
+
+class ExportCasesReq(BaseModel):
+    cases: list[ExportCaseReq] = Field(default_factory=list, max_length=100)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -271,6 +281,16 @@ def case_save(req: CaseSaveReq):
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return dict(text=text, filename=f"pipememory-{req.scenario}-case.json", version=S.APP_VERSION, build=build)
+
+
+@app.post("/api/cases/export")
+def cases_export(req: ExportCasesReq):
+    text, exported, skipped = CF.export_cases_csv([c.model_dump() for c in req.cases])
+    return PlainTextResponse(text, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": 'attachment; filename="pipememory_saved_cases.csv"',
+        "X-Cases-Exported": str(exported),
+        "X-Cases-Skipped": str(skipped),
+    })
 
 
 @app.post("/api/case/open")
