@@ -43,8 +43,9 @@ This was checked with all outside requests blocked: EPA, Custom and Field charts
 bad input shows its refusal; **Check this copy** runs four cases.
 
 A fresh copy unzipped from the download ZIP into an empty folder was checked with the network cut.
-The app started from that folder, ran the Custom example, opened **Help** with all four pictures loaded,
-saved a case, reopened the saved case and the example case, and opened the **Report** preview.
+The app started from that folder, ran the Custom example, saved two cases, used **Export all cases**
+and opened the CSV, opened **Help** with all four pictures loaded, pressed **What is new** and closed it,
+reopened the saved case and the example case, and opened the **Report** preview.
 It made no outside requests and showed no console errors.
 
 - [ ] System print dialog: not checked yet after **Report** opens the report.
