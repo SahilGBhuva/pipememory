@@ -17,14 +17,14 @@ You need Python 3.12 and `git`.
 The commands below use the virtual-environment path for Linux and macOS.
 
 ```bash
-git clone --branch freebuff/real-data-safety-fixes --single-branch https://github.com/SahilGBhuva/pipememory.git
+git clone https://github.com/SahilGBhuva/pipememory.git
 cd pipememory
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m uvicorn app:app --port 8010
 ```
 
-This branch is the source of pull request #14. The repository's default `main` branch does not yet have this guide.
+Pull request #14 adds this guide. If that pull request is not merged yet, clone its branch instead: `git clone --branch freebuff/real-data-safety-fixes --single-branch https://github.com/SahilGBhuva/pipememory.git`. After the merge, the default `main` branch has the same guide.
 **No internet needed after setup:** all fonts and chart files are local, and no page makes an outside request. For a start without a terminal, see the [lab kit install note](lab_kit/INSTALL.md).
 Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.
@@ -328,9 +328,9 @@ for f in web/js/*.js; do node --check "$f"; done
 ```
 
 The full suite takes about 3 minutes.
-Last run on 20 December 2026: 419 passed, 2 xfailed, 1 warning in 176.91 seconds.
+Last run on 21 December 2026: 420 passed, 2 xfailed, 1 warning in 181.07 seconds.
 The JS syntax check passed.
-`tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1%, that a different build opens with its short note, and that a damaged or out-of-range file is refused with the bad field and its allowed range.
+`tests/test_case_file.py` checks that a saved case reopens with the same numbers inside 0.1%, that a different build opens with its short note, and that a damaged or out-of-range file is refused with the bad field and its allowed range. It also opens the saved example file `results/lab-a-to-lab-b-custom-case.json` and checks that its numbers come back inside 0.1% on this build.
 The independent finite-difference check is in `tests/test_independent_fd_check.py`.
 It prints the convergence table for halving both steps twice and compares the app forecast with a plain solver on synthetic thin-wall, thick-wall, short-exposure (5-day) and long-stagnation cases. It also compares the long-stagnation case at 72 h and 336 h, and sweeps 24, 72, 168, 336, 720 and 2000 h on all four cases against the plain solver for the same wait.
 `tests/test_long_wait_median_study.py` holds the long-wait finding: the app physics at the true values matches the plain solver at 2000 h, seed 0 is a low draw, the median over 20 seeds is not low, and the larger history ensemble option moves seed 0 closer to the plain answer.

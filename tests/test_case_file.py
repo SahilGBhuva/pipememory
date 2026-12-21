@@ -171,6 +171,37 @@ def test_damaged_or_out_of_range_file_is_refused_with_field_and_range():
     assert "format" in bad.json()["detail"] and "pipememory-case" in bad.json()["detail"]
 
 
+def test_saved_example_file_reopens_inside_0_1_percent_on_this_build():
+    path = ROOT / "results" / "lab-a-to-lab-b-custom-case.json"
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    assert data["format"] == "pipememory-case" and data["format_version"] == 1
+    assert data["scenario"] == "custom"
+    assert data["version"] == S.APP_VERSION
+    opened = client.post("/api/case/open", json={"text": text})
+    assert opened.status_code == 200, opened.text
+    out = opened.json()
+    current = SC.build_commit()
+    assert out["saved_build"] == data["build"] and out["opened_build"] == current
+    expected_note = None if data["build"].lower() == current.lower() else (
+        f"Made with build {data['build']}; opened with build {current}.")
+    assert out["build_note"] == expected_note
+    assert out["inputs"] == data["inputs"]
+    assert out["options"] == data["options"]
+    saved_q = data["results"]["qoi"]["quantiles"]
+    live_q = out["results"]["qoi"]["quantiles"]
+    for key in ("q05", "q25", "q50", "q75", "q95"):
+        assert _close(saved_q[key], live_q[key]), (key, saved_q[key], live_q[key])
+    assert _close(data["results"]["qoi"]["p_exceed"], out["results"]["qoi"]["p_exceed"])
+    saved_plan, live_plan = data["results"]["plan"], out["results"]["plan"]
+    assert len(saved_plan) == len(live_plan) == 3
+    for sp, lp in zip(saved_plan, live_plan):
+        assert sp["rank"] == lp["rank"]
+        assert sp["t_start"] == lp["t_start"] and sp["tau"] == lp["tau"]
+        assert _close(sp["reduction"], lp["reduction"])
+        assert _close(sp["eig_bits"], lp["eig_bits"])
+
+
 def test_header_controls_and_open_is_atomic_in_static_files():
     html = (ROOT / "web" / "app.html").read_text(encoding="utf-8")
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")

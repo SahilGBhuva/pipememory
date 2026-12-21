@@ -78,8 +78,11 @@ def test_lab_kit_and_readme_install_note(monkeypatch, capsys):
     assert "no internet" in low
     assert "8000" in note and "8010" in note
     assert "double-click" in low
+    assert "https://github.com/SahilGBhuva/pipememory" in note
+    assert "If pull request #14 is not merged yet" in note
     assert "https://github.com/SahilGBhuva/pipememory/pull/14" in note
-    assert "will move to `main` after the merge" in note
+    assert "branch `freebuff/real-data-safety-fixes`" in note
+    assert "will move to `main` after the merge" not in note
     assert "extracted PIPEMEMORY folder (its name starts with `pipememory-`)" in note
     assert "python3.12 lab_kit/run_local.py" in note and "py -3.12 lab_kit\\run_local.py" in note
     assert "- [ ] System print dialog: not checked yet" in note

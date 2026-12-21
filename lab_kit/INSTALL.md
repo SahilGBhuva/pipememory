@@ -5,7 +5,7 @@ You do not type commands. You double-click one file.
 
 ## 1. What to download
 
-1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory/pull/14` (green **Code** button, then **Download ZIP**, branch `freebuff/real-data-safety-fixes`); this link will move to `main` after the merge. Unzip it to a simple place, such as your Desktop.
+1. **PIPEMEMORY**: download the ZIP from `https://github.com/SahilGBhuva/pipememory` (green **Code** button, then **Download ZIP**). If pull request #14 is not merged yet, open `https://github.com/SahilGBhuva/pipememory/pull/14` and choose branch `freebuff/real-data-safety-fixes` in the green **Code** button. Unzip it to a simple place, such as your Desktop.
 2. **Python 3.12**: open `https://www.python.org/downloads/` and download Python 3.12.
    Run the installer. On Windows, tick **Add python.exe to PATH** on the first screen.
    On macOS, open the `.pkg` file and follow the installer.

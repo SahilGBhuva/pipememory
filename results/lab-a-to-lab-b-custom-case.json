@@ -3,7 +3,7 @@
   "format_version": 1,
   "scenario": "custom",
   "version": "0.1",
-  "build": "7cdb84d",
+  "build": "647021f",
   "inputs": {
     "units": "ug/L",
     "material": "HDPE",
@@ -62,8 +62,8 @@
     "mode": "custom",
     "units": "ug/L",
     "qoi": {
-      "t_start": 57,
-      "tau": 3,
+      "t_start": 57.0,
+      "tau": 3.0,
       "stagnation_hours": 72,
       "label": "day-57 forecast; How long the water stands before you take the sample: 72 hours; first draw on day 60",
       "quantiles": {
@@ -78,15 +78,15 @@
         "q25": 0.02432,
         "q50": 1.433,
         "q75": 84.2,
-        "q95": 2416
+        "q95": 2416.0
       },
       "p_exceed": 0.1885,
-      "threshold": 5
+      "threshold": 5.0
     },
     "plan": [
       {
         "rank": 1,
-        "t_start": 47,
+        "t_start": 47.0,
         "tau": 0.3333333333333333,
         "reduction": 0.0628,
         "expected_objective_after": 0.1093,
@@ -95,8 +95,8 @@
       },
       {
         "rank": 2,
-        "t_start": 53,
-        "tau": 1,
+        "t_start": 53.0,
+        "tau": 1.0,
         "reduction": 0.03487,
         "expected_objective_after": 0.08174,
         "eig_bits": 0.4145,
@@ -104,8 +104,8 @@
       },
       {
         "rank": 3,
-        "t_start": 50,
-        "tau": 2,
+        "t_start": 50.0,
+        "tau": 2.0,
         "reduction": 0.01728,
         "expected_objective_after": 0.06423,
         "eig_bits": 0.3676,
@@ -115,7 +115,7 @@
     "diagnostics": {
       "n_obs": 3,
       "ess": 222.3,
-      "ess_grid": 1338,
+      "ess_grid": 1338.0,
       "n_scenarios": 27000,
       "n_phys": 300,
       "n_conc": 90,
