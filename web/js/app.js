@@ -19,6 +19,7 @@ import { wireResultChart } from "./result_chart.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
+import { wireRunStatus } from "./run_status.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -78,6 +79,64 @@ function announce(text) {
 function announceCutCheck(check) {
   const cut = dataCheckCutAnnouncement(check);
   if (cut) setTimeout(() => announce(cut), 700);
+}
+
+// One active run at a time. The working line appears only after 1 s, and CANCEL aborts the request.
+let activeRun = null;
+function runButtonFor(mode) {
+  return mode === "custom" ? $("#cu-run") : mode === "field" ? $("#rerun") : null;
+}
+function runStatusNodes(button) {
+  if (!button || !button.parentElement) return { button: null, working: null, cancel: null, reason: null, cancelled: null };
+  const host = button.parentElement;
+  let box = host.querySelector(".run-status");
+  if (!box) {
+    box = document.createElement("span");
+    box.className = "run-status";
+    box.innerHTML = `<span class="run-working" id="run-working" hidden></span><button class="btn run-cancel" id="run-cancel" type="button" hidden>CANCEL</button><span class="run-reason" id="run-reason" hidden></span><span class="run-cancelled" id="run-cancelled" hidden></span>`;
+    host.appendChild(box);
+  }
+  return {
+    button,
+    working: box.querySelector("#run-working"),
+    cancel: box.querySelector("#run-cancel"),
+    reason: box.querySelector("#run-reason"),
+    cancelled: box.querySelector("#run-cancelled"),
+  };
+}
+function beginRun(mode) {
+  if (activeRun) { activeRun.status.repeat(); return null; }
+  const button = runButtonFor(mode);
+  const nodes = button ? runStatusNodes(button) : { button: null, working: null, cancel: null, reason: null, cancelled: null };
+  const controller = new AbortController();
+  const run = { mode, controller, cancelled: false, status: null };
+  run.status = wireRunStatus({
+    ...nodes,
+    announce,
+    onCancel: () => {
+      run.cancelled = true;
+      if (activeRun === run) activeRun = null;
+      if (mode === "field") S.field.pending = false;
+      controller.abort();
+    },
+  });
+  activeRun = run;
+  run.status.start();
+  return run;
+}
+function finishRun(run) {
+  if (!run) return;
+  if (activeRun === run) activeRun = null;
+  try { run.status.finish(); } catch {}
+}
+function abortActiveRunSilently() {
+  const run = activeRun;
+  if (!run) return;
+  activeRun = null;
+  run.cancelled = true;
+  try { run.controller.abort(); } catch {}
+  try { run.status.finish(); } catch {}
+  if (run.mode === "field") S.field.pending = false;
 }
 async function copyPlainText(text) {
   if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
@@ -148,10 +207,12 @@ function startFreshCustom() {
   toast("Start fresh. Form reset to its starting values.");
   $("#cu-example")?.focus({ preventScroll: true });
 }
-async function api(path, body) {
+async function api(path, body, opts = {}) {
   busy(true);
   try {
-    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const init = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    if (opts && opts.signal) init.signal = opts.signal;
+    const r = await fetch(path, init);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail || r.statusText));
     return j;
@@ -494,6 +555,7 @@ function renderFieldRows(tbody, obs, token) {
   });
 }
 function renderCh2() {
+  if (activeRun) abortActiveRunSilently();
   const r = R(), body = $("#ch2-body");
   if (S.mode === "epa") {
     $("#ch2-title").textContent = "Real EPA measurements, deliberately sparse.";
@@ -801,7 +863,11 @@ function syncObjectiveLabels() {
 function updateRunState() {
   if (S.mode !== "custom" || !$("#cu-run")) return;
   const C = S.custom, L = S.meta.custom.limits, P = customProblems();
-  $("#cu-run").disabled = P.length > 0;
+  const btn = $("#cu-run");
+  btn.disabled = P.length > 0;
+  const running = !!activeRun && activeRun.mode === "custom";
+  if (running) { btn.classList.add("is-running"); btn.setAttribute("aria-busy", "true"); }
+  else { btn.classList.remove("is-running"); btn.removeAttribute("aria-busy"); }
   $("#cu-why").textContent = P.length ? (P.length > 1 ? `Still needed: ${P.join(" · ")}` : P[0]) : "Ready. The analysis takes a few seconds.";
   const badNum = (raw, lo, hi, whole = false) => { const s = String(raw ?? "").trim(); if (s === "") return false; const x = +s; return !isFinite(x) || x < lo || x > hi || (whole && !Number.isInteger(x)); };
   const checks = [["#cu-ra", badNum(C.ra, ...L.inner_radius_cm)], ["#cu-wall", badNum(C.wall, ...L.wall_cm)],
@@ -1011,6 +1077,7 @@ $("#ch2-body")?.addEventListener("click", (e) => {
   if (S.mode === "custom" && e.target?.closest?.("#cu-sample-reset")) { e.preventDefault(); resetSampleCase(); }
 });
 async function useLargerEnsemble() {
+  if (activeRun) { activeRun.status.repeat(); return; }
   const C = S.custom;
   C.largeEns = true;
   const cb = $("#cu-largeens"); if (cb) cb.checked = true;
@@ -1020,6 +1087,7 @@ async function useLargerEnsemble() {
   await runCustom();
 }
 async function runCustom(seq = null) {
+  if (activeRun) { activeRun.status.repeat(); return false; }
   if (typeof seq !== "number") seq = ++viewSeq;
   const m = S.mode;
   if (seq !== viewSeq || m !== "custom") return false;
@@ -1028,13 +1096,19 @@ async function runCustom(seq = null) {
   announce("Run started");
   const body = buildCustomRequest();
   const id = ++C.wallCheckSeq;
+  const run = beginRun("custom");
+  if (!run) return false;
   let res;
-  try { res = await api("/api/custom/analyze", body); }
+  try { res = await api("/api/custom/analyze", body, { signal: run.controller.signal }); }
   catch (e) {
+    if (run.cancelled) return false;
+    finishRun(run);
     if (seq !== viewSeq || S.mode !== m) return false;
     C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); methodsNote?.refresh(); resultChart?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
   }
-  if (seq !== viewSeq || S.mode !== m) return false;
+  if (run.cancelled) return false;
+  if (seq !== viewSeq || S.mode !== m) { finishRun(run); return false; }
+  finishRun(run);
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
   const wcCase = casePayload();
   if (wcCase) rememberWaitCase(res, wcCase.scenario, wcCase.inputs, wcCase.options);
@@ -1424,6 +1498,7 @@ $("#budget").oninput = (e) => ($("#budget-v").textContent = e.target.value);
 $("#budget").onchange = (e) => { if (S.mode === "epa") S.epa.budget = +e.target.value; else LS().budget = +e.target.value; refresh(); };
 
 async function reveal(key) {
+  if (activeRun) { activeRun.status.repeat(); return null; }
   const m = S.mode, before = R(); if (!before) return;
   const seq = ++viewSeq;
   const q0 = before.qoi.quantiles, firstBefore = before.plan[0];
@@ -1954,6 +2029,7 @@ wireLimits({
 });
 
 async function applyOpenedCase(c, seq = null, opts = {}) {
+  if (activeRun) abortActiveRunSilently();
   if (typeof seq !== "number") seq = ++viewSeq;
   if (seq !== viewSeq) return false;
   const fromLastRun = !!opts.lastRun;
@@ -2210,6 +2286,7 @@ $("#case-file").onchange = async (e) => {
 
 // ------------------------------------------------------------------ mode + refresh
 async function refresh(seq = null, opts = {}) {
+  if (activeRun) { activeRun.status.repeat(); return false; }
   if (typeof seq !== "number") seq = ++viewSeq;
   const m = S.mode;
   if (seq !== viewSeq) return false;
@@ -2219,6 +2296,11 @@ async function refresh(seq = null, opts = {}) {
     if (p) { if (seq === viewSeq && S.mode === m) { announce(p); toast(p, true); } return false; }
   }
   announce(opts.startLine || "Run started");
+  let run = null;
+  if (m === "field") {
+    run = beginRun("field");
+    if (!run) return false;
+  }
   try {
     let res;
     if (m === "epa") {
@@ -2226,11 +2308,15 @@ async function refresh(seq = null, opts = {}) {
       res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
     } else {
       S.field.pending = true;
-      res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath });
+      res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath }, { signal: run.controller.signal });
+      if (run.cancelled) return false;
     }
-    if (seq !== viewSeq || S.mode !== m) return false;
+    if (seq !== viewSeq || S.mode !== m) { if (run) finishRun(run); return false; }
+    if (run) finishRun(run);
     if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; clearDataCheck(lastRunStorage()); }
   } catch (e) {
+    if (run && run.cancelled) return false;
+    if (run) finishRun(run);
     if (seq === viewSeq && S.mode === m) {
       if (m === "epa") S.epa.pending = false; else S.field.pending = false;
       announce(e.message);
@@ -2256,6 +2342,7 @@ async function refresh(seq = null, opts = {}) {
   return true;
 }
 async function setMode(m) {
+  if (activeRun) abortActiveRunSilently();
   document.querySelector(".intro")?.remove();
   if (S.mode === m && R()) return;
   const seq = ++viewSeq;

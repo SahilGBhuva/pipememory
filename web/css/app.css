@@ -67,6 +67,8 @@ html { scroll-padding-top: calc(var(--top) + 10px); }
 .btn.primary { background: #1E4636; border-color: #1E4636; color: #F4F1EA; }
 .btn.primary:hover { background: #2D6650; border-color: #2D6650; }
 .btn:disabled { opacity: .4; cursor: default; }
+.btn.is-running { opacity: .55; cursor: not-allowed; }
+.btn.is-running:hover { border-color: var(--rule-2); color: inherit; }
 .btn:focus-visible, .seg button:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
 /* ---------- layout ---------- */
@@ -405,6 +407,13 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 .cu-start li a { color: var(--teal); }
 .cu-run { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 4px; }
 .cu-run .note { font-size: calc(13px * var(--display-text-scale, 1)); }
+.run-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.run-status [hidden] { display: none !important; }
+.run-working, .run-reason, .run-cancelled { font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.4; overflow-wrap: anywhere; }
+.run-working { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-reason { color: var(--coral); }
+.run-cancelled { color: var(--ink-3); }
+.run-cancel { padding: 7px 14px; }
 .cu-alert { display: block; padding: 9px 12px; margin: 0 0 10px; border-radius: 8px; font-size: calc(13.5px * var(--display-text-scale, 1)); line-height: 1.45; border: 1px solid; }
 .cu-alert.bad { border-color: var(--coral); background: rgba(184,73,42,.09); color: var(--ink); }
 .cu-alert.warn, .cu-alert.stale { border-color: rgba(183,121,31,.45); background: rgba(183,121,31,.08); }
@@ -413,6 +422,9 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
   .top .seg .seg-long { display: none; }
   .cu-table table.data input[type=number], .cu-table table.data input[type=text] { width: 66px; font-size: calc(16px * var(--display-text-scale, 1)); }
   .cu-run .btn { width: 100%; text-align: center; }
+  .cu-run .run-cancel { width: auto; }
+  .cu-run .run-status { width: 100%; }
+  .run-status { width: 100%; }
 }
 #ch2-body .ctl .inline input { flex: 1 1 auto; min-width: 0; width: auto; }
 @media (max-width: 760px) { #ch2-body .ctl .unit { white-space: normal; max-width: 45%; } }

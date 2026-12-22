@@ -81,6 +81,7 @@ On a wide screen the same button reads **Custom investigation**.
    The analysis will not run until you confirm it.
 6. Click **Run analysis**.
    The status line under the button and the summary box in chapter 01 show the forecast and the next test.
+   When a run takes more than 1 second, a plain line next to the run button counts real seconds (`Working. 3 s.`) with a **CANCEL** button. **CANCEL** stops the run, hides the working line and leaves one plain line `Run cancelled.`; the old result, chart, methods note and last run stay exactly as they were. A second press while a run is going shows `A run is already going.` and starts no second job. Fast runs do not show the working line.
    The chart is in the evidence panel, titled **Stagnation tests · your measurements**.
    The ranked next tests are in chapter 04 **THE NEXT MEASUREMENT**.
    The full plan and the export buttons are in chapter 06 **THE PLAN**.
