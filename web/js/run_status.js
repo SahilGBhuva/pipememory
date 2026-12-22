@@ -40,6 +40,11 @@ export function wireRunStatus({
 
   const hide = (el, yes = true) => { if (el) el.hidden = !!yes; };
   const setText = (el, text) => { if (el) el.textContent = text; };
+  const cancelHasFocus = () => !!(cancel && cancel.ownerDocument && cancel.ownerDocument.activeElement === cancel);
+  const restoreFocus = (hadFocus) => {
+    if (!hadFocus || !button || typeof button.focus !== "function") return;
+    try { button.focus(); } catch {}
+  };
 
   function syncButton(busy) {
     if (!button) return;
@@ -87,6 +92,7 @@ export function wireRunStatus({
   }
 
   function finish() {
+    const hadFocus = cancelHasFocus();
     if (state === "running" && timer != null) clearInt(timer);
     timer = null;
     state = "idle";
@@ -94,10 +100,12 @@ export function wireRunStatus({
     hide(cancel, true);
     hide(reason, true);
     syncButton(false);
+    restoreFocus(hadFocus);
   }
 
   function cancelRun() {
     if (state !== "running") return false;
+    const hadFocus = cancelHasFocus();
     state = "cancelled";
     if (timer != null) clearInt(timer);
     timer = null;
@@ -107,6 +115,7 @@ export function wireRunStatus({
     setText(cancelled, RUN_CANCELLED_LINE);
     hide(cancelled, false);
     syncButton(false);
+    restoreFocus(hadFocus);
     try { onCancel(); } catch {}
     announce(RUN_CANCELLED_LINE);
     return true;

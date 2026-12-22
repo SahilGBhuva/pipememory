@@ -25,7 +25,7 @@ function noteHtml() {
 export function sectionHtml({ result = null, loading = false, error = "" } = {}) {
   const open = `<section class="wait-check" id="sample-wait-check" aria-labelledby="sample-wait-check-h">`;
   if (error) {
-    return `${open}${headHtml()}${noteHtml()}<p class="small wait-check-status" id="wait-check-status" role="alert">${esc(error)}</p></section>`;
+    return `${open}${headHtml()}${noteHtml()}<p class="small wait-check-status" id="wait-check-status" role="alert" aria-label="Sample wait check error">${esc(error)}</p></section>`;
   }
   if (!result || loading) {
     return `${open}${headHtml()}${noteHtml()}<p class="small wait-check-status" id="wait-check-status">Checking longer waits...</p></section>`;

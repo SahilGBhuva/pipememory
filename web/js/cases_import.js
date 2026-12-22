@@ -494,7 +494,8 @@ export function wireImportCases({
       delBtn.type = "button";
       delBtn.className = "btn import-case-delete";
       delBtn.textContent = DELETE_ACTION_TEXT;
-      setAttr(delBtn, "aria-label", DELETE_ACTION_TEXT);
+      const caseName = String(c?.case_name ?? "").trim() || "Unnamed case";
+      setAttr(delBtn, "aria-label", `Delete case ${caseName}`);
       delBtn.addEventListener("click", (e) => {
         if (e && typeof e.preventDefault === "function") e.preventDefault();
         if (e && typeof e.stopPropagation === "function") e.stopPropagation();

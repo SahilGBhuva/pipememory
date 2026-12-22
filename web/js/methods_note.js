@@ -19,7 +19,7 @@ function headHtml(extra = "") {
 export function sectionHtml({ text = "", error = "" } = {}) {
   const open = `<section class="methods-note" id="methods-note" aria-labelledby="methods-note-h">`;
   if (error) {
-    return `${open}${headHtml()}<p class="small methods-note-status" id="methods-note-status" role="alert">${esc(error)}</p></section>`;
+    return `${open}${headHtml()}<p class="small methods-note-status" id="methods-note-status" role="alert" aria-label="Methods note error">${esc(error)}</p></section>`;
   }
   const body = String(text ?? "").trim();
   return `${open}${headHtml(`<button class="btn" id="methods-note-copy" type="button">${esc(COPY_TEXT)}</button>`)}` +

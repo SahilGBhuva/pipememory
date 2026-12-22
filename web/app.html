@@ -19,7 +19,7 @@
 </head>
 <body>
 <a class="skip-link" href="#ch-2">Skip to main form</a>
-<div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true" aria-label="Run and result announcements"></div>
 <header class="top">
   <a class="mark brand" href="/" title="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
   <div class="seg" role="group" aria-label="Data mode">
@@ -45,13 +45,13 @@
   <input type="file" id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run">
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
-<div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" hidden></div>
+<div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" aria-label="Saved cases export status" hidden></div>
 <div id="last-run-host"></div>
 
 <main class="layout">
   <section class="instrument" aria-label="Pipe instrument">
     <div class="stage" id="stage">
-      <div id="pipe" aria-label="3D cutaway of the pipe wall, coloured by solver-computed benzene concentration"></div>
+      <div id="pipe" role="img" aria-label="3D cutaway of the pipe wall, coloured by solver-computed benzene concentration"></div>
       <div class="loading" id="pipe-loading">Loading solver…</div>
       <div class="stage-hud">
         <div><span class="badge sim" id="stage-badge">Simulated · solver output</span></div>
@@ -60,7 +60,7 @@
       </div>
       <div class="profile" id="profile">
         <div class="pt"><span>Radial profile, now</span><span class="mono" id="profile-depth"></span></div>
-        <svg id="profile-svg" width="250" height="96"></svg>
+        <svg id="profile-svg" width="250" height="96" role="img" aria-label="Radial benzene concentration profile in the pipe wall, now"></svg>
       </div>
       <button class="details-btn" id="details-btn" aria-pressed="false">Solver details</button>
       <dl class="readouts" id="readouts"></dl>
@@ -86,7 +86,7 @@
     <div class="evidence">
       <div class="head"><strong id="ev-title">Rebound forecast</strong><span id="ev-sub"></span>
         <div class="key" id="ev-key"></div></div>
-      <svg id="ev-svg"></svg>
+      <svg id="ev-svg" role="img" aria-label="Measured and forecast benzene concentrations over time"></svg>
     </div>
   </section>
 
@@ -103,7 +103,7 @@
       <div class="num">01 · AFTER THE HEADLINES</div>
       <h2>Flushing cleans the water. It does not clean the wall.</h2>
       <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
-      <div class="callout case-note" id="case-note" role="status" hidden></div>
+      <div class="callout case-note" id="case-note" role="status" aria-label="Case note" hidden></div>
       <div class="glance" id="glance"></div>
       <div id="result-chart-host"></div>
       <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
@@ -137,10 +137,10 @@
           <input type="search" id="hist-search" autocomplete="off" spellcheck="false" aria-controls="hist-list">
           <button class="btn" id="hist-clear" type="button">Clear</button>
         </div>
-        <p class="small hist-count" id="hist-count" role="status" aria-live="polite"></p>
+        <p class="small hist-count" id="hist-count" role="status" aria-live="polite" aria-label="History count"></p>
       </div>
       <div class="hist-list" id="hist-list"></div>
-      <p class="small hist-empty" id="hist-empty" role="status" hidden>No history has that name or value.</p>
+      <p class="small hist-empty" id="hist-empty" role="status" aria-label="History search result" hidden>No history has that name or value.</p>
       <details class="more"><summary>Statistical detail: how much the measurements narrowed each unknown (posterior vs prior)</summary>
       <div class="marg" id="marg"></div></details>
     </article>
@@ -151,7 +151,7 @@
       <p id="ch4-intro"></p>
       <div class="ctl"><label for="budget">Lab budget</label><div class="inline"><input type="range" id="budget" min="1" max="6" value="3"><span class="rangeval" id="budget-v">3</span></div></div>
       <div id="ch4-extra"></div>
-      <svg id="cand-svg"></svg>
+      <svg id="cand-svg" role="img" aria-label="Candidate test usefulness scores"></svg>
       <div class="plan" id="plan"></div>
       <div id="reveal-out"></div>
     </article>
@@ -189,7 +189,7 @@
   </section>
 </main>
 
-<div class="tour" id="tour" role="dialog" aria-live="polite">
+<div class="tour" id="tour" role="dialog" aria-live="polite" aria-labelledby="tour-h">
   <div class="tk" id="tour-k"></div>
   <h3 id="tour-h"></h3>
   <p id="tour-p"></p>
@@ -215,7 +215,7 @@
     <input type="file" id="compare-file-a" accept=".json,.txt,application/json,text/plain">
     <label for="compare-file-b">Case B file</label>
     <input type="file" id="compare-file-b" accept=".json,.txt,application/json,text/plain">
-    <p class="small" id="compare-msg" role="status"></p>
+    <p class="small" id="compare-msg" role="status" aria-label="Compare status"></p>
     <div class="case-dlg-row"><button type="button" class="btn" id="compare-cancel">Cancel</button><button type="submit" class="btn primary" id="compare-ok">Compare</button></div>
   </form>
 </dialog>
@@ -336,7 +336,7 @@
     <button class="btn" id="cases-import-close" type="button">Close</button>
   </div>
   <div class="help-body">
-    <p class="check-summary" id="cases-import-summary" role="status" aria-live="polite"></p>
+    <p class="check-summary" aria-label="Import summary" id="cases-import-summary" role="status" aria-live="polite"></p>
     <p class="small import-note" id="cases-import-note" hidden></p>
     <p class="small import-note" id="cases-import-filled" hidden></p>
     <div id="cases-import-skipped-wrap" hidden>

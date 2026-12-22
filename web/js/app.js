@@ -93,7 +93,7 @@ function runStatusNodes(button) {
   if (!box) {
     box = document.createElement("span");
     box.className = "run-status";
-    box.innerHTML = `<span class="run-working" id="run-working" hidden></span><button class="btn run-cancel" id="run-cancel" type="button" hidden>CANCEL</button><span class="run-reason" id="run-reason" hidden></span><span class="run-cancelled" id="run-cancelled" hidden></span>`;
+    box.innerHTML = `<span class="run-working" id="run-working" role="timer" aria-label="Run working time" hidden></span><button class="btn run-cancel" id="run-cancel" type="button" aria-label="Cancel run" hidden>CANCEL</button><span class="run-reason" id="run-reason" hidden></span><span class="run-cancelled" id="run-cancelled" hidden></span>`;
     host.appendChild(box);
   }
   return {
@@ -564,7 +564,7 @@ function renderCh2() {
       <p>US EPA researchers soaked pipe segments in benzene-contaminated water and then measured how much came back out after repeated water changes (Haupert et al., 2023). The data are <b>public domain</b>. We give the model only the first days and keep the rest hidden, to test it the way a field investigation would work.</p>
       <div class="ctl"><label for="sheet">Pipe experiment</label><select id="sheet">${cases}</select></div>
       <div class="callout ok"><b>${r.observed_days.length} measured values in use</b> (days ${r.observed_days.join(", ")}). Day 27 is the hidden forecast target. Tick a day to add it; untick to remove it.</div>
-      <div class="scroll-table"><table class="data"><thead><tr><th id="epa-h-use">use</th><th>day</th><th>stagnation before</th><th>measured mg/L</th><th></th></tr></thead><tbody>
+      <div class="scroll-table"><table class="data" aria-label="EPA measured values"><thead><tr><th id="epa-h-use">use</th><th>day</th><th>stagnation before</th><th>measured mg/L</th><th></th></tr></thead><tbody>
       ${r.points.map((p, i) => { const prev = i ? r.days[i] - r.days[i - 1] : null; const hidden = p.role !== "observed" && !S.epa.showHoldout && !(p.role === "target" && r.qoi.measured != null);
         return `<tr class="${p.role === "observed" ? "is-obs" : p.role === "target" ? "is-target" : ""}"><td>${p.role === "target" ? "–" : `<input type="checkbox" data-day="${p.day}" ${p.role === "observed" ? "checked" : ""} aria-labelledby="epa-h-use epa-day-${p.day}">`}</td>
         <td id="epa-day-${p.day}"><span class="sr-only">day </span>${p.day}</td><td>${prev == null ? "end of soak" : prev + " d"}</td><td>${hidden ? "<span style='color:var(--ink-3)'>hidden</span>" : fmt(p.value)}</td>
@@ -591,7 +591,7 @@ function renderCh2() {
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
-      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
+      <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
@@ -600,7 +600,7 @@ function renderCh2() {
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
       <div class="ctl"><label for="field-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="field-wait" min="1" max="2000" step="1" inputmode="numeric" value="${esc(S.field.waitHours)}"><span class="unit">hours</span></div></div>
       <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day ${fieldDay}. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
-      <div id="field-wait-warn" class="callout warn" role="status"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
+      <div id="field-wait-warn" class="callout warn" role="status" aria-label="Sample wait warning"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day ${fieldDay}.</p>`;
     clearTimeout(fieldRowsTimer);
     const fieldToken = ++fieldRowsToken;
@@ -650,6 +650,7 @@ function renderCh2() {
         renderCh2();
         announce(dataCheckAnnouncement(check));
         toast(oldMsg, true);
+        $("#field-file-load")?.focus({ preventScroll: true });
       };
       if (f.size > FIELD_FILE_MAX_BYTES) return failCheck("Field data file too large (limit 900 kB).", "The file is too large.");
       const started = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
@@ -693,6 +694,7 @@ function renderCh2() {
       announce(line ? `${checkLine} ${line}` : checkLine);
       announceCutCheck(check);
       toast(`Loaded ${parsed.n_used ?? S.field.obs.length} measurement${(parsed.n_used ?? S.field.obs.length) === 1 ? "" : "s"} from ${f.name}`);
+      $("#field-file-load")?.focus({ preventScroll: true });
       // The block is read-only: no run starts here. The worker checks the file and then presses Recompute.
     };
     body.querySelector("#data-check-clear")?.addEventListener("click", () => {
@@ -830,9 +832,9 @@ function customStatusHtml() {
   const C = S.custom, r = C.res; let h = "";
   if (!C.err && !r) {
     const W = customWarnings();
-    if (W.length) h += `<div class="callout warn cu-prewarn" role="status">${W.map(esc).join("<br>")}</div>`;
+    if (W.length) h += `<div class="callout warn cu-prewarn" role="status" aria-label="Sample wait warning">${W.map(esc).join("<br>")}</div>`;
   }
-  if (C.err) h += `<div class="callout warn" role="alert"><b>${C.err.startsWith("CSV not imported") ? "Import failed." : "Not analysed."}</b> ${esc(C.err)}</div>`;
+  if (C.err) h += `<div class="callout warn" role="alert" aria-label="Analysis error"><b>${C.err.startsWith("CSV not imported") ? "Import failed." : "Not analysed."}</b> ${esc(C.err)}</div>`;
   if (r) {
     const q = r.qoi.quantiles, d = r.diagnostics, ns = r.observations.filter((o) => o.sampled !== false).length;
     const wallNote = r.geometry.wall_uncertain ? (r.wall_blocked ? " Wall option on, but not used: the entered wall is too far from the measured range, so the entered wall was kept fixed." : " Pipe wall thickness treated as uncertain (0.8×–1.25× the entered value).") : "";
@@ -944,7 +946,7 @@ function renderCustomCh2(body) {
       <a class="btn" id="cu-template" href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>
     </div>
     ${C.notes.length ? `<div class="callout cu-notes">${C.notes.map(esc).join("<br>")}</div>` : ""}
-    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th id="cu-h-row">#</th><th id="cu-h-start">flush day</th><th id="cu-h-hours">stand time (h)</th><th id="cu-h-sampled">sampled</th><th id="cu-h-result">result (${u})</th><th id="cu-h-dl">DL (${u})</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
+    <div class="scroll-table cu-table"><table class="data" id="cu-table" aria-label="Custom sample observations"><thead><tr><th id="cu-h-row">#</th><th id="cu-h-start">flush day</th><th id="cu-h-hours">stand time (h)</th><th id="cu-h-sampled">sampled</th><th id="cu-h-result">result (${u})</th><th id="cu-h-dl">DL (${u})</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
     ${C.obs.length ? C.obs.map((o, i) => {
       const pr = o.sampled ? parseResult(o.result) : {}, bad = o.sampled && (pr.err || pr.empty);
       return `<tr class="is-obs ${o.planned ? "is-planned" : ""}"><td class="txt"><span id="cu-row-${i + 1}"><span class="sr-only">Row </span>${i + 1}</span></td>
@@ -963,7 +965,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="cu-wait" min="${L.forecast_stagnation_hours[0]}" max="${L.forecast_stagnation_hours[1]}" step="1" inputmode="numeric" value="${esc(C.waitHours)}"><span class="unit">hours</span></div></div>
     <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on the forecast day. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
     <div class="wait-warn-row">
-      <div id="cu-wait-warn" class="callout warn" role="status"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
+      <div id="cu-wait-warn" class="callout warn" role="status" aria-label="Sample wait warning"${waitWarn ? "" : " hidden"}>${esc(waitWarn)}</div>
       <button type="button" class="btn" id="cu-wait-big"${waitWarn && !C.largeEns ? "" : " hidden"}>Use a larger history ensemble</button>
     </div>
     <div class="ctl"><label for="cu-day">Forecast day</label><div class="inline"><input type="number" id="cu-day" min="1" max="365" step="1" value="${esc(q)}"><span class="unit">days after day 0</span></div></div>
@@ -973,7 +975,7 @@ function renderCustomCh2(body) {
     <div class="ctl"><label for="cu-thr">Threshold</label><select id="cu-thr"><option value="5" ${C.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${C.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
 
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless a flowing-use option is ticked.</span></label>
-    <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" aria-live="polite"></span></div>
+    <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" role="status" aria-label="Run readiness" aria-live="polite"></span></div>
     ${C.sample ? sampleNoteHtml(esc) : ""}
     <section class="cu-result-panel" id="cu-result-panel" role="region" aria-labelledby="cu-result-h">
       <h3 class="sr-only" id="cu-result-h">Analysis result</h3>
@@ -1026,6 +1028,7 @@ function renderCustomCh2(body) {
     if (f.size > 50000) return toast("CSV too large (limit 50 kB, 40 rows).", true);
     if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with ${f.name}?`)) return;
     await importCsvText(await f.text(), f.name);
+    $("#cu-import")?.focus({ preventScroll: true });
   };
   body.querySelectorAll("#cu-table [data-k]").forEach((el) => {
     const o = C.obs[+el.dataset.i], k = el.dataset.k;
@@ -1114,6 +1117,7 @@ async function runCustom(seq = null) {
   if (wcCase) rememberWaitCase(res, wcCase.scenario, wcCase.inputs, wcCase.options);
   rememberNoteContext(res, "custom");
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+  if (!document.activeElement || document.activeElement === document.body) $("#cu-run")?.focus({ preventScroll: true });
   const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return false;
   await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== m) return false;
@@ -1477,7 +1481,7 @@ function renderCh4() {
       : `<b>Why it stopped early:</b> ${reason}. Stopping early is a result, not an error: spending the rest is not expected to narrow the ${epa ? "day-27 forecast" : "decision"}.`)
     : B === 0 ? "The lab budget is 0, so no test is recommended. Raise the budget to see a plan." : "The full budget is used; each test is expected to add information.";
   const unit = epa ? "analyses" : "tests";
-  const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
+  const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status" aria-label="Plan summary">
       <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
       <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
       <div class="ps-r">${early}</div></div>
@@ -1557,7 +1561,7 @@ async function renderBench(seq = viewSeq) {
   const pct = (le) => `${fmt(100 * (Math.exp(le) - 1), 2)}%`;
   box.innerHTML = `<div class="subhead">Measured: tested against real EPA data · 4 pipes · ${B.budget} extra analyses each</div>
     <p class="small">Here the comparison uses real measurements. Each strategy starts with days 0–3, picks ${B.budget} more, gets their measured values, then forecasts day 27, a value it never saw. <b>Median error</b>: how far the middle of the forecast was from the real value (lower is better). <b>90% width</b>: how wide the forecast range was, as top ÷ bottom (narrower is better, as long as it still contains the real value). <b>Coverage</b>: how often the range contained the real value (it should be near 90%).</p>
-    <table class="data"><thead><tr><th>strategy</th><th>median error</th><th>90% width</th><th>coverage</th></tr></thead><tbody>
+    <table class="data" aria-label="EPA benchmark comparison"><thead><tr><th>strategy</th><th>median error</th><th>90% width</th><th>coverage</th></tr></thead><tbody>
     <tr><td class="txt">No extra analyses</td><td>${pct(B.no_extra.mean_abs_log_err)}</td><td>×${fmt(Math.exp(B.no_extra.mean_log_width90), 3)}</td><td>${fmt(B.no_extra.coverage90 * 100, 3)}%</td></tr>
     ${B.pooled.map((p) => `<tr class="${p.strategy === "optimizer" ? "is-obs" : ""}"><td class="txt">${p.name}</td><td>${pct(p.mean_abs_log_err)}</td><td>×${fmt(Math.exp(p.mean_log_width90), 3)}${p.mean_log_width90 === best ? " ◂ narrowest" : ""}</td><td>${fmt(p.coverage90 * 100, 3)}%</td></tr>`).join("")}
     </tbody></table>
@@ -2333,6 +2337,7 @@ async function refresh(seq = null, opts = {}) {
   }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
+  if (m === "field" && (!document.activeElement || document.activeElement === document.body)) $("#rerun")?.focus({ preventScroll: true });
   await renderHistList(seq);
   if (seq !== viewSeq || S.mode !== m) return false;
   await loadFrames(true, seq);

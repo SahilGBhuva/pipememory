@@ -210,7 +210,7 @@ export function dataCheckHtml(check, fileName = "") {
 
 function legacyFileBody(file) {
   if (file.error) {
-    return `<div class="callout warn field-file-error" id="field-file-error" role="alert">${esc(file.error)}</div>`;
+    return `<div class="callout warn field-file-error" id="field-file-error" role="alert" aria-label="Data file error">${esc(file.error)}</div>`;
   }
   const warnings = Array.isArray(file.warnings) ? file.warnings : [];
   if (!warnings.length) {
