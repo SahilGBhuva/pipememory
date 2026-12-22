@@ -12,7 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
-import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
+import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
@@ -75,6 +75,17 @@ let setupLoadedOnce = false;
 let setupRestored = false;
 function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
 function lastRunStorage() { try { return window.localStorage; } catch { return null; } }
+function storePendingFieldCheck(name, check, parsed = null, error = null) {
+  const record = pendingDataCheckRecord({
+    name, check,
+    warnings: parsed && Array.isArray(parsed.warnings) ? parsed.warnings : [],
+    observations: parsed && check && check.ok ? parsed.observations : null,
+    forecast_day: parsed && check && check.ok ? parsed.forecast_day : null,
+    error,
+  });
+  if (record) writeDataCheck(lastRunStorage(), record);
+  return record;
+}
 function resultChartStorage() { try { return window.localStorage; } catch { return null; } }
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
@@ -491,9 +502,13 @@ function renderCh2() {
     }));
     body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true); S.field.obs.splice(+b.dataset.del, 1); refresh(); }));
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
-    $("#rerun").onclick = refresh;
+    $("#rerun").onclick = () => {
+      const line = S.field.file?.startLine || "";
+      if (S.field.file) S.field.file.startLine = "";
+      return refresh(null, line ? { startLine: line } : {});
+    };
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; refresh(); };
+    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
@@ -501,27 +516,63 @@ function renderCh2() {
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     if (fieldFileInput) fieldFileInput.onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
-      const fail = (msg) => {
-        S.field.file = { name: f.name, error: msg, warnings: [] };
-        renderCh2(); announce(msg); toast(msg, true);
+      const failCheck = (oldMsg, detail) => {
+        const check = dataCheckError(f.name, detail);
+        S.field.file = { name: f.name, error: oldMsg, warnings: [], check };
+        storePendingFieldCheck(f.name, check, null, oldMsg);
+        renderCh2();
+        announce(dataCheckAnnouncement(check));
+        toast(oldMsg, true);
       };
-      if (f.size > 50000) return fail("Field data file too large (limit 50 kB).");
+      if (f.size > 50000) return failCheck("Field data file too large (limit 50 kB).", "The file is too large.");
       let text;
-      try { text = await f.text(); } catch { return fail("Could not read " + f.name + "."); }
+      try { text = await f.text(); } catch { return failCheck("Could not read " + f.name + ".", "The file could not be read."); }
       if (S.mode !== "field") return;
+      const headerLine = fieldHeaderLine(text);
+      if (!headerLine) {
+        const oldMsg = "Field data file not loaded: " + (!text.trim() ? "The field data file is empty." : "The field data file has no rows.");
+        return failCheck(oldMsg, "The file could not be read.");
+      }
+      const miss = missingFieldColumns(text);
+      if (miss.length) {
+        const oldMsg = `Field data file not loaded: Line ${headerLine}: the header must include ${miss.join(", ")} (optional: stagnation_hours, detection_limit).`;
+        return failCheck(oldMsg, missingColumnsLine(miss));
+      }
       let parsed;
       try { parsed = await api(FIELD_FILE_URL, { text }); }
-      catch (err) { if (S.mode === "field") fail("Field data file not loaded: " + (err && err.message ? err.message : "unknown error")); return; }
+      catch (err) {
+        if (S.mode !== "field") return;
+        const oldMsg = "Field data file not loaded: " + (err && err.message ? err.message : "unknown error");
+        return failCheck(oldMsg, "The file could not be read.");
+      }
       if (S.mode !== "field") return;
+      const check = dataCheckFromParse(f.name, parsed);
+      if (!check || check.ok !== true) {
+        const detail = check && check.detail ? check.detail : "The file could not be read.";
+        return failCheck("Field data file not loaded: " + detail, detail);
+      }
+      const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
-      S.field.file = { name: f.name, warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [] };
+      S.field.file = { name: f.name, warnings, check };
+      storePendingFieldCheck(f.name, check, { ...parsed, warnings });
       renderCh2();
-      const line = warningAnnouncement(f.name, S.field.file.warnings);
+      const line = warningAnnouncement(f.name, warnings);
+      S.field.file.startLine = line;
+      const checkLine = dataCheckAnnouncement(check);
+      // One announcement when the block appears; the warning line stays part of it when present.
+      announce(line ? `${checkLine} ${line}` : checkLine);
       toast(`Loaded ${parsed.n_used ?? S.field.obs.length} measurement${(parsed.n_used ?? S.field.obs.length) === 1 ? "" : "s"} from ${f.name}`);
-      // One announcement for the list: the normal run start line is replaced by it, then the run finishes normally.
-      await refresh(null, line ? { startLine: line } : {});
+      // The block is read-only: no run starts here. The worker checks the file and then presses Recompute.
     };
+    body.querySelector("#data-check-clear")?.addEventListener("click", () => {
+      if (!S.field.file) return;
+      S.field.file = null;
+      clearDataCheck(lastRunStorage());
+      renderCh2();
+      announce(DATA_CHECK_CLEAR_ANNOUNCE);
+      $("#field-file-load")?.focus({ preventScroll: true });
+    });
     const fw = $("#field-wait");
     const fieldWaitMessage = () => {
       const problem = sampleWaitProblem(S.field.waitHours);
@@ -1542,8 +1593,39 @@ async function saveLastRunIfFinished(seq, m, res) {
   });
   if (!record) return null;
   const saved = writeLastRun(lastRunStorage(), record);
+  clearDataCheck(lastRunStorage());
   if (saved) lastRunBar?.hide();
   return saved;
+}
+
+// A chosen Field file stays as a read-only Data check across a refresh while no run has finished.
+// It is restored before the default run so showing it never starts an analysis.
+function restorePendingDataCheck() {
+  let rec = null;
+  try { rec = readDataCheck(lastRunStorage()); } catch { rec = null; }
+  if (!rec) return false;
+  const check = { ...rec.check, name: rec.name };
+  S.mode = "field"; S.hist = 0; S.caseBuild = null; S.frames = null;
+  document.querySelector(".intro")?.remove();
+  $("#mode-epa").setAttribute("aria-pressed", "false");
+  $("#mode-field").setAttribute("aria-pressed", "true");
+  $("#mode-custom").setAttribute("aria-pressed", "false");
+  document.body.dataset.mode = "field";
+  if (Array.isArray(rec.observations) && rec.observations.length) S.field.obs = structuredClone(rec.observations);
+  if (rec.forecast_day != null) S.field.forecastDay = String(rec.forecast_day);
+  S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [] };
+  if (rec.error) S.field.file.error = rec.error;
+  if (!rec.error) S.field.file.startLine = warningAnnouncement(rec.name, S.field.file.warnings);
+  S.field.res = null; S.field.pending = false;
+  renderCh2();
+  const ld = $("#pipe-loading");
+  if (ld) { ld.style.display = ""; ld.textContent = "Check the data file below, then press Recompute to run the analysis."; }
+  const st = $("#stage-title"); if (st) st.textContent = "Field scenario";
+  const ss = $("#stage-sub"); if (ss) ss.textContent = "Data file chosen. No run has started yet.";
+  const line = S.field.file.warnings.length ? warningAnnouncement(rec.name, S.field.file.warnings) : "";
+  const checkLine = dataCheckAnnouncement(check);
+  announce(line ? `${checkLine} ${line}` : checkLine);
+  return true;
 }
 
 // On page load, show the stored run the same way as a finished run, with the line at the top.
@@ -1973,7 +2055,7 @@ async function refresh(seq = null, opts = {}) {
       res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath });
     }
     if (seq !== viewSeq || S.mode !== m) return false;
-    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; }
+    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; clearDataCheck(lastRunStorage()); }
   } catch (e) {
     if (seq === viewSeq && S.mode === m) {
       if (m === "epa") S.epa.pending = false; else S.field.pending = false;
@@ -2143,8 +2225,11 @@ if (CINEMA) document.body.classList.add("cinema");
     S.meta = await api("/api/meta");
     S.field.obs = structuredClone(S.meta.field_default_observations);
     renderStatic();
-    const restoredLast = await restoreLastRun();
-    if (!restoredLast) await refresh();
+    const restoredCheck = restorePendingDataCheck();
+    if (!restoredCheck) {
+      const restoredLast = await restoreLastRun();
+      if (!restoredLast) await refresh();
+    }
     window.dispatchEvent(new Event("pm:ready"));
     if (CINEMA) await import("./cinema.js");
     if (BOOT_Q.has("tour")) tourGo(0);

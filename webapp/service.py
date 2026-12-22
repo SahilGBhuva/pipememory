@@ -2149,12 +2149,17 @@ def parse_field_csv(text: str) -> dict:
                 raise ValueError(f"Line {line_no}: detection_limit must be a positive number within the benzene range.")
             if lt is not None and abs(lt - dl) > 1e-9 * max(1.0, dl):
                 raise ValueError(f"Line {line_no}: the non-detect {value_text!r} disagrees with detection_limit {dl:g}.")
-        raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no))
+        raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no,
+                             day_text=day_text, value_text=value_text))
         if len(raw_rows) > FIELD_FILE_MAX_ROWS:
             raise ValueError(f"At most {FIELD_FILE_MAX_ROWS} measurements.")
     if not raw_rows:
         raise ValueError("The field data file has a header but no measurements.")
 
+    preview_rows = [dict(day=_field_data_num(r["day"]), value=r["value_text"] or "ND")
+                    for r in raw_rows[:5]]
+    data_check = dict(ok=True, rows_read=len(raw_rows), first_day=_field_data_num(raw_rows[0]["day"]),
+                      last_day=_field_data_num(raw_rows[-1]["day"]), rows=preview_rows)
     warnings = field_data_warnings([dict(day=r["day"], value=r["value"]) for r in raw_rows])
     seen = set()
     kept = []
@@ -2173,7 +2178,7 @@ def parse_field_csv(text: str) -> dict:
     last_end = max(float(r["day"]) + r["hours"] / 24.0 for r in kept)
     forecast_day = min(365.0, max(FIELD_QOI.t_start, float(math.ceil(last_end + 6.0 - 1e-9))))
     return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
-                n_used=len(observations), forecast_day=forecast_day)
+                n_used=len(observations), forecast_day=forecast_day, data_check=data_check)
 
 
 def parse_custom_csv(text: str) -> dict:
