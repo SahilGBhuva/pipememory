@@ -286,6 +286,9 @@ class SampleWaitCheckReq(BaseModel):
     scenario: str = Field(max_length=16)
     inputs: dict[str, Any]
     options: dict[str, Any]
+    rows_read: int | None = Field(default=None, ge=1, le=S.FIELD_FILE_MAX_ROWS)
+    rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
+    truncated: bool = False
 
 
 @app.get("/api/health")
@@ -374,7 +377,8 @@ def cases_run_all(req: RunAllCasesReq):
 
 @app.post("/api/sample-wait-check")
 def sample_wait_check(req: SampleWaitCheckReq):
-    return _guard(CF.sample_wait_check, req.scenario, req.inputs, req.options)
+    return _guard(CF.sample_wait_check, req.scenario, req.inputs, req.options,
+                  rows_in_file=req.rows_in_file, truncated=req.truncated)
 
 
 @app.post("/api/case/open")

@@ -1776,7 +1776,12 @@ function waitCheckSource() {
   if (!r || S.mode === "epa") return null;
   if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
   const snap = WAIT_CASES.get(r);
-  return snap ? { result: r, payload: snap, quiet: RESTORED_RESULTS.has(r) } : null;
+  if (!snap) return null;
+  const ctx = noteContextFor(r);
+  const payload = ctx.rows_in_file && (ctx.rows_in_file > 40 || ctx.truncated)
+    ? { ...snap, rows_in_file: ctx.rows_in_file, truncated: !!ctx.truncated }
+    : snap;
+  return { result: r, payload, quiet: RESTORED_RESULTS.has(r) };
 }
 function resultChartSource() {
   const r = R();
@@ -2196,9 +2201,10 @@ sampleWaitCheck = wireSampleWaitCheck({
   getSource: waitCheckSource,
   announce,
   notify: (line, isError) => toast(line, isError),
-  requestCheck: async (payload) => {
+  requestCheck: async (payload, opts = {}) => {
     const res = await fetch(WAIT_CHECK_URL, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      signal: opts.signal,
     });
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     return res.json();

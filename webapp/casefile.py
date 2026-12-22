@@ -153,11 +153,14 @@ def _validate_epa(inputs, options):
     return clean_inputs, clean_options
 
 
-def _validate_observations(raw_rows, *, custom: bool, qday: float, factor: float):
+def _validate_observations(raw_rows, *, custom: bool, qday: float, factor: float, max_rows: int = 40):
+    limit_text = "40" if max_rows == 40 else f"{max_rows:,}"
     if not isinstance(raw_rows, list):
-        _fail("Field inputs.observations must be a list of 1 to 40 rows.")
-    if not (1 <= len(raw_rows) <= 40):
-        _fail(f"Field inputs.observations has {len(raw_rows)} rows; it must have 1 to 40 rows.")
+        _fail(f"Field inputs.observations must be a list of 1 to {limit_text} rows.")
+    if len(raw_rows) > max_rows:
+        _fail(f"Field inputs.observations has {len(raw_rows)} rows; it must have 1 to {limit_text} rows.")
+    if len(raw_rows) < 1:
+        _fail("Field inputs.observations has 0 rows; it must have 1 to " + limit_text + " rows.")
     units = "mg/L" if custom and factor == 1000.0 else "µg/L"
     max_value = S.BENZENE_SOLUBILITY_UGL / factor
     min_dl = S.MIN_DL_UGL / factor
@@ -191,13 +194,13 @@ def _validate_observations(raw_rows, *, custom: bool, qday: float, factor: float
         if custom:
             S._check_row_order(rows)
             S._check_no_overlap(rows)
-        S._parse_field_obs(rows, qoi_start=qday, factor=factor, require_dl=custom)
+        S._parse_field_obs(rows, qoi_start=qday, factor=factor, require_dl=custom, max_rows=max_rows)
     except ValueError as e:
         _fail(f"Field inputs.observations: {e}")
     return rows
 
 
-def _validate_field(inputs, options):
+def _validate_field(inputs, options, max_rows: int = 40):
     if not isinstance(inputs, dict):
         _fail("Field inputs must be an object with observations, geometry, budget, objective, threshold and forecast_stagnation_hours.")
     if not isinstance(options, dict):
@@ -212,7 +215,8 @@ def _validate_field(inputs, options):
     forecast_day = S.FIELD_QOI.t_start if "forecast_day" not in inputs else _number(
         inputs, "forecast_day", "inputs.forecast_day", "a whole number of days from 1 to 365",
         integer=True, lo=1, hi=365)
-    rows = _validate_observations(inputs.get("observations"), custom=False, qday=forecast_day, factor=1.0)
+    rows = _validate_observations(inputs.get("observations"), custom=False, qday=forecast_day, factor=1.0,
+                                  max_rows=max_rows)
     clean_inputs = dict(observations=rows, geometry=geometry, budget=budget, objective=objective,
                         threshold=threshold, forecast_stagnation_hours=hours, forecast_day=forecast_day)
     clean_options = dict(
@@ -264,13 +268,13 @@ def _validate_custom(inputs, options):
     return clean_inputs, clean_options
 
 
-def validate_parts(scenario, inputs, options) -> tuple[dict, dict]:
+def validate_parts(scenario, inputs, options, *, max_rows: int = 40) -> tuple[dict, dict]:
     if scenario not in SCENARIOS:
         _fail(f"Field scenario must be one of {', '.join(SCENARIOS)}; got {_show(scenario)}.")
     if scenario == "epa":
         return _validate_epa(inputs, options)
     if scenario == "field":
-        return _validate_field(inputs, options)
+        return _validate_field(inputs, options, max_rows=max_rows)
     return _validate_custom(inputs, options)
 
 
@@ -938,27 +942,66 @@ def sample_wait_csv(rows) -> str:
     return buf.getvalue()
 
 
-def sample_wait_check(scenario: str, inputs, options) -> dict:
-    """Rerun one Field or Custom case at longer waits and compare with its own wait.
+def wait_check_rows_line(rows_used: int, rows_in_file: int | None = None, truncated: bool = False) -> str:
+    """Plain line that says how many rows the sample wait check used."""
+    if truncated and rows_in_file and rows_in_file > rows_used:
+        return f"Sample wait check: the first {rows_used:,} rows used; the file has {rows_in_file:,} rows."
+    return f"Sample wait check: {rows_used:,} rows used."
+
+
+def wait_check_samples_line(observations) -> str:
+    """Plain line on whether the rows support this check, without inventing a count."""
+    rows = list(observations or [])
+    sampled = sum(1 for o in rows if isinstance(o, dict) and o.get("sampled", True) is not False)
+    starts = []
+    for o in rows:
+        if not isinstance(o, dict):
+            continue
+        try:
+            starts.append(float(o.get("t_start")))
+        except (TypeError, ValueError):
+            pass
+    starts.sort()
+    if any(b - a > S.FIELD_FILE_GAP_DAYS + 1e-9 for a, b in zip(starts, starts[1:])):
+        return "The data cannot say yet."
+    if sampled < S.FIELD_FILE_MIN_POINTS:
+        need = S.FIELD_FILE_MIN_POINTS - sampled
+        return f"{need} more sample{'s' if need != 1 else ''} {'are' if need != 1 else 'is'} needed."
+    return "Enough samples are already in hand."
+
+
+def sample_wait_check(scenario: str, inputs, options, *, rows_in_file=None, truncated: bool = False) -> dict:
+    """Check one Field or Custom case at longer waits and compare with its own wait.
 
     The case's own wait is the first row and its day forecast range matches the normal
-    rerun. Extra waits never change the caller's inputs or the case's own result.
+    forecast. Extra waits never change the caller's inputs or the case's own result.
     """
     if scenario == "epa":
         _fail("Sample wait check is not available for EPA lab evidence: its extraction days are fixed.")
-    clean_inputs, clean_options = validate_parts(scenario, inputs, options)
+    clean_inputs, clean_options = validate_parts(scenario, inputs, options,
+                                                   max_rows=S.FIELD_FILE_MAX_ROWS if scenario == "field" else 40)
+    if isinstance(inputs, dict):
+        if rows_in_file is None:
+            rows_in_file = inputs.get("rows_in_file")
+        if not truncated:
+            truncated = bool(inputs.get("truncated", False))
+    rows_used = len(clean_inputs["observations"])
+    try:
+        total_rows = int(rows_in_file) if rows_in_file is not None else rows_used
+    except (TypeError, ValueError):
+        total_rows = rows_used
+    total_rows = max(total_rows, rows_used)
+    cut = bool(total_rows > rows_used or (truncated and total_rows > rows_used))
     base_wait = int(clean_inputs["forecast_stagnation_hours"])
     waits = wait_check_waits(base_wait)
+    quants = S.sample_wait_quantiles(scenario, clean_inputs, clean_options, waits)
     rows = []
     base_q = None
     base_unit = "µg/L"
     max_abs_change = 0.0
-    for wait in waits:
+    for wait, quant in zip(waits, quants):
         wait_inputs = dict(clean_inputs)
         wait_inputs["forecast_stagnation_hours"] = wait
-        result = run_case({"scenario": scenario, "inputs": wait_inputs, "options": dict(clean_options)})
-        qoi = result.get("qoi") if isinstance(result.get("qoi"), dict) else {}
-        quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
         unit = "mg/L" if scenario == "epa" else "µg/L"
         if base_q is None:
             base_q = quant
@@ -969,7 +1012,8 @@ def sample_wait_check(scenario: str, inputs, options) -> dict:
         max_abs_change = max(max_abs_change, abs(d05), abs(d95))
         rows.append({
             "wait_hours": str(wait),
-            "day_forecast_range": _wait_day_range(scenario, wait_inputs, result),
+            "day_forecast_range": _wait_day_range(
+                scenario, wait_inputs, {"qoi": {"t_start": clean_inputs.get("forecast_day"), "quantiles": quant}}),
             "change": f"{_wait_signed(d05)} / {_wait_signed(d95)} {unit}",
             "is_own_wait": wait == base_wait,
         })
@@ -977,7 +1021,7 @@ def sample_wait_check(scenario: str, inputs, options) -> dict:
     no_diff = bool(has_longer and max_abs_change < SAMPLE_WAIT_NO_DIFF_UGL)
     n = len(rows)
     summary = f"Sample wait check: {n} wait{'s' if n != 1 else ''} checked."
-    return {
+    out = {
         "title": WAIT_CHECK_TITLE,
         "base_wait_hours": base_wait,
         "unit": base_unit,
@@ -987,6 +1031,11 @@ def sample_wait_check(scenario: str, inputs, options) -> dict:
         "help": wait_check_help(max_abs_change, base_unit, has_longer=has_longer),
         "csv": sample_wait_csv(rows),
     }
+    if rows_used > 40:
+        out.update(rows_used=rows_used, rows_in_file=total_rows, truncated=cut,
+                   rows_line=wait_check_rows_line(rows_used, total_rows, cut),
+                   samples_line=wait_check_samples_line(clean_inputs["observations"]))
+    return out
 
 
 DIFF_TOL_PCT = 0.1

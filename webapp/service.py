@@ -757,6 +757,75 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     return out
 
 
+def sample_wait_quantiles(scenario: str, clean_inputs: dict, clean_options: dict, waits: list[int]) -> list[dict]:
+    """Forecast quantiles for several sample waits from one fit of the same case.
+
+    This is the fast path for the sample wait check: it fits the ensemble weights once, then
+    predicts the forecast target at each wait. The fit, ensemble and target are the same ones
+    used by field_analyze / custom_analyze, so a single wait gives the same quantiles.
+    """
+    if scenario == "field":
+        qday = _check_field_forecast_day(clean_inputs.get("forecast_day", FIELD_QOI.t_start))
+        geom = clean_inputs["geometry"]
+        if geom not in GEOMETRY_PRESETS:
+            raise ValueError(f"Unknown pipe geometry {geom!r}.")
+        obs = _parse_field_obs(clean_inputs["observations"], qoi_start=qday, max_rows=FIELD_FILE_MAX_ROWS)
+        sampled = [o.get("sampled", True) is not False for o in clean_inputs["observations"]]
+        if not any(sampled):
+            raise ValueError("At least one test must have been sampled (a value or a non-detect).")
+        ens = _copy_ens(_field_ensemble(geom, 300, 0))
+        adaptive_sigma_used = False
+        slow_path = bool(clean_options.get("slow_path"))
+    elif scenario == "custom":
+        qday = float(clean_inputs["forecast_day"])
+        geom, _ = custom_geometry(clean_inputs["material"], clean_inputs.get("inner_radius_cm"),
+                                  clean_inputs.get("wall_cm"))
+        obs = _parse_field_obs(clean_inputs["observations"], qoi_start=qday,
+                               factor=CUSTOM_UNITS[clean_inputs["units"]], require_dl=True)
+        sampled = [o.get("sampled", True) is not False for o in clean_inputs["observations"]]
+        if not any(sampled):
+            raise ValueError("At least one test must have been sampled (a value or a non-detect).")
+        flow_blocked = bool((clean_options.get("flow_ramp") or clean_options.get("flow_uncertain"))
+                            and _looks_like_stagnant_lab_protocol(obs))
+        flow_uncertain_used = bool(clean_options.get("flow_uncertain")) and not flow_blocked
+        flow_ramp_used = bool(clean_options.get("flow_ramp")) and not flow_blocked
+        n_detected = sum(1 for (_, _, v, _), sm in zip(obs, sampled) if sm and v is not None)
+        wall_uncertain = bool(clean_options.get("wall_uncertain"))
+        wall_blocked = bool(wall_uncertain and _wall_option_not_used(geom[1]) is not None)
+        wall_uncertain_used = wall_uncertain and not wall_blocked
+        adaptive_sigma = bool(clean_options.get("adaptive_sigma"))
+        adaptive_sigma_used = adaptive_sigma and not bool(adaptive_sigma and n_detected < 3)
+        large_ensemble = bool(clean_options.get("large_ensemble"))
+        large_blocked = bool(large_ensemble and sum(sampled) < 3)
+        large_ensemble_used = large_ensemble and not large_blocked
+        n_phys, n_conc = LARGE_ENSEMBLE if large_ensemble_used else (300, N_CONC)
+        ens = _copy_ens(_custom_ensemble(geom[0], geom[1], int(n_phys), 0, wall_uncertain_used, n_conc,
+                                         flow_uncertain=flow_uncertain_used, flow_ramp=flow_ramp_used))
+        slow_path = bool(clean_options.get("slow_path"))
+    else:
+        raise ValueError("Sample wait check is not available for this scenario.")
+    tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
+    update(ens, [(t, v, dl) for t, (_, _, v, dl), sm in zip(tests_obs, obs, sampled) if sm], SIGMA,
+           executed=tests_obs, adaptive_sigma=adaptive_sigma_used)
+    w = ens.weights()
+    executed = check_schedule(tests_obs)
+    out = []
+    if slow_path:
+        for wait in waits:
+            qoi = _sample_wait_qoi(qday, int(wait))
+            uq = ens.unit_predict(executed + [qoi])[:, -1]
+            pq = uq[:, None] * ens.conc[None, :]
+            out.append(_qd(weighted_quantiles(pq, w, QUANTS)))
+    else:
+        state = ens.state_after(executed)
+        for wait in waits:
+            qoi = _sample_wait_qoi(qday, int(wait))
+            uq = ens.unit_predict_from([qoi], state)[:, -1]
+            pq = uq[:, None] * ens.conc[None, :]
+            out.append(_qd(weighted_quantiles(pq, w, QUANTS)))
+    return out
+
+
 def _check_design_inputs(obs, objective, budget, threshold):
     if not obs:
         raise ValueError("Enter at least one measurement.")
@@ -1699,6 +1768,17 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
                 line += f" in {seconds} s"
             line += f"; {points:,} rows used."
             parts.append(line)
+    if mode == "field" and points > 0:
+        total = None
+        if rows_in_file is not None:
+            try:
+                total = int(rows_in_file)
+            except (TypeError, ValueError):
+                total = None
+        if points > 40 and truncated and total and total > points:
+            parts.append(f"Sample wait check: the first {points:,} rows used; the file has {total:,} rows.")
+        else:
+            parts.append(f"Sample wait check: {points:,} rows used.")
     hours = _methods_wait_hours(state)
     if hours is not None:
         parts.append(f"Sample wait: {hours} hours.")

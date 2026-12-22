@@ -832,6 +832,9 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 .wait-check h3 { font-family: var(--serif); font-weight: 500; font-size: calc(21px * var(--display-text-scale, 1)); line-height: 1.2; margin: 0 0 4px; color: var(--ink); letter-spacing: -.005em; }
 .wait-check .wait-check-note { margin: 0 0 10px; color: var(--ink-3); font-size: calc(13.5px * var(--display-text-scale, 1)); line-height: 1.5; }
 .wait-check .wait-check-status { margin: 0 0 8px; color: var(--ink-2); font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.45; }
+.wait-check .wait-check-rows, .wait-check .wait-check-samples { margin: 0 0 8px; color: var(--ink-2); font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.45; overflow-wrap: anywhere; }
+.wait-check-run-status { margin: 0 0 8px; }
+.wait-check .wait-check-cancelled-line { margin: 8px 0 0; }
 .wait-check-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 4px 0 8px; }
 .wait-check-table caption { caption-side: top; text-align: left; font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--ink-3); padding: 0 0 6px; }
 .wait-check-table th, .wait-check-table td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; text-align: left; padding: 8px 6px; }
