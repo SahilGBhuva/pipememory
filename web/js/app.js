@@ -15,6 +15,7 @@ import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait
 import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
+import { wireResultChart } from "./result_chart.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -46,6 +47,7 @@ let noteKeySeq = 0;
 let sampleWaitCheck = null;
 let methodsNote = null;
 let lastRunBar = null;
+let resultChart = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
 // ------------------------------------------------------------------ utils
@@ -72,6 +74,7 @@ let setupLoadedOnce = false;
 let setupRestored = false;
 function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
 function lastRunStorage() { try { return window.localStorage; } catch { return null; } }
+function resultChartStorage() { try { return window.localStorage; } catch { return null; } }
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
 function maybeSaveCustomSetup() {
@@ -420,7 +423,7 @@ function moveEvidencePlayhead(t) {
   if (!EV) return; const el = document.getElementById("ev-play"); if (!el) return;
   const xx = t >= 0 ? EV.x(S.mode === "epa" ? t : t) : -10; el.setAttribute("x1", xx); el.setAttribute("x2", xx);
 }
-addEventListener("resize", () => { drawEvidence(); drawCandidates(); });
+addEventListener("resize", () => { drawEvidence(); drawCandidates(); resultChart?.resize?.(); });
 
 // ------------------------------------------------------------------ chapter 2: evidence
 function renderCh2() {
@@ -705,6 +708,7 @@ function markStale(resetConfirm = false) {
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   sampleWaitCheck?.refresh();
   methodsNote?.refresh();
+  resultChart?.refresh();
   updateRunState();
 }
 function renderCustomCh2(body) {
@@ -908,7 +912,7 @@ async function runCustom(seq = null) {
   try { res = await api("/api/custom/analyze", body); }
   catch (e) {
     if (seq !== viewSeq || S.mode !== m) return false;
-    C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); methodsNote?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
+    C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); methodsNote?.refresh(); resultChart?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
   }
   if (seq !== viewSeq || S.mode !== m) return false;
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
@@ -1014,7 +1018,7 @@ async function importCsvText(text, fileName = "") {
   const C = S.custom;
   let p;
   try { p = await api("/api/custom/parse_csv", { text }); }
-  catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
+  catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); resultChart?.refresh(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
   C.flushLogOk = false; C.err = null; C.sample = false; C.dataFile = fileName || null; setupRestored = false;
@@ -1045,6 +1049,7 @@ function renderEmptyCustom() {
   $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
   sampleWaitCheck?.refresh();
   methodsNote?.refresh();
+  resultChart?.refresh();
 }
 
 // ------------------------------------------------------------------ chapter 3: histories
@@ -1171,6 +1176,7 @@ async function renderHistList(seq = viewSeq) {
     : `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after the measurements (posterior); grey shows what was possible before (prior). The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
   sampleWaitCheck?.refresh();
   methodsNote?.refresh();
+  resultChart?.refresh();
   return true;
 }
 
@@ -1247,13 +1253,14 @@ function plainWhy(rank) {
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
   const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
-  if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">chapter 02</a>, or load the example there, then run.</p>`; return; }
+  if (!r) { g.innerHTML = `${flow}<p class="g-now">Custom investigation: enter your pipe and results in <a href="#ch-2" data-go="ch-2">chapter 02</a>, or load the example there, then run.</p>`; resultChart?.refresh(); return; }
   const q = r.qoi.quantiles, p = r.plan[0];
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} forecast (${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours) <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? (S.custom.sample ? "the sample case" : "your measurements") : "a simulated site";
   g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
+  resultChart?.refresh();
 }
 function renderCh4() {
   renderGlance();
@@ -1508,6 +1515,12 @@ function waitCheckSource() {
   if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
   const snap = WAIT_CASES.get(r);
   return snap ? { result: r, payload: snap, quiet: RESTORED_RESULTS.has(r) } : null;
+}
+function resultChartSource() {
+  const r = R();
+  if (!r) return null;
+  if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
+  return { result: r, mode: S.mode, quiet: RESTORED_RESULTS.has(r) };
 }
 
 // Save the finished run in this browser only after its methods note is ready.
@@ -1876,6 +1889,14 @@ lastRunBar = wireLastRun({
   clear: () => clearLastRun(lastRunStorage()),
   announce,
 });
+
+// Result chart: small local canvas under the result numbers, with a remembered toggle.
+resultChart = wireResultChart({
+  host: $("#result-chart-host"),
+  getSource: resultChartSource,
+  announce,
+  storage: resultChartStorage(),
+});
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1951,6 +1972,7 @@ async function setMode(m) {
   $("#reveal-out").innerHTML = "";
   sampleWaitCheck?.refresh();
   methodsNote?.refresh();
+  resultChart?.refresh();
   document.body.dataset.mode = m;
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) {

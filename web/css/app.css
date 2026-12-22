@@ -470,6 +470,28 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 .g-now { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .g-now a { color: var(--teal); white-space: nowrap; }
 body.cinema .glance { display: none; }
+/* Result chart: small dark-ink canvas under the result numbers, with a remembered toggle. */
+#result-chart-host { min-width: 0; max-width: 100%; }
+.result-chart { margin: 0 0 22px; padding: 12px 14px 11px; border: 1px solid var(--rule-2); border-radius: 10px; background: #fff; color: var(--ink); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.result-chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.result-chart h3 { font-family: var(--serif); font-weight: 500; font-size: 19px; line-height: 1.2; margin: 0; color: var(--ink); }
+.result-chart-toggle { flex: none; padding: 5px 10px; font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; white-space: nowrap; }
+.result-chart-body[hidden] { display: none; }
+.result-chart-body { min-width: 0; max-width: 100%; }
+.result-chart-canvas-wrap { width: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+#result-chart-canvas { display: block; max-width: 100%; background: #fff; }
+.result-chart-summary { margin: 7px 0 2px; font-size: 13.5px; line-height: 1.45; color: var(--ink); max-width: none; overflow-wrap: anywhere; }
+.result-chart-key { margin: 3px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); max-width: none; overflow-wrap: anywhere; }
+.result-chart-key span { display: inline-block; margin-right: 12px; white-space: nowrap; }
+body.cinema #result-chart-host { display: none; }
+@media (max-width: 760px) {
+  .result-chart { padding: 11px 12px 10px; }
+  .result-chart h3 { font-size: 18px; }
+  .result-chart-key span { white-space: normal; margin-right: 10px; }
+}
+@media print {
+  #result-chart-host { display: none !important; }
+}
 /* guided demo: icon and a quiet first-visit cue */
 .tour-ic { width: 9px; height: 9px; fill: currentColor; margin-right: 7px; vertical-align: 0; }
 #btn-tour.cue { position: relative; border-color: var(--teal); }
