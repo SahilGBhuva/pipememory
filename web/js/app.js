@@ -7,6 +7,7 @@ import { SETUP_RESTORED_TEXT, SETUP_START_FRESH_TEXT, readSavedSetup, writeSaved
 import { WHATS_NEW_URL, wireWhatsNew } from "./whats_new.js";
 import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
+import { nextLiveLine, runFinishedLine } from "./a11y.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -46,17 +47,9 @@ function toast(msg, err = false) {
 const liveStatus = $("#live-status");
 function announce(text) {
   if (!liveStatus) return;
-  const line = String(text ?? "").replace(/\s+/g, " ").trim();
-  if (!line || liveStatus.textContent.trim() === line) return;
+  const line = nextLiveLine(liveStatus.textContent, text);
+  if (!line) return;
   liveStatus.textContent = line;
-}
-function runFinishedLine(r, mode) {
-  const q = r?.qoi?.quantiles;
-  if (!q) return "Run finished.";
-  const unit = mode === "epa" ? "mg/L" : "µg/L";
-  const day = mode === "epa" ? 27 : r.qoi.t_start;
-  const mismatch = r.diagnostics?.mismatch ? " Model mismatch." : "";
-  return `Run finished. Day-${day} forecast ${fmtR(q.q05, q.q95)} ${unit}.${mismatch}`;
 }
 // Last valid Custom pipe setup on this device. Results, cases and file data are never stored.
 let setupLoadedOnce = false;
@@ -197,6 +190,11 @@ function setFrame(i) {
   $("#head").style.left = (S.f / (fr.frames.length - 1)) * 100 + "%";
   const phaseName = { start: "clean pipe", expose: "contaminated water held", expose_batch: "contaminated soak", stagnate: "stagnant water", flow: "normal flowing service", idle: "line idle (stagnant, not sampled)", flush: "flush / changeout", fill: "refill" }[a.phase] || a.phase;
   S.phaseName = phaseName; S.tNow = t; S.CwNow = Cw;
+  const tr = $("#track");
+  if (tr) {
+    tr.setAttribute("aria-valuenow", String(Math.round((S.f / Math.max(1, fr.frames.length - 1)) * 100)));
+    tr.setAttribute("aria-valuetext", `day ${t >= 0 ? "+" : ""}${t.toFixed(t < -1 || t > 10 ? 1 : 2)} · ${phaseName}`);
+  }
   $("#tl-meta").innerHTML = `<b>day ${t >= 0 ? "+" : ""}${t.toFixed(t < -1 || t > 10 ? 1 : 2)}</b> · ${phaseName}`;
   const wallMax = d3.max(fr.frames, (x) => x.wall_mass) || 1;
   const wm = a.wall_mass + (b.wall_mass - a.wall_mass) * w, wat = a.water_mass + (b.water_mass - a.water_mass) * w;
@@ -417,10 +415,10 @@ function renderCh2() {
       <p>US EPA researchers soaked pipe segments in benzene-contaminated water and then measured how much came back out after repeated water changes (Haupert et al., 2023). The data are <b>public domain</b>. We give the model only the first days and keep the rest hidden, to test it the way a field investigation would work.</p>
       <div class="ctl"><label for="sheet">Pipe experiment</label><select id="sheet">${cases}</select></div>
       <div class="callout ok"><b>${r.observed_days.length} measured values in use</b> (days ${r.observed_days.join(", ")}). Day 27 is the hidden forecast target. Tick a day to add it; untick to remove it.</div>
-      <div class="scroll-table"><table class="data"><thead><tr><th>use</th><th>day</th><th>stagnation before</th><th>measured mg/L</th><th></th></tr></thead><tbody>
+      <div class="scroll-table"><table class="data"><thead><tr><th id="epa-h-use">use</th><th>day</th><th>stagnation before</th><th>measured mg/L</th><th></th></tr></thead><tbody>
       ${r.points.map((p, i) => { const prev = i ? r.days[i] - r.days[i - 1] : null; const hidden = p.role !== "observed" && !S.epa.showHoldout && !(p.role === "target" && r.qoi.measured != null);
-        return `<tr class="${p.role === "observed" ? "is-obs" : p.role === "target" ? "is-target" : ""}"><td>${p.role === "target" ? "–" : `<input type="checkbox" data-day="${p.day}" ${p.role === "observed" ? "checked" : ""} aria-label="use day ${p.day}">`}</td>
-        <td>${p.day}</td><td>${prev == null ? "end of soak" : prev + " d"}</td><td>${hidden ? "<span style='color:var(--ink-3)'>hidden</span>" : fmt(p.value)}</td>
+        return `<tr class="${p.role === "observed" ? "is-obs" : p.role === "target" ? "is-target" : ""}"><td>${p.role === "target" ? "–" : `<input type="checkbox" data-day="${p.day}" ${p.role === "observed" ? "checked" : ""} aria-labelledby="epa-h-use epa-day-${p.day}">`}</td>
+        <td id="epa-day-${p.day}"><span class="sr-only">day </span>${p.day}</td><td>${prev == null ? "end of soak" : prev + " d"}</td><td>${hidden ? "<span style='color:var(--ink-3)'>hidden</span>" : fmt(p.value)}</td>
         <td class="txt">${p.role === "target" ? "forecast target" : S.epa.revealed.includes(p.day) ? "revealed" : ""}</td></tr>`; }).join("")}
       </tbody></table></div>
       <p><label class="note"><input type="checkbox" id="show-hold" ${S.epa.showHoldout ? "checked" : ""}> Show held-out EPA measurements on the chart (they stay out of the model)</label></p>
@@ -440,12 +438,12 @@ function renderCh2() {
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
-      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th>flush day</th><th>stagnation</th><th>sampled</th><th>µg/L</th><th>DL</th><th>source</th><th></th></tr></thead><tbody>
-      ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-label="flush day"></td>
-        <td><select data-i="${i}" data-k="tau" aria-label="stagnation">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
-        <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-label="sent to lab"></td>
-        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-label="value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-label="detection limit"></td>
-        <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove">×</button></td></tr>`).join("")}
+      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
+      ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-labelledby="fi-row-${i + 1} fi-h-start"></td>
+        <td><select data-i="${i}" data-k="tau" aria-labelledby="fi-row-${i + 1} fi-h-tau">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
+        <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-labelledby="fi-row-${i + 1} fi-h-sampled"></td>
+        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-labelledby="fi-row-${i + 1} fi-h-value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
+        <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`).join("")}
       </tbody></table></div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
@@ -646,6 +644,15 @@ function updateRunState() {
   if (big) big.hidden = !(warn && !C.largeEns);
   $("#cu-status").innerHTML = customStatusHtml();
 }
+function submitCustomFromKeyboard() {
+  const btn = $("#cu-run");
+  if (btn && !btn.disabled) { btn.click(); return; }
+  const P = customProblems();
+  const line = P.length ? P[0] : ($("#cu-why")?.textContent || "");
+  if (!line) return;
+  announce(line);
+  toast(line, true);
+}
 function markStale(resetConfirm = false) {
   const C = S.custom; C.err = null; C.wallCheckSeq++;
   if (resetConfirm && C.flushLogOk) { C.flushLogOk = false; C.notes = [...C.notes.filter((n) => !n.startsWith("The table changed")), "The table changed: confirm the sampling and flushing history again."]; }
@@ -695,19 +702,19 @@ function renderCustomCh2(body) {
     <p class="small">One row per flush, in time order. <b>Day 0</b> is the first flush after contaminated water stopped entering the line. A row means: flush on that day, let the water stand for the row's stand time, collect the first draw. Untick <i>sampled</i> for a flush whose water was not analysed; it still counts, because every flush empties the water and changes what the wall releases next.</p>
     <div class="cu-tools">
       <label class="cu-units" for="cu-units">Units <select id="cu-units"><option value="ug/L" ${C.units === "ug/L" ? "selected" : ""}>µg/L (ppb)</option><option value="mg/L" ${C.units === "mg/L" ? "selected" : ""}>mg/L (ppm)</option></select></label>
-      <button class="btn" id="cu-import">Import CSV</button><input type="file" id="cu-file" accept=".csv,text/csv" hidden>
+      <button class="btn" id="cu-import">Import CSV</button><input type="file" id="cu-file" accept=".csv,text/csv" hidden aria-label="Import CSV file">
       <a class="btn" id="cu-template" href="/api/custom/template.csv" download="pipememory_custom_template.csv">CSV template</a>
     </div>
     ${C.notes.length ? `<div class="callout cu-notes">${C.notes.map(esc).join("<br>")}</div>` : ""}
-    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th>#</th><th>flush day</th><th>stand time (h)</th><th>sampled</th><th>result (${u})</th><th>DL (${u})</th><th></th></tr></thead><tbody>
+    <div class="scroll-table cu-table"><table class="data" id="cu-table"><thead><tr><th id="cu-h-row">#</th><th id="cu-h-start">flush day</th><th id="cu-h-hours">stand time (h)</th><th id="cu-h-sampled">sampled</th><th id="cu-h-result">result (${u})</th><th id="cu-h-dl">DL (${u})</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
     ${C.obs.length ? C.obs.map((o, i) => {
       const pr = o.sampled ? parseResult(o.result) : {}, bad = o.sampled && (pr.err || pr.empty);
-      return `<tr class="is-obs ${o.planned ? "is-planned" : ""}"><td class="txt">${i + 1}</td>
-        <td><input type="number" min="0" max="365" step="any" inputmode="decimal" value="${esc(o.t_start)}" data-i="${i}" data-k="t_start" aria-label="row ${i + 1} flush day"></td>
-        <td><input type="number" min="0" max="720" step="any" inputmode="decimal" value="${esc(o.hours)}" data-i="${i}" data-k="hours" aria-label="row ${i + 1} stand time in hours"></td>
-        <td><input type="checkbox" ${o.sampled ? "checked" : ""} data-i="${i}" data-k="sampled" aria-label="row ${i + 1} sampled"></td>
-        <td><input type="text" class="${bad ? "bad" : ""}" value="${o.sampled ? esc(o.result) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "number or ND" : "flush only"}" data-i="${i}" data-k="result" aria-label="row ${i + 1} result in ${u}"></td>
-        <td><input type="number" min="0" step="any" inputmode="decimal" value="${o.sampled ? esc(o.dl) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "required" : "–"}" data-i="${i}" data-k="dl" aria-label="row ${i + 1} detection limit in ${u}"></td>
+      return `<tr class="is-obs ${o.planned ? "is-planned" : ""}"><td class="txt"><span id="cu-row-${i + 1}"><span class="sr-only">Row </span>${i + 1}</span></td>
+        <td><input type="number" min="0" max="365" step="any" inputmode="decimal" value="${esc(o.t_start)}" data-i="${i}" data-k="t_start" aria-labelledby="cu-row-${i + 1} cu-h-start"></td>
+        <td><input type="number" min="0" max="720" step="any" inputmode="decimal" value="${esc(o.hours)}" data-i="${i}" data-k="hours" aria-labelledby="cu-row-${i + 1} cu-h-hours"></td>
+        <td><input type="checkbox" ${o.sampled ? "checked" : ""} data-i="${i}" data-k="sampled" aria-labelledby="cu-row-${i + 1} cu-h-sampled"></td>
+        <td><input type="text" class="${bad ? "bad" : ""}" value="${o.sampled ? esc(o.result) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "number or ND" : "flush only"}" data-i="${i}" data-k="result" aria-labelledby="cu-row-${i + 1} cu-h-result"></td>
+        <td><input type="number" min="0" step="any" inputmode="decimal" value="${o.sampled ? esc(o.dl) : ""}" ${o.sampled ? "" : "disabled"} placeholder="${o.sampled ? "required" : "–"}" data-i="${i}" data-k="dl" aria-labelledby="cu-row-${i + 1} cu-h-dl"></td>
         <td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`; }).join("")
       : `<tr><td colspan="7" class="txt cu-empty">No rows yet. Import a CSV, or add rows by hand.</td></tr>`}
     </tbody></table></div>
@@ -730,7 +737,10 @@ function renderCustomCh2(body) {
     <label class="confirm cu-confirm"><input type="checkbox" id="cu-flushlog" ${C.flushLogOk ? "checked" : ""}><span><b>I confirm the sampling and flushing history.</b> The table lists every flush since day 0, in order, including flushes that were not sampled; the line was not in normal use between them unless a flowing-use option is ticked.</span></label>
     <div class="cu-run"><button class="btn primary" id="cu-run">Run analysis</button><span class="note" id="cu-why" aria-live="polite"></span></div>
     ${C.sample ? sampleNoteHtml(esc) : ""}
-    <div id="cu-status"></div>`;
+    <section class="cu-result-panel" id="cu-result-panel" role="region" aria-labelledby="cu-result-h">
+      <h3 class="sr-only" id="cu-result-h">Analysis result</h3>
+      <div id="cu-status"></div>
+    </section>`;
 
   const set = (k, v, structural = false) => { C[k] = v; markStale(structural); };
   $("#cu-mat").onchange = (e) => { set("material", e.target.value); maybeSaveCustomSetup(); };
@@ -808,19 +818,13 @@ function renderCustomCh2(body) {
   $("#cu-flushlog").onchange = (e) => { C.flushLogOk = e.target.checked; if (C.flushLogOk) C.notes = C.notes.filter((n) => !n.startsWith("The table changed")); updateRunState(); };
   $("#cu-run").onclick = runCustom;
   body.onkeydown = (e) => {
-    if (e.key !== "Enter" || e.defaultPrevented) return;
+    if (e.key !== "Enter" || e.defaultPrevented || e.isComposing) return;
     const t = e.target;
-    if (!t || !t.matches || !t.matches("input[type=number], input[type=text]") || t.disabled || t.readOnly) return;
+    if (!t || !t.matches || t.disabled || t.readOnly) return;
+    if (!t.matches("input:not([type=file]):not([type=hidden]), select, textarea")) return;
     e.preventDefault();
     t.blur();
-    const btn = $("#cu-run");
-    if (btn && !btn.disabled) btn.click();
-    else {
-      const P = customProblems();
-      if (P.length) announce(P[0]);
-      else if ($("#cu-why")) announce($("#cu-why").textContent);
-      if ($("#cu-why")) toast($("#cu-why").textContent, true);
-    }
+    submitCustomFromKeyboard();
   };
   updateRunState();
 }
@@ -889,7 +893,7 @@ async function runCustom(seq = null) {
   }
   if (res.diagnostics.mismatch) toast("Model mismatch: no modelled history reproduces your data. Do not rely on the forecast.", true);
   else toast(C.sample ? "Sample case complete · built-in values in, simulated forecasts out" : "Analysis complete · your measurements in, simulated forecasts out");
-  announce(runFinishedLine(res, m));
+  announce(runFinishedLine(res, m, fmtR));
   if (!window.PM_NO_SCROLL) {
     const target = C.sample ? document.getElementById("cu-status") : document.getElementById("ch-4");
     target?.scrollIntoView({ block: C.sample ? "center" : "start", behavior: "smooth" });
@@ -1471,6 +1475,12 @@ $("#compare-form").onsubmit = async (e) => {
   } finally { busy(false); }
 };
 
+function closeHelp() {
+  const dlg = $("#help-dlg"); if (!dlg) return;
+  if (typeof dlg.close === "function") { if (dlg.open) dlg.close(); }
+  else dlg.removeAttribute("open");
+  $("#btn-help")?.focus();
+}
 function openHelp() {
   const dlg = $("#help-dlg"); if (!dlg) return;
   if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); }
@@ -1478,16 +1488,13 @@ function openHelp() {
   $("#help-close")?.focus();
 }
 $("#btn-help").onclick = (e) => { e.preventDefault(); openHelp(); };
-$("#help-close").onclick = () => {
-  const dlg = $("#help-dlg");
-  if (typeof dlg.close === "function") dlg.close();
-  else { dlg.removeAttribute("open"); $("#btn-help")?.focus(); }
-};
+$("#help-close").onclick = closeHelp;
 $("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
-$("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) $("#help-dlg").close(); });
+$("#help-dlg").addEventListener("cancel", (e) => { e.preventDefault(); closeHelp(); });
+$("#help-dlg").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeHelp(); } });
+$("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) closeHelp(); });
 $("#help-sample")?.addEventListener("click", () => {
-  const dlg = $("#help-dlg");
-  if (dlg && dlg.open) { if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open"); }
+  closeHelp();
   trySampleCase();
 });
 
@@ -1665,7 +1672,7 @@ async function refresh(seq = null) {
   if (seq !== viewSeq || S.mode !== m) return false;
   await loadFrames(true, seq);
   if (seq !== viewSeq || S.mode !== m) return false;
-  announce(runFinishedLine(R(), m));
+  announce(runFinishedLine(R(), m, fmtR));
   return true;
 }
 async function setMode(m) {
@@ -1748,6 +1755,16 @@ $("#tour-next").onclick = () => (tourI === TOUR.length - 1 ? $("#tour").classLis
 $("#tour-prev").onclick = () => tourGo(tourI - 1);
 $("#tour-close").onclick = () => $("#tour").classList.remove("on");
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#tour").classList.remove("on"); });
+
+// Skip link: move keyboard focus to the main form chapter, not just scroll to it.
+document.querySelector(".skip-link")?.addEventListener("click", (e) => {
+  const href = e.currentTarget.getAttribute("href") || "";
+  const target = href.startsWith("#") ? document.getElementById(href.slice(1)) : null;
+  if (!target) return;
+  e.preventDefault();
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "start", behavior: "smooth" });
+});
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
 window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, casePayload, applyOpenedCase, openCompareDialog };

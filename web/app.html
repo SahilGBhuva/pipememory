@@ -18,6 +18,7 @@
 </script>
 </head>
 <body>
+<a class="skip-link" href="#ch-2">Skip to main form</a>
 <div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <header class="top">
   <a class="mark brand" href="/" title="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
@@ -35,9 +36,9 @@
   <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
   <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
   <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
-  <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden>
+  <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file">
   <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
-  <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden>
+  <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
 <div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" hidden></div>
@@ -66,8 +67,8 @@
       </div>
     </div>
     <div class="timeline">
-      <button class="play" id="play" aria-label="Play or pause the simulated history"><svg viewBox="0 0 12 12"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg></button>
-      <div class="track" id="track" role="slider" aria-label="Time in the simulated history" tabindex="0">
+      <button class="play" id="play" aria-label="Play or pause the simulated history"><svg viewBox="0 0 12 12" aria-hidden="true"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg></button>
+      <div class="track" id="track" role="slider" aria-label="Time in the simulated history" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
         <div class="segs" id="segs"></div>
         <div class="ticks" id="ticks"></div>
         <div class="head" id="head"></div>
@@ -90,7 +91,7 @@
       <h2>Flushing cleans the water. It does not clean the wall.</h2>
       <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
       <div class="callout case-note" id="case-note" role="status" hidden></div>
-      <div class="glance" id="glance" aria-live="polite"></div>
+      <div class="glance" id="glance"></div>
       <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
       <div class="stat-row">
         <div><div class="v">2,200</div><div class="l">µg/L benzene in one HDPE service line, about 11 weeks after the 2018 Camp Fire: 440× the federal limit (Draper et al. 2022)</div></div>
@@ -101,7 +102,7 @@
       <p>Utilities rarely know the contamination history: how much, for how long, how deep it went. Lab capacity is limited. PIPEMEMORY ranks the possible next measurements by how much each is <em>expected</em> to tell you.</p>
     </article>
 
-    <article class="chapter" id="ch-2" data-ch="2">
+    <article class="chapter" id="ch-2" data-ch="2" tabindex="-1">
       <div class="num">02 · THE EVIDENCE</div>
       <h2 id="ch2-title">Real EPA measurements, deliberately sparse.</h2>
       <div id="ch2-body"></div>

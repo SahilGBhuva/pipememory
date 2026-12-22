@@ -91,7 +91,9 @@ def test_sample_buttons_on_start_state_and_in_help_are_local():
     assert '$("#help-sample")?.addEventListener("click"' in js
     assert "trySampleCase();" in js
     assert '${C.sample ? sampleNoteHtml(esc) : ""}' in js
-    assert js.index('${C.sample ? sampleNoteHtml(esc) : ""}') < js.index('<div id="cu-status"></div>`;')
+    assert 'id="cu-result-panel"' in js and 'aria-labelledby="cu-result-h"' in js
+    assert '<h3 class="sr-only" id="cu-result-h">Analysis result</h3>' in js
+    assert js.index('${C.sample ? sampleNoteHtml(esc) : ""}') < js.index('id="cu-result-panel"') < js.index('<div id="cu-status"></div>')
     assert "if (!shouldSaveSetup({ mode: S.mode, caseBuild: S.caseBuild, sample: S.custom.sample })) return null;" in js
     assert "run: () => runCustom()," in js
 
@@ -114,6 +116,8 @@ def test_sample_buttons_on_start_state_and_in_help_are_local():
     assert not re.search(r"https?://", mod)
     assert not re.search(r"(?m)^\s*import\s", mod)
     assert 'export const SAMPLE_TAG = "SAMPLE CASE";' in mod
+    assert 'role="region" aria-labelledby="${SAMPLE_NOTE_HEADING_ID}"' in mod
+    assert '<h3 class="cu-sample-tag" id="${SAMPLE_NOTE_HEADING_ID}">${SAMPLE_TAG}</h3>' in mod
     assert 'id="cu-sample-reset"' in mod and ">Reset</button>" in mod
     for cls in (".cu-sample-note", ".cu-sample-tag", ".help-try"):
         assert cls in css, cls
@@ -240,7 +244,8 @@ check(C.obs.every((o) => o.source === "sample"), "row source");
 // The result panel shows the normal result and one short SAMPLE CASE note.
 const q = result.qoi.quantiles;
 check(status.innerHTML.includes('class="cu-sample-note"'), "note element");
-check(status.innerHTML.includes('<span class="cu-sample-tag">SAMPLE CASE</span>'), "SAMPLE CASE tag");
+check(status.innerHTML.includes('id="cu-sample-note" role="region" aria-labelledby="cu-sample-heading"'), "note group");
+check(status.innerHTML.includes('<h3 class="cu-sample-tag" id="cu-sample-heading">SAMPLE CASE</h3>'), "SAMPLE CASE heading");
 check(status.innerHTML.includes(sample.SAMPLE_NOTE_TEXT), "note text");
 check(status.innerHTML.includes('id="cu-sample-reset"') && status.innerHTML.includes(">Reset</button>"), "Reset button");
 check(status.innerHTML.includes(`Day-${result.qoi.t_start} first-draw forecast: ${q.q05}–${q.q95} µg/L`), "normal result");

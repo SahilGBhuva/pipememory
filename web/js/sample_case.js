@@ -93,9 +93,11 @@ export function shouldSaveSetup({ mode, caseBuild, sample }) {
   return mode === "custom" && !caseBuild && !sample;
 }
 
-// One short note with the SAMPLE CASE tag and a Reset button, shown above the Custom result.
+// One short note with the SAMPLE CASE heading and a Reset button, shown above the Custom result.
+// The note is a named group (region) whose heading names it for screen readers.
+export const SAMPLE_NOTE_HEADING_ID = "cu-sample-heading";
 export function sampleNoteHtml(esc = (v) => String(v)) {
-  return `<div class="cu-sample-note" id="cu-sample-note" role="note"><span class="cu-sample-tag">${SAMPLE_TAG}</span> <span class="cu-sample-text">${esc(SAMPLE_NOTE_TEXT)}</span> <button type="button" class="btn" id="cu-sample-reset">Reset</button></div>`;
+  return `<section class="cu-sample-note" id="cu-sample-note" role="region" aria-labelledby="${SAMPLE_NOTE_HEADING_ID}"><h3 class="cu-sample-tag" id="${SAMPLE_NOTE_HEADING_ID}">${SAMPLE_TAG}</h3> <span class="cu-sample-text">${esc(SAMPLE_NOTE_TEXT)}</span> <button type="button" class="btn" id="cu-sample-reset">Reset</button></section>`;
 }
 
 // Fill the Custom form with the sample and run the normal calculation path.
