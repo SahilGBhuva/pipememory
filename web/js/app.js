@@ -14,6 +14,7 @@ import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
+import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -44,6 +45,8 @@ const NOTE_KEYS = new WeakMap();
 let noteKeySeq = 0;
 let sampleWaitCheck = null;
 let methodsNote = null;
+let lastRunBar = null;
+const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
@@ -68,6 +71,7 @@ function announce(text) {
 let setupLoadedOnce = false;
 let setupRestored = false;
 function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
+function lastRunStorage() { try { return window.localStorage; } catch { return null; } }
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
 function maybeSaveCustomSetup() {
@@ -945,6 +949,7 @@ async function runCustom(seq = null) {
     const target = C.sample ? document.getElementById("cu-status") : document.getElementById("ch-4");
     target?.scrollIntoView({ block: C.sample ? "center" : "start", behavior: "smooth" });
   }
+  await saveLastRunIfFinished(seq, m, res);
   return true;
 }
 async function trySampleCase() {
@@ -1461,8 +1466,12 @@ function casePayload() {
 function rememberWaitCase(result, scenario, inputs, options) {
   if (result && scenario !== "epa") WAIT_CASES.set(result, { scenario, inputs, options });
 }
-function rememberNoteContext(result, scenario) {
+function rememberNoteContext(result, scenario, ctxOverride = null, note = null) {
   if (!result) return;
+  if (ctxOverride) {
+    NOTE_CONTEXT.set(result, { data_file: ctxOverride.data_file || null, sample: !!ctxOverride.sample, note: note || null });
+    return;
+  }
   let data_file = null, sample = false;
   if (scenario === "field") {
     data_file = S.field.file && !S.field.file.error && S.field.file.name ? String(S.field.file.name) : null;
@@ -1470,10 +1479,10 @@ function rememberNoteContext(result, scenario) {
     data_file = S.custom.dataFile ? String(S.custom.dataFile) : null;
     sample = !!S.custom.sample;
   }
-  NOTE_CONTEXT.set(result, { data_file, sample });
+  NOTE_CONTEXT.set(result, { data_file, sample, note: null });
 }
 function noteContextFor(result) {
-  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false };
+  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false, note: null };
 }
 function noteKeyFor(result) {
   if (!result) return 0;
@@ -1485,9 +1494,12 @@ function methodsNoteSource() {
   if (!r) return null;
   if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
   const ctx = noteContextFor(r);
+  const restored = RESTORED_RESULTS.has(r);
   return {
     key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}`,
     state: r, data_file: ctx.data_file, sample: ctx.sample,
+    note: restored ? ctx.note || null : null,
+    quiet: restored,
   };
 }
 function waitCheckSource() {
@@ -1495,7 +1507,56 @@ function waitCheckSource() {
   if (!r || S.mode === "epa") return null;
   if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
   const snap = WAIT_CASES.get(r);
-  return snap ? { result: r, payload: snap } : null;
+  return snap ? { result: r, payload: snap, quiet: RESTORED_RESULTS.has(r) } : null;
+}
+
+// Save the finished run in this browser only after its methods note is ready.
+// A stale, failed or replaced run never overwrites the stored good run.
+async function saveLastRunIfFinished(seq, m, res) {
+  if (!res || seq !== viewSeq || S.mode !== m || R() !== res) return null;
+  if (m === "custom" && (S.custom.stale || S.custom.err)) return null;
+  const noteP = methodsNote?.refresh();
+  const note = await Promise.resolve(noteP);
+  if (!note || seq !== viewSeq || S.mode !== m || R() !== res) return null;
+  if (m === "custom" && (S.custom.stale || S.custom.err)) return null;
+  const payload = casePayload();
+  if (!payload || payload.results !== res) return null;
+  const ctx = noteContextFor(res);
+  const record = lastRunRecord({
+    scenario: payload.scenario, inputs: payload.inputs, options: payload.options, results: res,
+    data_file: ctx.data_file, sample: ctx.sample, methods_note: note,
+  });
+  if (!record) return null;
+  const saved = writeLastRun(lastRunStorage(), record);
+  if (saved) lastRunBar?.hide();
+  return saved;
+}
+
+// On page load, show the stored run the same way as a finished run, with the line at the top.
+// Damage or an unknown version reads as null and the page starts clean with no error shown.
+async function restoreLastRun() {
+  const record = readLastRun(lastRunStorage());
+  if (!record) return false;
+  const c = lastRunCase(record);
+  if (!c) return false;
+  const seq = ++viewSeq;
+  lastRunBar?.show();
+  try {
+    const ok = await applyOpenedCase(c, seq, { lastRun: true });
+    if (!ok) { lastRunBar?.hide(); return false; }
+    return true;
+  } catch {
+    lastRunBar?.hide();
+    methodsNote?.clear();
+    sampleWaitCheck?.clear();
+    S.mode = "epa"; S.epa.res = null; S.field.res = null; S.custom.res = null;
+    S.epa.pending = false; S.field.pending = false;
+    const me = $("#mode-epa"), mf = $("#mode-field"), mc = $("#mode-custom");
+    me?.setAttribute("aria-pressed", "true"); mf?.setAttribute("aria-pressed", "false"); mc?.setAttribute("aria-pressed", "false");
+    document.body.dataset.mode = "epa";
+    caseNote("", false);
+    return false;
+  }
 }
 async function downloadCase(payload, rawName) {
   const name = caseFilename(payload.scenario, rawName);
@@ -1625,9 +1686,10 @@ wireWhatsNew({
   },
 });
 
-async function applyOpenedCase(c, seq = null) {
+async function applyOpenedCase(c, seq = null, opts = {}) {
   if (typeof seq !== "number") seq = ++viewSeq;
   if (seq !== viewSeq) return false;
+  const fromLastRun = !!opts.lastRun;
   const sc = c.scenario, inp = c.inputs, opt = c.options;
   pause();
   S.slowPath = !!opt.slow_path;
@@ -1657,11 +1719,17 @@ async function applyOpenedCase(c, seq = null) {
     C.budget = String(inp.budget); C.objective = inp.objective; C.threshold = String(inp.threshold);
     C.flushLogOk = !!opt.flush_log_confirmed; C.wallUnc = !!opt.wall_uncertain; C.sigmaEst = !!opt.adaptive_sigma;
     C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
-    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = false; C.dataFile = null; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = fromLastRun ? !!c.sample : false;
+    C.dataFile = fromLastRun && c.data_file ? String(c.data_file) : null; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
   if (sc !== "epa") rememberWaitCase(c.results, sc, c.inputs, c.options);
-  rememberNoteContext(c.results, sc);
+  if (fromLastRun) {
+    RESTORED_RESULTS.add(c.results);
+    rememberNoteContext(c.results, sc, { data_file: c.data_file || null, sample: sc === "custom" ? !!c.sample : false }, c.methods_note || null);
+  } else {
+    rememberNoteContext(c.results, sc);
+  }
   setupRestored = false;
   $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
   $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
@@ -1669,14 +1737,22 @@ async function applyOpenedCase(c, seq = null) {
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = S.mode;
   try { const u = new URL(location.href); if (S.mode === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
-  caseNote(c.build_note || "", false);
-  if (!c.build_note) caseNote(`Case opened: ${c.file_name || "case file"}. The forecast was rerun.`, false);
+  if (fromLastRun) caseNote("", false);
+  else {
+    caseNote(c.build_note || "", false);
+    if (!c.build_note) caseNote(`Case opened: ${c.file_name || "case file"}. The forecast was rerun.`, false);
+  }
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== sc) return false;
   await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== sc) return false;
+  if (fromLastRun) {
+    announce(LAST_RUN_ANNOUNCE);
+    return true;
+  }
   const g = $("#glance"); if (g) g.scrollIntoView({ block: "center" });
   announce(`Case opened: ${c.file_name || "case file"}.`);
   toast("Case opened. The forecast was rerun.");
+  await saveLastRunIfFinished(seq, sc, c.results);
   return true;
 }
 function casesExportLine(exported, skipped) {
@@ -1780,6 +1856,7 @@ methodsNote = wireMethodsNote({
   announce,
   notify: (line, isError) => toast(line, isError),
   requestNote: async (payload) => {
+    if (payload.note) return { text: payload.note };
     const res = await fetch(METHODS_NOTE_URL, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample }),
@@ -1791,6 +1868,13 @@ methodsNote = wireMethodsNote({
     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
     await navigator.clipboard.writeText(text);
   },
+});
+
+// Last run from this browser: one line at the top with a Tab-reachable clear button.
+lastRunBar = wireLastRun({
+  host: $("#last-run-host"),
+  clear: () => clearLastRun(lastRunStorage()),
+  announce,
 });
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
@@ -1855,6 +1939,7 @@ async function refresh(seq = null, opts = {}) {
   await loadFrames(true, seq);
   if (seq !== viewSeq || S.mode !== m) return false;
   announce(runFinishedLine(R(), m, fmtR));
+  await saveLastRunIfFinished(seq, m, R());
   return true;
 }
 async function setMode(m) {
@@ -2000,7 +2085,8 @@ if (CINEMA) document.body.classList.add("cinema");
     S.meta = await api("/api/meta");
     S.field.obs = structuredClone(S.meta.field_default_observations);
     renderStatic();
-    await refresh();
+    const restoredLast = await restoreLastRun();
+    if (!restoredLast) await refresh();
     window.dispatchEvent(new Event("pm:ready"));
     if (CINEMA) await import("./cinema.js");
     if (BOOT_Q.has("tour")) tourGo(0);

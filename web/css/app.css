@@ -826,3 +826,18 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 @media print {
   #methods-note-host { display: none !important; }
 }
+
+/* Last run from this browser: a clear line at the top only after a restore. */
+#last-run-host { position: relative; z-index: 30; }
+.last-run-bar { margin-top: var(--top); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 9px 18px; border-bottom: 1px solid var(--rule-2); background: var(--bg-2); color: var(--ink); font-size: 13.5px; line-height: 1.45; }
+.last-run-bar p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.last-run-bar .btn { flex: none; }
+#last-run-host:not(:empty) + main.layout { padding-top: 0; }
+@media (max-width: 760px) {
+  .last-run-bar { padding: 8px 12px; font-size: 12.5px; gap: 6px 10px; }
+  .last-run-bar .btn { padding: 6px 11px; font-size: 12px; }
+}
+body.cinema #last-run-host { display: none; }
+@media print {
+  #last-run-host { display: none !important; }
+}

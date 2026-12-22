@@ -116,7 +116,7 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
     }
     pendingKey = key;
     pendingPromise = Promise.resolve()
-      .then(() => requestNote({ state: src.state, data_file: src.data_file || null, sample: !!src.sample }))
+      .then(() => requestNote({ state: src.state, data_file: src.data_file || null, sample: !!src.sample, note: typeof src.note === "string" ? src.note : null }))
       .then((res) => {
         if (my !== token || key !== currentKey) return null;
         const text = typeof res === "string" ? res : String(res?.text ?? "").trim();
@@ -126,7 +126,7 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
         cache.set(key, text);
         lastText = text;
         host.innerHTML = sectionHtml({ text });
-        if (lastAnnounced !== key) {
+        if (src.quiet !== true && lastAnnounced !== key) {
           lastAnnounced = key;
           if (typeof announce === "function") announce(`${METHODS_NOTE_TITLE} ready.`);
         }

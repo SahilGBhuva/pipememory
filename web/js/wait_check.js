@@ -114,7 +114,7 @@ export function wireSampleWaitCheck({ host, announce, notify, requestCheck, save
       lastResult = res;
       lastCsv = typeof res.csv === "string" ? res.csv : "";
       host.innerHTML = sectionHtml({ result: res });
-      if (lastAnnounced !== key) {
+      if (src.quiet !== true && lastAnnounced !== key) {
         lastAnnounced = key;
         if (typeof announce === "function") announce(String(res.summary ?? "").trim() || "Sample wait check finished.");
       }
@@ -126,7 +126,7 @@ export function wireSampleWaitCheck({ host, announce, notify, requestCheck, save
       errorKey = key;
       const msg = "Sample wait check could not run: " + (err && err.message ? err.message : "unknown error");
       host.innerHTML = sectionHtml({ error: msg });
-      if (typeof announce === "function") announce(msg);
+      if (src.quiet !== true && typeof announce === "function") announce(msg);
       return null;
     });
     return pendingPromise;
