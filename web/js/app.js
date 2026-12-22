@@ -9,6 +9,7 @@ import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
+import { IMPORT_URL, wireImportCases } from "./cases_import.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -1625,6 +1626,24 @@ $("#cases-files").onchange = async (e) => {
     toast(msg, true);
   } finally { busy(false); }
 };
+
+// Import cases: read an Export all cases CSV back into the saved-case list on this device.
+wireImportCases({
+  dialog: $("#cases-import-dlg"), summary: $("#cases-import-summary"), note: $("#cases-import-note"),
+  filled: $("#cases-import-filled"), skipped: $("#cases-import-skipped"), skippedWrap: $("#cases-import-skipped-wrap"),
+  savedList: $("#cases-saved-list"), savedCount: $("#cases-import-count"), emptyNote: $("#cases-import-empty"),
+  closeButton: $("#cases-import-close"), openButton: $("#btn-import-cases"), fileInput: $("#cases-import-file"),
+  storage: customSetupStorage(),
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  requestImport: async (text, existing) => {
+    const res = await fetch(IMPORT_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, existing }),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
+});
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;

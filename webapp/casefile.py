@@ -512,6 +512,221 @@ def export_cases_csv(entries) -> tuple[str, int, int]:
     return buf.getvalue(), len(rows), skipped
 
 
+# Safe defaults for a missing export column. A default never invents a lab result:
+# fit columns and saved_at stay empty, status stays unknown.
+IMPORT_DEFAULTS = (
+    ("case_name", "", "Case <row number>"),
+    ("pipe_material", "HDPE", "HDPE"),
+    ("inner_radius_cm", "1.028", "1.028"),
+    ("wall_thickness_cm", "0.308", "0.308"),
+    ("detection_limit", "", "(empty)"),
+    ("unit", "µg/L", "µg/L"),
+    ("sample_days_count", "1", "1"),
+    ("budget", "0", "0"),
+    ("forecast_day", "57", "57"),
+    ("sample_wait_hours", "72", "72"),
+    ("fit_q05", "", "(empty)"),
+    ("fit_q25", "", "(empty)"),
+    ("fit_q50", "", "(empty)"),
+    ("fit_q75", "", "(empty)"),
+    ("fit_q95", "", "(empty)"),
+    ("forecast_low", "", "(empty)"),
+    ("forecast_high", "", "(empty)"),
+    ("status", "unknown", "unknown"),
+    ("saved_at", "", "(empty)"),
+)
+IMPORT_DEFAULT_VALUE = {col: value for col, value, _ in IMPORT_DEFAULTS}
+IMPORT_DEFAULT_TEXT = {col: text for col, _, text in IMPORT_DEFAULTS}
+IMPORT_RESULT_LABELS = {
+    "fit_q05": "Fit q05", "fit_q25": "Fit q25", "fit_q50": "Fit q50", "fit_q75": "Fit q75",
+    "fit_q95": "Fit q95", "forecast_low": "Forecast low", "forecast_high": "Forecast high",
+}
+IMPORT_UNITS = ("µg/L", "ug/L", "mg/L")
+IMPORT_MAX_ROWS = 1000
+
+
+def import_cases_line(cases, skipped) -> str:
+    n, m = len(cases), len(skipped)
+    return f"{n} case{'s' if n != 1 else ''} imported, {m} skipped"
+
+
+def _import_text(raw) -> str:
+    return "" if raw is None else str(raw).strip()
+
+
+def _import_number(raw, label: str, allowed: str, *, integer=False, lo=None, hi=None, lo_open=False, blank_ok=False):
+    text = _import_text(raw)
+    if text == "":
+        if blank_ok:
+            return None
+        _fail(f"{label} is missing; it must be {allowed}.")
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        _fail(f"{label} must be {allowed}; got {_show(text)}.")
+    if not math.isfinite(value):
+        _fail(f"{label} must be {allowed}; got {_show(text)}.")
+    if integer and abs(value - round(value)) > 1e-9:
+        _fail(f"{label} must be {allowed}; got {_show(text)}.")
+    if lo is not None and (value <= lo if lo_open else value < lo):
+        _fail(f"{label} must be {allowed}; got {_show(text)}.")
+    if hi is not None and value > hi:
+        _fail(f"{label} must be {allowed}; got {_show(text)}.")
+    return int(round(value)) if integer else value
+
+
+def _import_row(row: dict, data_index: int) -> dict:
+    """One checked saved-case record, or a plain ValueError for the whole row."""
+    name = _csv_name(row.get("case_name"), data_index)
+    material = _import_text(row.get("pipe_material"))
+    if material not in S.CUSTOM_MATERIALS:
+        _fail(f"Pipe material must be one of {', '.join(S.CUSTOM_MATERIALS)}; got {_show(material)}.")
+    unit = _import_text(row.get("unit"))
+    if unit not in IMPORT_UNITS:
+        _fail(f"Unit must be µg/L or mg/L; got {_show(unit)}.")
+    factor = 1000.0 if unit == "mg/L" else 1.0
+    ra_lo, ra_hi = S.CUSTOM_LIMITS["inner_radius_cm"]
+    radius = _import_number(row.get("inner_radius_cm"), "Inner radius",
+                            f"from {ra_lo:g} to {ra_hi:g} cm", lo=ra_lo, hi=ra_hi)
+    wall_lo, wall_hi = S.CUSTOM_LIMITS["wall_cm"]
+    wall = _import_number(row.get("wall_thickness_cm"), "Wall thickness",
+                          f"from {wall_lo:g} to {wall_hi:g} cm", lo=wall_lo, hi=wall_hi)
+    qday_lo, qday_hi = S.CUSTOM_LIMITS["forecast_day"]
+    forecast_day = _import_number(row.get("forecast_day"), "Forecast day",
+                                  f"a whole number from {qday_lo:g} to {qday_hi:g}",
+                                  integer=True, lo=qday_lo, hi=qday_hi)
+    wait_lo, wait_hi = S.SAMPLE_WAIT_LIMITS
+    wait = _import_number(row.get("sample_wait_hours"), "Sample wait",
+                          f"a whole number of hours from {wait_lo:g} to {wait_hi:g}",
+                          integer=True, lo=wait_lo, hi=wait_hi)
+    budget = _import_number(row.get("budget"), "Lab budget", "a whole number from 0 to 10",
+                            integer=True, lo=0, hi=10)
+    sample_days = _import_number(row.get("sample_days_count"), "Sample days count",
+                                 "a whole number from 1 to 40", integer=True, lo=1, hi=40)
+    min_dl = S.MIN_DL_UGL / factor
+    max_dl = S.BENZENE_SOLUBILITY_UGL / factor
+    dl = _import_number(row.get("detection_limit"), "Detection limit",
+                        f"from {min_dl:g} to {max_dl:g} {unit} (or empty)",
+                        lo=min_dl, hi=max_dl, blank_ok=True)
+    results = {}
+    for key in ("fit_q05", "fit_q25", "fit_q50", "fit_q75", "fit_q95", "forecast_low", "forecast_high"):
+        raw = _import_text(row.get(key))
+        if raw == "":
+            results[key] = ""
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            _fail(f"{IMPORT_RESULT_LABELS[key]} must be a number; got {_show(raw)}.")
+        if not math.isfinite(value):
+            _fail(f"{IMPORT_RESULT_LABELS[key]} must be a number; got {_show(raw)}.")
+        results[key] = _csv_num(value)
+    status = _import_text(row.get("status"))
+    if status not in ("pass", "warning", "unknown"):
+        _fail(f"Status must be pass, warning or unknown; got {_show(status)}.")
+    saved_at = _import_text(row.get("saved_at"))
+    if len(saved_at) > 64:
+        _fail("Saved time must be at most 64 characters.")
+    return {
+        "case_name": name,
+        "pipe_material": material,
+        "inner_radius_cm": _csv_num(radius),
+        "wall_thickness_cm": _csv_num(wall),
+        "detection_limit": _csv_num(dl),
+        "unit": unit,
+        "sample_days_count": _csv_num(sample_days),
+        "budget": _csv_num(budget),
+        "forecast_day": _csv_num(forecast_day),
+        "sample_wait_hours": _csv_num(wait),
+        "fit_q05": results["fit_q05"],
+        "fit_q25": results["fit_q25"],
+        "fit_q50": results["fit_q50"],
+        "fit_q75": results["fit_q75"],
+        "fit_q95": results["fit_q95"],
+        "forecast_low": results["forecast_low"],
+        "forecast_high": results["forecast_high"],
+        "status": status,
+        "saved_at": saved_at,
+    }
+
+
+def import_cases_csv(text: str, existing=None) -> dict:
+    """Read an Export all cases CSV back into saved-case records.
+
+    Every row is checked as one unit with the same input limits as a typed case.
+    A bad row is skipped with its reason; a case with the same name and saved time
+    as one already in `existing` (or earlier in the file) is skipped as already saved.
+    """
+    if not isinstance(text, str) or not text.strip():
+        _fail("The file is empty.")
+    if len(text.encode("utf-8")) > MAX_FILE_BYTES:
+        _fail(f"The file is too large (at most {MAX_FILE_BYTES:,} bytes).")
+    body = text.lstrip("\ufeff")
+    reader = csv.reader(io.StringIO(body, newline=""))
+    it = iter(reader)
+    try:
+        header = next(it)
+    except StopIteration:
+        _fail("The file is empty.")
+    except csv.Error:
+        _fail("The file is not valid CSV text.")
+    fields = [_import_text(h) for h in header]
+    if not any(f in CSV_COLUMNS for f in fields):
+        _fail("The file is not a PIPEMEMORY export CSV: it has none of the export columns.")
+    present = {}
+    for i, field in enumerate(fields):
+        if field in CSV_COLUMNS:
+            present[field] = i
+    missing = [col for col in CSV_COLUMNS if col not in present]
+    filled = [{"column": col, "default": IMPORT_DEFAULT_TEXT[col]} for col in missing]
+    seen = set()
+    for item in existing or []:
+        if isinstance(item, dict):
+            seen.add((_import_text(item.get("case_name")), _import_text(item.get("saved_at"))))
+        elif isinstance(item, (list, tuple)) and len(item) == 2:
+            seen.add((_import_text(item[0]), _import_text(item[1])))
+    cases, skipped = [], []
+    data_index = 0
+    while True:
+        try:
+            record = next(it)
+        except StopIteration:
+            break
+        except csv.Error:
+            _fail("The file is not valid CSV text.")
+        row_number = reader.line_num
+        if not record or not any(str(cell).strip() for cell in record):
+            continue
+        data_index += 1
+        if data_index > IMPORT_MAX_ROWS:
+            _fail(f"The file has more than {IMPORT_MAX_ROWS} rows.")
+        row = {}
+        for col in CSV_COLUMNS:
+            if col in present:
+                idx = present[col]
+                row[col] = record[idx] if idx < len(record) else ""
+            else:
+                row[col] = IMPORT_DEFAULT_VALUE[col]
+        raw_name = _csv_name(row.get("case_name"), data_index)
+        try:
+            case = _import_row(row, data_index)
+        except ValueError as exc:
+            skipped.append({"row": row_number, "case_name": raw_name, "reason": str(exc)})
+            continue
+        key = (case["case_name"], case["saved_at"])
+        if key in seen:
+            skipped.append({"row": row_number, "case_name": case["case_name"], "reason": "already saved"})
+            continue
+        seen.add(key)
+        cases.append(case)
+    return {
+        "cases": cases,
+        "skipped": skipped,
+        "filled": filled,
+        "summary": import_cases_line(cases, skipped),
+    }
+
+
 DIFF_TOL_PCT = 0.1
 PLAN_DIFF_KEYS = (
     ("rank", "plan row {i} rank"),

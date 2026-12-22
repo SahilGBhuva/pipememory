@@ -241,6 +241,16 @@ class ExportCasesReq(BaseModel):
     cases: list[ExportCaseReq] = Field(default_factory=list, max_length=100)
 
 
+class ImportExistingCase(BaseModel):
+    case_name: str = Field(default="", max_length=200)
+    saved_at: str = Field(default="", max_length=64)
+
+
+class ImportCasesReq(BaseModel):
+    text: str = Field(max_length=CF.MAX_FILE_BYTES + 10_000)
+    existing: list[ImportExistingCase] = Field(default_factory=list, max_length=2000)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -307,6 +317,14 @@ def cases_export(req: ExportCasesReq):
         "X-Cases-Exported": str(exported),
         "X-Cases-Skipped": str(skipped),
     })
+
+
+@app.post("/api/cases/import")
+def cases_import(req: ImportCasesReq):
+    try:
+        return CF.import_cases_csv(req.text, [c.model_dump() for c in req.existing])
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @app.post("/api/case/open")

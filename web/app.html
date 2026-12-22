@@ -39,6 +39,8 @@
   <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file">
   <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
   <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
+  <button class="btn" id="btn-import-cases" title="Import saved cases from an Export all cases CSV file">Import cases</button>
+  <input type="file" id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import">
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
 <div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" hidden></div>
@@ -265,6 +267,24 @@
     <p class="small">Runs the same four fixed cases as /selfcheck, one after another, on this copy. It does not use the internet.</p>
     <ul class="check-list" id="check-copy-rows"></ul>
     <p class="check-summary" id="check-copy-summary">Checking...</p>
+  </div>
+</dialog>
+<dialog id="cases-import-dlg" class="help-dlg import-dlg" aria-labelledby="cases-import-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="cases-import-h">Import cases</h2>
+    <button class="btn" id="cases-import-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p class="check-summary" id="cases-import-summary" role="status" aria-live="polite"></p>
+    <p class="small import-note" id="cases-import-note" hidden></p>
+    <p class="small import-note" id="cases-import-filled" hidden></p>
+    <div id="cases-import-skipped-wrap" hidden>
+      <h3 class="import-sub">Skipped rows</h3>
+      <ul class="import-list" id="cases-import-skipped"></ul>
+    </div>
+    <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
+    <p class="small import-note" id="cases-import-empty" hidden>No saved cases on this device yet.</p>
+    <ul class="import-list import-saved-list" id="cases-saved-list"></ul>
   </div>
 </dialog>
 <div class="tip" id="tip"></div>
