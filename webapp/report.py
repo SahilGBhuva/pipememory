@@ -317,6 +317,99 @@ _SCENARIOS = {
 }
 
 
+LIMITS_TITLE = "Limits"
+LIMITS_SECTIONS = (
+    {"heading": "What the tool does", "kind": "p",
+     "text": "It fits the sampled values and gives a day when the forecast reaches the limit, "
+             "with the range it reports."},
+    {"heading": "What it assumes", "kind": "list", "items": (
+        "The samples are from the same water and the same method.",
+        "The flow and mixing do not change in a way the samples do not show.",
+        "The second and third samples are honest repeats.",
+    )},
+    {"heading": "What it cannot tell you", "kind": "list", "items": (
+        "It cannot tell you anything about a sample taken from another place or by another method.",
+        "It cannot tell you anything when there are fewer than 6 points.",
+        "It cannot tell you anything about the cause of a change.",
+        "It cannot tell you anything outside the range it reports.",
+    )},
+    {"heading": "When to look again", "kind": "p",
+     "text": "A day or value that sits near a limit needs more samples before a decision. "
+             "The data warnings under the results say when the data is thin."},
+)
+
+
+def limits_plain_text() -> str:
+    """Fixed limits words as plain text, shared by copy and print."""
+    blocks = [LIMITS_TITLE]
+    for section in LIMITS_SECTIONS:
+        if section["kind"] == "list":
+            body = "\n".join("- " + item for item in section["items"])
+        else:
+            body = section["text"]
+        blocks.append(f"{section['heading']}\n{body}")
+    return "\n\n".join(blocks)
+
+
+def print_limits_html() -> str:
+    """Self-contained print page with only the fixed Limits text, using the report print path."""
+    sections = []
+    for index, section in enumerate(LIMITS_SECTIONS, 1):
+        heading_id = f"limits-print-{index}-heading"
+        if section["kind"] == "list":
+            body = '<ul>' + "".join(f"<li>{_html.escape(item)}</li>" for item in section["items"]) + '</ul>'
+        else:
+            body = f'<p>{_html.escape(section["text"])}</p>'
+        sections.append(f'<section aria-labelledby="{heading_id}">'
+                        f'<h2 id="{heading_id}">{_html.escape(section["heading"])}</h2>{body}</section>')
+    css = """
+@page { size: auto; margin: 14mm 16mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #fff; color: #000; }
+body { font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif; font-size: 10.5pt; line-height: 1.35; }
+.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 14mm 16mm; background: #fff; box-shadow: 0 0 0 1px #888; }
+h1 { font-size: 20pt; line-height: 1.15; margin: 0 0 4pt; font-weight: 700; }
+section { margin: 0 0 12pt; break-inside: avoid; page-break-inside: avoid; }
+h2 { font-size: 12pt; line-height: 1.2; margin: 0 0 3pt; padding-bottom: 1pt; border-bottom: .6pt solid #555; }
+p { margin: 0; }
+ul { margin: 0; padding-left: 16pt; }
+li { margin: 0 0 3pt; }
+li:last-child { margin-bottom: 0; }
+@media screen and (max-width: 820px) {
+  body { font-size: 12pt; line-height: 1.4; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 14px 14px 20px; box-shadow: none; }
+}
+@media print {
+  html, body { background: #fff; }
+  .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  h1, h2 { break-after: avoid; page-break-after: avoid; }
+}
+"""
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PIPEMEMORY limits</title>
+<style>{css}</style>
+</head>
+<body>
+<main class="sheet">
+  <h1 id="limits-print-h">{_html.escape(LIMITS_TITLE)}</h1>
+  {"".join(sections)}
+</main>
+<script>
+window.addEventListener("load", function () {{
+  if (!String(location.hash || "").includes("noprint")) {{
+    setTimeout(function () {{ window.print(); }}, 150);
+  }}
+}});
+</script>
+</body>
+</html>
+'''
+
+
 def print_report_html(state: dict, generated: str | None = None, version: str = APP_VERSION,
                       build: str | None = None, case_build: str | None = None,
                       case_note: str | None = None, data_file: str | None = None,

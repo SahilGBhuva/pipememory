@@ -516,6 +516,12 @@ def report(req: ReportReq):
     return HTMLResponse(page)
 
 
+@app.get("/api/limits/print")
+def limits_print():
+    """Fixed Limits text only: no case, no result numbers and no outside files."""
+    return HTMLResponse(RPT.print_limits_html())
+
+
 @app.post("/api/methods-note")
 def methods_note(req: MethodsNoteReq):
     return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample)}

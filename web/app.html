@@ -177,7 +177,7 @@
       <div class="subhead">Sources</div>
       <div class="refs" id="refs"></div>
     </article>
-    <div class="footer">PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed. <label class="note"><input type="checkbox" id="slow-path"> Use old slow path (comparison only; off by default)</label></div>
+    <div class="footer">PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed. · <a class="limits-link" id="limits-link-footer" href="#limits-dlg" aria-haspopup="dialog" aria-controls="limits-dlg">Limits</a> · <label class="note"><input type="checkbox" id="slow-path"> Use old slow path (comparison only; off by default)</label></div>
   </section>
 </main>
 
@@ -217,6 +217,7 @@
     <div class="help-acts">
       <button class="btn" id="btn-check-copy" type="button" aria-haspopup="dialog" aria-controls="check-copy-dlg">Check this copy</button>
       <button class="btn" id="btn-whats-new" type="button" aria-haspopup="dialog" aria-controls="whats-new-dlg">What is new</button>
+      <a class="btn" id="limits-link-help" href="#limits-dlg" aria-haspopup="dialog" aria-controls="limits-dlg">Limits</a>
       <button class="btn" id="help-close" type="button">Close</button>
     </div>
   </div>
@@ -276,6 +277,49 @@
     <p class="small">Runs the same four fixed cases as /selfcheck, one after another, on this copy. It does not use the internet.</p>
     <ul class="check-list" id="check-copy-rows"></ul>
     <p class="check-summary" id="check-copy-summary">Checking...</p>
+  </div>
+</dialog>
+<dialog id="limits-dlg" class="help-dlg limits-dlg" aria-labelledby="limits-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="limits-h">Limits</h2>
+    <button class="btn" id="limits-close" type="button">CLOSE</button>
+  </div>
+  <div class="help-body limits-body">
+    <div class="limits-actions">
+      <button class="btn" id="limits-print" type="button">PRINT LIMITS</button>
+      <button class="btn" id="limits-copy" type="button">COPY LIMITS</button>
+    </div>
+    <div class="limits-text" id="limits-text">
+      <section class="limits-section" aria-labelledby="limits-does-h">
+        <h3 id="limits-does-h">What the tool does</h3>
+        <p>It fits the sampled values and gives a day when the forecast reaches the limit, with the range it reports.</p>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-assumes-h">
+        <h3 id="limits-assumes-h">What it assumes</h3>
+        <ul>
+          <li>The samples are from the same water and the same method.</li>
+          <li>The flow and mixing do not change in a way the samples do not show.</li>
+          <li>The second and third samples are honest repeats.</li>
+        </ul>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-cannot-h">
+        <h3 id="limits-cannot-h">What it cannot tell you</h3>
+        <ul>
+          <li>It cannot tell you anything about a sample taken from another place or by another method.</li>
+          <li>It cannot tell you anything when there are fewer than 6 points.</li>
+          <li>It cannot tell you anything about the cause of a change.</li>
+          <li>It cannot tell you anything outside the range it reports.</li>
+        </ul>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-again-h">
+        <h3 id="limits-again-h">When to look again</h3>
+        <p>A day or value that sits near a limit needs more samples before a decision. The data warnings under the results say when the data is thin.</p>
+      </section>
+    </div>
+    <div class="limits-fallback" id="limits-fallback" hidden>
+      <label for="limits-copy-box">Limits text</label>
+      <textarea class="limits-copy-box" id="limits-copy-box" readonly rows="6" spellcheck="false"></textarea>
+    </div>
   </div>
 </dialog>
 <dialog id="cases-import-dlg" class="help-dlg import-dlg" aria-labelledby="cases-import-h" tabindex="-1">

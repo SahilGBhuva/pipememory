@@ -887,6 +887,37 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
   #methods-note-host { display: none !important; }
 }
 
+/* Limits panel: fixed plain-English sections with print and copy actions. */
+dialog.limits-dlg { width: min(680px, calc(100vw - 28px)); }
+.limits-body { overflow-wrap: anywhere; }
+.limits-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+.limits-actions .btn { flex: none; }
+.limits-text { min-width: 0; max-width: 100%; }
+.limits-section { margin: 0 0 16px; }
+.limits-section:last-child { margin-bottom: 0; }
+.limits-section h3 { font-family: var(--serif); font-weight: 500; font-size: 21px; line-height: 1.2; margin: 0 0 6px; color: var(--ink); letter-spacing: -.005em; }
+.limits-section p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.limits-section ul { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.limits-section li { margin: 4px 0; }
+.limits-section li:last-child { margin-bottom: 0; }
+.limits-fallback { margin: 14px 0 0; }
+.limits-fallback[hidden] { display: none; }
+.limits-fallback label { display: block; margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; color: var(--ink-3); }
+.limits-copy-box { display: block; width: 100%; max-width: 100%; box-sizing: border-box; min-height: 120px; padding: 8px 10px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 12.5px; line-height: 1.45; resize: vertical; overflow-wrap: anywhere; }
+.footer .limits-link { color: var(--teal); font-weight: 560; text-decoration: underline; text-underline-offset: 2px; }
+.footer .limits-link:hover { color: var(--ink); }
+@media (max-width: 760px) {
+  dialog.limits-dlg { width: calc(100vw - 20px); max-width: calc(100vw - 20px); }
+  .limits-actions { gap: 6px; }
+  .limits-actions .btn { padding: 6px 8px; font-size: 12px; }
+  .limits-section h3 { font-size: 18px; }
+  .limits-section p, .limits-section ul { font-size: 13px; }
+  .limits-copy-box { font-size: 12px; }
+}
+@media print {
+  #limits-dlg { display: none !important; }
+}
+
 /* Last run from this browser: a clear line at the top only after a restore. */
 #last-run-host { position: relative; z-index: 30; }
 .last-run-bar { margin-top: var(--top); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 9px 18px; border-bottom: 1px solid var(--rule-2); background: var(--bg-2); color: var(--ink); font-size: 13.5px; line-height: 1.45; }

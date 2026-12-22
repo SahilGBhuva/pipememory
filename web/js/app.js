@@ -16,6 +16,7 @@ import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement, fieldHeaderLine, mi
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
+import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -69,6 +70,10 @@ function announce(text) {
   const line = nextLiveLine(liveStatus.textContent, text);
   if (!line) return;
   liveStatus.textContent = line;
+}
+async function copyPlainText(text) {
+  if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
+  await navigator.clipboard.writeText(text);
 }
 // Last valid Custom pipe setup on this device. Results, cases and file data are never stored.
 let setupLoadedOnce = false;
@@ -1452,6 +1457,18 @@ async function printReport() {
     toast("Print report opened");
   } catch (e) { try { w.close(); } catch {} toast("Report failed: " + e.message, true); } finally { busy(false); }
 }
+async function printLimits() {
+  const w = window.open("", "_blank");
+  if (!w) return toast("Allow pop-ups to open the limits print page.", true);
+  busy(true);
+  try {
+    const res = await fetch(LIMITS_PRINT_URL, { headers: { Accept: "text/html" } });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    const html = await res.text();
+    w.document.open(); w.document.write(html); w.document.close(); w.focus();
+    toast("Limits print page opened");
+  } catch (e) { try { w.close(); } catch {} toast("Limits print failed: " + e.message, true); } finally { busy(false); }
+}
 $("#btn-report").onclick = printReport;
 $("#ch3-diag").addEventListener("click", (e) => { if (e.target.closest("#btn-print-report")) printReport(); });
 
@@ -1808,6 +1825,18 @@ wireWhatsNew({
   },
 });
 
+// Limits panel: fixed text in the page, no case read and no computed number.
+wireLimits({
+  dialog: $("#limits-dlg"),
+  openers: [$("#limits-link-footer"), $("#limits-link-help")],
+  closeButton: $("#limits-close"), copyButton: $("#limits-copy"), printButton: $("#limits-print"),
+  fallback: $("#limits-fallback"), box: $("#limits-copy-box"),
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  copyText: copyPlainText,
+  printPage: printLimits,
+});
+
 async function applyOpenedCase(c, seq = null, opts = {}) {
   if (typeof seq !== "number") seq = ++viewSeq;
   if (seq !== viewSeq) return false;
@@ -1995,10 +2024,7 @@ methodsNote = wireMethodsNote({
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     return res.json();
   },
-  copyText: async (text) => {
-    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
-    await navigator.clipboard.writeText(text);
-  },
+  copyText: copyPlainText,
 });
 
 // Last run from this browser: one line at the top with a Tab-reachable clear button.
@@ -2176,7 +2202,7 @@ document.querySelector(".skip-link")?.addEventListener("click", (e) => {
 });
 
 // Programmatic handle for the cinematic demo mode (web/js/cinema.js) and for tests.
-window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, casePayload, applyOpenedCase, openCompareDialog };
+window.PM = { loadCustomExample, loadEpaFig2bExample, S, R, U, runCustom, importCsvText, fmt, fmtR, fmtD, TAU_LABEL, HIST_COLORS, api, pipe, setMode, refresh, reveal, selectHist, setFrame, play, pause, loadBench, fetchFrames, startFrame, ringCanvas, scaleMaxFor, idxAtT, drawEvidence, sleep, printReport, printLimits, casePayload, applyOpenedCase, openCompareDialog };
 
 
 // First visit: a short orientation over the instrument (once; remembered locally). Not in cinema or ?tour.
