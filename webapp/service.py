@@ -607,6 +607,10 @@ FIELD_TRUTH = dict(C_exp=30.0, T_exp_days=21.0, D_cm2_s=2.3e-9, K=24.0)  # SYNTH
 FIELD_GEOMETRY = "HDPE A 3/4in"
 FIELD_PRIOR = Prior()  # engine defaults: D 0.2-6e-9, K 21-27, T 1-60 d, C 0.01-1e5 ug/L, held exposure
 FIELD_DEFAULT_TESTS = [(0.0, 3.0)]  # same initial 72-h test at day 0 as the benchmark
+FIELD_FILE_DEFAULT_HOURS = 72.0
+FIELD_FILE_MIN_POINTS = 6
+FIELD_FILE_GAP_DAYS = 60.0
+FIELD_FILE_MAX_ROWS = 40
 
 
 @lru_cache(maxsize=4)
@@ -709,22 +713,39 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
     return obs
 
 
+def _check_field_forecast_day(day) -> float:
+    """Field forecast start day: a whole day from 1 to 365 (default 57)."""
+    if isinstance(day, bool):
+        raise ValueError("Forecast day must be a whole number of days from 1 to 365.")
+    try:
+        value = float(day)
+    except (TypeError, ValueError):
+        raise ValueError("Forecast day must be a whole number of days from 1 to 365.")
+    if not math.isfinite(value) or abs(value - round(value)) > 1e-9 or not 1 <= value <= 365:
+        raise ValueError("Forecast day must be a whole number of days from 1 to 365.")
+    return float(int(round(value)))
+
+
 def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                   geometry: str | None = None, forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
+                  forecast_day: float = FIELD_QOI.t_start,
                   n_phys: int = 300, seed: int = 0, slow_path: bool = False) -> dict:
     t0 = time.perf_counter()
     geom = geometry or FIELD_GEOMETRY
     if geom not in GEOMETRY_PRESETS:
         raise ValueError(f"Unknown pipe geometry {geom!r}.")
     hours = _parse_sample_wait_hours(forecast_stagnation_hours)
+    qday = _check_field_forecast_day(forecast_day)
     if observations is None:
         observations = field_default_observations(geom)
-    obs = _parse_field_obs(observations)
+    obs = _parse_field_obs(observations, qoi_start=qday)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
-    qoi = _sample_wait_qoi(FIELD_QOI.t_start, hours)
+    qoi = _sample_wait_qoi(qday, hours)
+    window_end = qday - 3.0
+    starts = FIELD_STARTS if abs(qday - FIELD_QOI.t_start) < 1e-9 else tuple(range(3, int(math.floor(window_end)), 3))
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
-    out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, FIELD_WINDOW_END,
-                        FIELD_STARTS, FIELD_DL_UGL, seed, t0, slow_path=slow_path)
+    out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end,
+                        starts, FIELD_DL_UGL, seed, t0, slow_path=slow_path)
     if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
         out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
@@ -1823,6 +1844,203 @@ CSV_TEMPLATE = (
     "6,24,,,no\n"
     "8,72,9.0,0.5,yes\n"
 )
+
+
+def _field_data_num(value) -> str:
+    x = float(value)
+    if x == 0:
+        return "0"
+    if x.is_integer():
+        return str(int(x))
+    return f"{x:.10g}"
+
+
+def field_data_warnings(rows) -> list[str]:
+    """Plain data-quality warnings for the measurements in a loaded field data file.
+
+    Each line names what was found and the day or days. These warnings never change
+    the solver inputs, forecast, plan or report; they only describe the raw file.
+    """
+    items = list(rows or [])
+    n = len(items)
+    if not n:
+        return []
+    out: list[str] = []
+    if n < FIELD_FILE_MIN_POINTS:
+        out.append(f"Fewer than {FIELD_FILE_MIN_POINTS} measurement points: {n} found.")
+
+    days = sorted({float(r["day"]) for r in items})
+    for a, b in zip(days, days[1:]):
+        gap = b - a
+        if gap > FIELD_FILE_GAP_DAYS + 1e-9:
+            out.append(f"Gap of {_field_data_num(gap)} days between day {_field_data_num(a)} "
+                       f"and day {_field_data_num(b)}.")
+
+    counts: dict[float, int] = {}
+    for r in items:
+        day = float(r["day"])
+        counts[day] = counts.get(day, 0) + 1
+    for day in sorted(counts):
+        count = counts[day]
+        if count == 2:
+            out.append(f"Day {_field_data_num(day)} is listed twice.")
+        elif count > 2:
+            out.append(f"Day {_field_data_num(day)} is listed {count} times.")
+
+    for r in items:
+        raw = r.get("value")
+        if raw is None:
+            continue
+        value = float(raw)
+        if value <= 0:
+            line = (f"Value {_field_data_num(value)} µg/L on day {_field_data_num(r['day'])} "
+                    "is zero or below zero")
+            if value < 0:
+                line += "; the run uses 0 µg/L"
+            out.append(line + ".")
+
+    numeric = [float(r["value"]) for r in items if r.get("value") is not None]
+    if n >= 2 and len(numeric) == n and len(set(numeric)) == 1:
+        out.append(f"Every value is the same: {_field_data_num(numeric[0])} µg/L on all {n} points.")
+
+    first, last = float(items[0]["day"]), float(items[-1]["day"])
+    if first > last + 1e-9:
+        out.append(f"First sample day (day {_field_data_num(first)}) is after the last sample day "
+                   f"(day {_field_data_num(last)}).")
+    return out
+
+
+FIELD_FILE_DAY_COLUMNS = ("day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start")
+FIELD_FILE_VALUE_COLUMNS = ("value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l")
+FIELD_FILE_HOURS_COLUMNS = ("stagnation_hours", "hours", "stand_hours")
+FIELD_FILE_DL_COLUMNS = ("detection_limit", "dl")
+
+
+def parse_field_csv(text: str) -> dict:
+    """Read a field data CSV into Field measurements and plain data warnings.
+
+    Required columns: day (or an accepted day alias) and value (or result). Values are
+    in µg/L. Optional: stagnation_hours (default 72) and detection_limit (default 0.5).
+    Comments start with #. Blank/ND/<DL values are non-detects. Duplicate days keep the
+    first value for the single-pipe schedule and produce one plain warning. Negative
+    values produce one plain warning and run as 0 µg/L. Warnings never alter the
+    returned observations for the same file.
+    """
+    import csv
+    import io
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("The field data file is empty.")
+    if len(text) > 50_000:
+        raise ValueError("The field data file is too large (limit 50 kB).")
+    lines = [(i + 1, ln) for i, ln in enumerate(text.lstrip("\ufeff").splitlines())
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    if not lines:
+        raise ValueError("The field data file has no rows.")
+    rows_csv = list(csv.reader([ln for _, ln in lines]))
+    header = [h.strip().lower().replace(" ", "_").replace("-", "_") for h in rows_csv[0]]
+    col = {h: i for i, h in enumerate(header) if h}
+
+    def pick(aliases, label):
+        found = [a for a in aliases if a in col]
+        if len(found) > 1:
+            raise ValueError(f"Line {lines[0][0]}: use one {label} column; found {', '.join(found)}.")
+        return found[0] if found else None
+
+    day_col = pick(FIELD_FILE_DAY_COLUMNS, "day")
+    value_col = pick(FIELD_FILE_VALUE_COLUMNS, "value")
+    hours_col = pick(FIELD_FILE_HOURS_COLUMNS, "stagnation hours")
+    dl_col = pick(FIELD_FILE_DL_COLUMNS, "detection limit")
+    missing = [name for name, got in (("day", day_col), ("value", value_col)) if got is None]
+    if missing:
+        raise ValueError(f"Line {lines[0][0]}: the header must include {', '.join(missing)} "
+                         "(optional: stagnation_hours, detection_limit).")
+    raw_rows = []
+    for (line_no, _), row in zip(lines[1:], rows_csv[1:]):
+        if len(row) > len(header):
+            raise ValueError(f"Line {line_no}: more cells than header columns (a comma inside a number? "
+                             "Use 1500, not 1,500).")
+        def cell(name):
+            idx = col.get(name)
+            return row[idx].strip() if name and idx is not None and idx < len(row) else ""
+
+        day_text = cell(day_col)
+        try:
+            day = float(day_text)
+        except ValueError:
+            raise ValueError(f"Line {line_no}: day {day_text!r} is not a number.")
+        if not math.isfinite(day) or not 0 <= day <= 365:
+            raise ValueError(f"Line {line_no}: day must be between 0 and 365 days.")
+        hours_text = cell(hours_col) if hours_col else ""
+        if hours_text == "":
+            hours = FIELD_FILE_DEFAULT_HOURS
+        else:
+            try:
+                hours = float(hours_text)
+            except ValueError:
+                raise ValueError(f"Line {line_no}: stagnation_hours {hours_text!r} is not a number.")
+            if not math.isfinite(hours) or not 0 < hours <= 720:
+                raise ValueError(f"Line {line_no}: stagnation_hours must be more than 0 and at most 720.")
+        value_text = cell(value_col)
+        low = value_text.lower()
+        value = None
+        lt = None
+        if low in ("", "nd", "n.d.", "bdl"):
+            value = None
+        elif value_text.startswith("<"):
+            try:
+                lt = float(value_text[1:].strip())
+            except ValueError:
+                raise ValueError(f"Line {line_no}: value {value_text!r} is not a number, ND or <DL.")
+            if not math.isfinite(lt) or lt <= 0:
+                raise ValueError(f"Line {line_no}: value {value_text!r} must be a positive number after <.")
+            value = None
+        else:
+            try:
+                value = float(value_text)
+            except ValueError:
+                raise ValueError(f"Line {line_no}: value {value_text!r} is not a number, ND or <DL.")
+            if not math.isfinite(value):
+                raise ValueError(f"Line {line_no}: value must be a finite number.")
+            if value > BENZENE_SOLUBILITY_UGL:
+                raise ValueError(f"Line {line_no}: value {value:g} µg/L is above the solubility of benzene in water "
+                                 f"(about {BENZENE_SOLUBILITY_UGL:g} µg/L). Check the units.")
+        dl_text = cell(dl_col) if dl_col else ""
+        if dl_text == "":
+            dl = lt if lt is not None else FIELD_DL_UGL
+        else:
+            try:
+                dl = float(dl_text)
+            except ValueError:
+                raise ValueError(f"Line {line_no}: detection_limit {dl_text!r} is not a number.")
+            if not math.isfinite(dl) or not (MIN_DL_UGL <= dl <= BENZENE_SOLUBILITY_UGL):
+                raise ValueError(f"Line {line_no}: detection_limit must be a positive number within the benzene range.")
+            if lt is not None and abs(lt - dl) > 1e-9 * max(1.0, dl):
+                raise ValueError(f"Line {line_no}: the non-detect {value_text!r} disagrees with detection_limit {dl:g}.")
+        raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no))
+        if len(raw_rows) > FIELD_FILE_MAX_ROWS:
+            raise ValueError(f"At most {FIELD_FILE_MAX_ROWS} measurements.")
+    if not raw_rows:
+        raise ValueError("The field data file has a header but no measurements.")
+
+    warnings = field_data_warnings([dict(day=r["day"], value=r["value"]) for r in raw_rows])
+    seen = set()
+    kept = []
+    for r in raw_rows:
+        key = round(float(r["day"]), 9)
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(r)
+    kept.sort(key=lambda r: (r["day"], r["line"]))
+    observations = [dict(
+        t_start=float(r["day"]), tau=round(r["hours"] / 24.0, 6),
+        value=None if r["value"] is None else max(0.0, float(r["value"])),
+        dl=float(r["dl"]), sampled=True, source="user",
+    ) for r in kept]
+    last_end = max(float(r["day"]) + r["hours"] / 24.0 for r in kept)
+    forecast_day = min(365.0, max(FIELD_QOI.t_start, float(math.ceil(last_end + 6.0 - 1e-9))))
+    return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
+                n_used=len(observations), forecast_day=forecast_day)
 
 
 def parse_custom_csv(text: str) -> dict:

@@ -12,6 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, wireImportCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
+import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -20,13 +21,14 @@ const SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
 const SAMPLE_WAIT_DEFAULT = 72;
 const SAMPLE_WAIT_WARN_ABOVE = 168;
 const SAMPLE_WAIT_MAX = 2000;
+const FIELD_FORECAST_DEFAULT = 57;
 const SAMPLE_WAIT_WARNING = "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.";
 
 const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-    waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -441,8 +443,11 @@ function renderCh2() {
   } else {
     $("#ch2-title").textContent = "A simulated service line you can edit.";
     const fieldWaitMsg = sampleWaitProblem(S.field.waitHours) || sampleWaitWarning(S.field.waitHours);
+    const fieldDay = +S.field.forecastDay || FIELD_FORECAST_DEFAULT;
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
+      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,text/csv" hidden aria-label="Load field data file"><span class="small field-file-hint">CSV columns: day, value (µg/L). Optional: stagnation_hours, detection_limit.</span></div>
+      <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
       ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-labelledby="fi-row-${i + 1} fi-h-start"></td>
@@ -455,12 +460,12 @@ function renderCh2() {
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
       <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
-      <div class="ctl"><label for="objective">What to focus on</label><select id="objective">${[["qoi_var", "Narrow the day-57 rebound forecast"], ["exceed", "Would the day-57 first draw exceed the threshold? (modelled)"], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="ctl"><label for="objective">What to focus on</label><select id="objective">${[["qoi_var", `Narrow the day-${fieldDay} rebound forecast`], ["exceed", `Would the day-${fieldDay} first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
       <div class="ctl"><label for="field-wait">${SAMPLE_WAIT_LABEL}</label><div class="inline"><input type="number" id="field-wait" min="1" max="2000" step="1" inputmode="numeric" value="${esc(S.field.waitHours)}"><span class="unit">hours</span></div></div>
-      <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day 57. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
+      <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day ${fieldDay}. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
       <div id="field-wait-warn" class="callout warn" role="status"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
-      <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day 57.</p>`;
+      <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day ${fieldDay}.</p>`;
     body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
       const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
       if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
@@ -475,10 +480,35 @@ function renderCh2() {
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = refresh;
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); refresh(); };
+    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
+    const fieldFileInput = $("#field-file");
+    $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
+    if (fieldFileInput) fieldFileInput.onchange = async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+      const fail = (msg) => {
+        S.field.file = { name: f.name, error: msg, warnings: [] };
+        renderCh2(); announce(msg); toast(msg, true);
+      };
+      if (f.size > 50000) return fail("Field data file too large (limit 50 kB).");
+      let text;
+      try { text = await f.text(); } catch { return fail("Could not read " + f.name + "."); }
+      if (S.mode !== "field") return;
+      let parsed;
+      try { parsed = await api(FIELD_FILE_URL, { text }); }
+      catch (err) { if (S.mode === "field") fail("Field data file not loaded: " + (err && err.message ? err.message : "unknown error")); return; }
+      if (S.mode !== "field") return;
+      S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
+      S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
+      S.field.file = { name: f.name, warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [] };
+      renderCh2();
+      const line = warningAnnouncement(f.name, S.field.file.warnings);
+      toast(`Loaded ${parsed.n_used ?? S.field.obs.length} measurement${(parsed.n_used ?? S.field.obs.length) === 1 ? "" : "s"} from ${f.name}`);
+      // One announcement for the list: the normal run start line is replaced by it, then the run finishes normally.
+      await refresh(null, line ? { startLine: line } : {});
+    };
     const fw = $("#field-wait");
     const fieldWaitMessage = () => {
       const problem = sampleWaitProblem(S.field.waitHours);
@@ -1400,7 +1430,8 @@ function casePayload() {
     }));
     return { scenario: "field",
       inputs: { observations, geometry: S.field.geometry, budget: +S.field.budget, objective: S.field.objective,
-        threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours },
+        threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours,
+        forecast_day: +S.field.forecastDay },
       options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r };
   }
   const C = S.custom;
@@ -1570,7 +1601,8 @@ async function applyOpenedCase(c, seq = null) {
     S.field.obs = inp.observations.map((o) => ({ ...o }));
     S.field.geometry = inp.geometry; S.field.budget = inp.budget; S.field.objective = inp.objective;
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
-    S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false;
+    S.field.forecastDay = String(inp.forecast_day ?? c.results?.qoi?.t_start ?? FIELD_FORECAST_DEFAULT);
+    S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false;
   } else {
     const C = S.custom;
     C.obs = inp.observations.map((o) => ({
@@ -1719,7 +1751,7 @@ $("#case-file").onchange = async (e) => {
 };
 
 // ------------------------------------------------------------------ mode + refresh
-async function refresh(seq = null) {
+async function refresh(seq = null, opts = {}) {
   if (typeof seq !== "number") seq = ++viewSeq;
   const m = S.mode;
   if (seq !== viewSeq) return false;
@@ -1728,7 +1760,7 @@ async function refresh(seq = null) {
     const p = sampleWaitProblem(S.field.waitHours);
     if (p) { if (seq === viewSeq && S.mode === m) { announce(p); toast(p, true); } return false; }
   }
-  announce("Run started");
+  announce(opts.startLine || "Run started");
   try {
     let res;
     if (m === "epa") {
@@ -1736,7 +1768,7 @@ async function refresh(seq = null) {
       res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
     } else {
       S.field.pending = true;
-      res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, slow_path: !!S.slowPath });
+      res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath });
     }
     if (seq !== viewSeq || S.mode !== m) return false;
     if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; }

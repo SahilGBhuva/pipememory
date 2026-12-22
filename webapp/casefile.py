@@ -209,9 +209,12 @@ def _validate_field(inputs, options):
                         lo=0, hi=1e6, lo_open=True)
     hours = _number(inputs, "forecast_stagnation_hours", "inputs.forecast_stagnation_hours",
                     "a whole number of hours from 1 to 2000", integer=True, lo=1, hi=2000)
-    rows = _validate_observations(inputs.get("observations"), custom=False, qday=S.FIELD_QOI.t_start, factor=1.0)
+    forecast_day = S.FIELD_QOI.t_start if "forecast_day" not in inputs else _number(
+        inputs, "forecast_day", "inputs.forecast_day", "a whole number of days from 1 to 365",
+        integer=True, lo=1, hi=365)
+    rows = _validate_observations(inputs.get("observations"), custom=False, qday=forecast_day, factor=1.0)
     clean_inputs = dict(observations=rows, geometry=geometry, budget=budget, objective=objective,
-                        threshold=threshold, forecast_stagnation_hours=hours)
+                        threshold=threshold, forecast_stagnation_hours=hours, forecast_day=forecast_day)
     clean_options = dict(
         flush_log_ok=_boolean(options, "flush_log_ok", "options.flush_log_ok"),
         slow_path=_boolean(options, "slow_path", "options.slow_path"),
@@ -1028,6 +1031,7 @@ def run_case(case: dict) -> dict:
         return S.field_analyze([dict(o) for o in inp["observations"]], budget=inp["budget"],
                                objective=inp["objective"], threshold=inp["threshold"],
                                geometry=inp["geometry"], forecast_stagnation_hours=inp["forecast_stagnation_hours"],
+                               forecast_day=inp.get("forecast_day", S.FIELD_QOI.t_start),
                                slow_path=opt["slow_path"])
     return S.custom_analyze(
         [dict(o) for o in inp["observations"]], budget=inp["budget"], objective=inp["objective"],

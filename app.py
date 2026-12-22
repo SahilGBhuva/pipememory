@@ -143,6 +143,7 @@ class FieldReq(BaseModel):
     objective: str = Field("qoi_var", max_length=24)
     threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
     geometry: str | None = Field(None, max_length=40)
+    forecast_day: float = Field(S.FIELD_QOI.t_start, ge=1, le=365, **Fin)
     forecast_stagnation_hours: int = Field(S.SAMPLE_WAIT_DEFAULT_HOURS, ge=1, le=2000)
     slow_path: bool = False
 
@@ -389,7 +390,8 @@ def epa_frames(req: EpaFramesReq):
 def field_analyze(req: FieldReq):
     obs = None if req.observations is None else [o.model_dump() for o in req.observations]
     return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry,
-                  forecast_stagnation_hours=req.forecast_stagnation_hours, slow_path=req.slow_path)
+                  forecast_stagnation_hours=req.forecast_stagnation_hours, forecast_day=req.forecast_day,
+                  slow_path=req.slow_path)
 
 
 @app.post("/api/field/reveal")
@@ -442,6 +444,11 @@ class CsvReq(BaseModel):
 @app.post("/api/custom/parse_csv")
 def custom_parse_csv(req: CsvReq):
     return _guard(S.parse_custom_csv, req.text)
+
+
+@app.post("/api/field/parse_csv")
+def field_parse_csv(req: CsvReq):
+    return _guard(S.parse_field_csv, req.text)
 
 
 @app.get("/api/custom/template.csv")
