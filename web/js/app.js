@@ -8,6 +8,7 @@ import { WHATS_NEW_URL, wireWhatsNew } from "./whats_new.js";
 import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
+import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -609,9 +610,10 @@ function customStatusHtml() {
     const noiseNote = r.adaptive_sigma ? (r.adaptive_sigma_blocked ? ` Noise option on, but not used: fewer than 3 detected results were entered, so sigma stayed ${fmt(d.sigma, 2)}.` : ` Lab noise scale estimated from your results (sigma used = ${d.sigma} for the forecast and the plan).`) : "";
     const largeNote = r.large_ensemble ? (r.large_ensemble_blocked ? " Larger history ensemble option on, but not used: fewer than 3 tests with lab results were entered, so the 300×90 ensemble was used." : ` Larger history ensemble used (${d.n_phys}×${d.n_conc} = ${d.n_scenarios.toLocaleString()} histories) for the forecast and the plan.`) : "";
     const flowNote = r.flow_blocked ? " A flow option is on, but the tests have no idle gap (a stagnant soak protocol). The flow answer is not supported by this protocol, so the stagnant answer here is the one to use." : r.flow_ramp ? " Steady rising flow ramp between tests allowed: mixture of stagnant gaps, full-gap flow, an unknown flowing fraction and a rising ramp estimated from your results (mean starting fraction " + fmt(d.mean_flow_fraction, 2) + ", mean rise " + fmt(d.mean_flow_slope, 2) + " per gap)." : r.flow_uncertain ? " Flowing use between tests allowed: mixture of stagnant gaps, full-gap flow and an unknown flowing fraction estimated from your results (mean fraction " + fmt(d.mean_flow_fraction, 2) + ")." : "";
-    h += `<div class="callout ${d.mismatch || r.flow_blocked || r.wall_blocked || r.adaptive_sigma_blocked || r.large_ensemble_blocked ? "warn" : "ok"} cu-result">${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
+    h += `<div class="callout ${d.mismatch || r.flow_blocked || r.wall_blocked || r.adaptive_sigma_blocked || r.large_ensemble_blocked ? "warn" : "ok"} cu-result">${howToReadLine()}${C.stale ? `<b>Inputs changed since this analysis.</b> The results on this page are for the previous inputs; run again to update them.<br>` : ""}
       <b>Analysed ${r.observations.length} flush${r.observations.length > 1 ? "es" : ""} (${ns} with lab results)</b>, entered in ${UNIT_LABEL(r.input_units)} and analysed in µg/L.${wallNote}${noiseNote}${largeNote}${flowNote}
       Day-${r.qoi.t_start} first-draw forecast · ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours: <b>${fmtR(q.q05, q.q95)} µg/L</b> (90% interval, simulated).
+      <div class="result-help-row"><span class="help-tag">Forecast range</span>${resultHelp("forecast")}<span class="help-tag">Sample wait</span>${resultHelp("wait")}</div>
       ${d.mismatch ? "<br><b>Model mismatch: do not rely on this forecast.</b>" : ""}${r.flow_blocked ? "<br><b>Flow answer blocked: the stagnant answer is the one to use.</b>" : ""}${d.warnings.length ? ` ${d.warnings.length} warning${d.warnings.length > 1 ? "s" : ""} in the warning list.` : ""}</div>`;
   }
   return h;
@@ -1014,7 +1016,7 @@ function restsOnHtml(r) {
   const sens = ro.sensitivity || {};
   return `<section class="rests-on" aria-label="What this answer rests on">
     <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><button class="btn ro-print" id="btn-print-report" type="button">Print report</button></div>
-    <p><b>Forecast:</b> ${roText(ro.forecast_line)}</p>
+    <p><b>Forecast:</b> ${roText(ro.forecast_line)}${resultHelp("forecast")}</p>
     <p>${roText(ro.options_used_line)}</p>
     <p>${roText(ro.options_blocked_line)}</p>
     <p>${roText(ro.warnings_line)}</p>
@@ -1048,12 +1050,14 @@ async function renderHistList(seq = viewSeq) {
     ? `${r.adaptive_sigma_blocked ? " · noise option not used (fewer than 3 detected results); sigma fixed" : ""}${r.large_ensemble_blocked ? " · larger ensemble option not used (fewer than 3 tests with results); 300×90 ensemble used" : ""}` : "";
   const flowDiag = S.mode === "custom" && d.structures ? ` · Structures: ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")} · Mean flow fraction: ${fmt(d.mean_flow_fraction, 2)}${d.mean_flow_slope != null ? ` · Mean flow slope: ${fmt(d.mean_flow_slope, 2)} per gap` : ""}` : "";
   const flowBlockedDiag = S.mode === "custom" && r.flow_blocked ? " · flow option blocked (stagnant soak protocol); stagnant answer used" : "";
-  $("#ch3-diag").innerHTML = `${restsOnHtml(r)}<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
+  const howto = S.mode === "custom" ? "" : howToReadLine();
+  $("#ch3-diag").innerHTML = `${howto}${restsOnHtml(r)}<p class="plain"><b>What this means:</b> ${d.mismatch ? "none of the simulated pasts matches the measurements within lab error. The model may not describe this pipe, so treat every forecast below with caution." : "at least one simulated past explains the measurements within lab error. Often several quite different ones do; where they disagree about the future, that disagreement is the uncertainty in the forecast."}</p>
+    <div class="result-help-row"><span class="help-tag">Fit quality</span>${resultHelp("fit")}</div>
     <div class="stat-row"><div><div class="v">${d.n_scenarios.toLocaleString()}</div><div class="l">possible pasts simulated</div></div>
     <div><div class="v">${fmt(d.ess, 3)}</div><div class="l">effective sample size (higher = weight spread over more pasts)</div></div>
     <div><div class="v">${d.mismatch ? "found" : "none found"}</div><div class="l">model mismatch (a check on the model, not on the water)</div></div></div>
     <p class="small cu-diag-meta"><b>Diagnostics:</b> ensemble ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios · plan sigma ${fmt(planSigma, 3)}${wallDiag}${wallBlockedDiag}${otherBlockedDiag}${flowDiag}${flowBlockedDiag}</p>
-    ${S.mode === "custom" && r.geometry?.wall_uncertain && !r.wall_blocked ? `<p class="small cu-wall-check">${esc((d.wall_check || {}).line || "WALL CHECK: checking the three wall answers...")}</p>` : ""}
+    ${S.mode === "custom" && r.geometry?.wall_uncertain && !r.wall_blocked ? `<div class="cu-wall-check"><p class="small">${esc((d.wall_check || {}).line || "WALL CHECK: checking the three wall answers...")}</p><div class="result-help-row"><span class="help-tag">Wall check</span>${resultHelp("wall")}</div></div>` : ""}
     <details class="more"><summary>Statistical detail</summary><p class="small">Mismatch test${S.mode === "custom" && r.adaptive_sigma && !r.adaptive_sigma_blocked ? " (uses the starting noise level, not the fitted noise estimate)" : ""}: best χ² ${fmt(d.best_chi2, 2)} vs threshold ${fmt(d.chi2_threshold, 3)} (99.9%). Error model: log-normal, sigma used = ${d.sigma}${S.mode === "custom" && r.adaptive_sigma && !r.adaptive_sigma_blocked ? " (estimated from leave-one-out residuals of your results, option on)" : (d.sigma > 0.15 + 1e-9 || d.sigma < 0.15 - 1e-9 ? " (floor from EPA Fig. 1 measured-vs-model scatter)" : "")}; plan sigma = ${fmt(planSigma, 3)}; non-detects are censored at DL ${d.dl} ${U()}. History ensemble: ${String(d.ensemble).replace("x", "×")} = ${d.n_scenarios.toLocaleString()} scenarios${S.mode === "custom" && r.large_ensemble && !r.large_ensemble_blocked ? " (larger ensemble option on)" : ""}${S.mode === "custom" && r.flow_ramp && !r.flow_blocked ? " (steady rising ramp mixture option on; replaces the flowing-use option)" : (S.mode === "custom" && r.flow_uncertain && !r.flow_blocked ? " (flowing-use mixture option on)" : "")}. Effective sample size = 1/Σw² over physics draws: it measures how concentrated the weights are, not how many histories fit the data.${S.mode === "custom" && (r.flow_ramp || r.flow_uncertain) && d.structures ? ` Flow mixture: ${r.flow_ramp ? "mean starting flow fraction" : "mean estimated flow fraction"} ${fmt(d.mean_flow_fraction, 2)}${r.flow_ramp && d.mean_flow_slope != null ? `, mean flow slope ${fmt(d.mean_flow_slope, 2)} per gap` : ""}; structure list ${Object.entries(d.structures).map(([k, v]) => `${k}: ${fmt(v, 2)}`).join("; ")}.` : ""}</p></details>
     ${d.warnings.map((w) => (S.mode === "custom" && w === sampleWaitWarning(QHOURS()) && !S.custom.largeEns)
       ? `<div class="callout warn wait-warn-row"><span>${esc(w)}</span><button type="button" class="btn" data-wait-big>Use a larger history ensemble</button></div>`
@@ -1205,6 +1209,8 @@ function renderCh4() {
   $("#ch4-intro").innerHTML = epa
     ? `<b>In short:</b> lab analyses cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: which archived extractions should go to the lab next? For each candidate the optimizer simulates the result under every plausible history, plus lab noise. It then asks how much that result would narrow the <em>day-27 rebound forecast</em>, now ${fmtR(q.q05, q.q95)} mg/L (the model's 90% range: a forecast, not a measurement).</span>`
     : customAlert() + `<b>In short:</b> lab tests cost money, so the model ranks the tests you could run next by how much each result is likely to shrink the uncertainty in the forecast. The most useful come first. <br><span class="small">How: every test flushes the pipe, so each one changes all later results; the optimizer accounts for that exactly. It credits a test only for what its <em>measurement</em> teaches, not for the flush itself. Target: the first draw after standing water; ${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours, starting day ${QDAY()}, now ${fmtR(q.q05, q.q95)} µg/L (the model's 90% range: a forecast, not a measurement). If the model is right, the chance of exceeding ${LS().threshold} µg/L is ${(() => { const v = r.qoi.p_exceed; return v == null || !isFinite(v) ? "unknown" : v < 0.01 ? "below 1%" : v > 0.99 ? "above 99%" : "about " + Math.round(100 * v) + "%"; })()}.</span>`;
+  const introHelp = `<div class="result-help-row"><span class="help-tag">Forecast range</span>${resultHelp("forecast")}${epa ? "" : `<span class="help-tag">Sample wait</span>${resultHelp("wait")}`}</div>`;
+  $("#ch4-intro").insertAdjacentHTML("beforeend", introHelp);
   drawCandidates();
   const B = +(epa ? S.epa.budget : LS().budget), n = r.plan.length, un = r.plan_meta?.unspent ?? Math.max(0, B - n);
   const noRoom = !epa && (r.diagnostics?.warnings || []).some((w) => w.startsWith("NO ROOM FOR NEW TESTS"));
@@ -1218,7 +1224,8 @@ function renderCh4() {
   const sum = `<div class="plan-sum ${n < B ? "short" : ""}" role="status">
       <div class="ps-k"><span class="ps-v">${n}</span><span class="ps-l">of ${B} ${unit} recommended</span></div>
       <div class="ps-k"><span class="ps-v">${fmt(un, 2)}</span><span class="ps-l">budget unspent</span></div>
-      <div class="ps-r">${early}</div></div>`;
+      <div class="ps-r">${early}</div></div>
+      <div class="result-help-row ps-help"><span class="help-tag">Test plan count</span>${resultHelp("plan")}</div>`;
   const byDate = epa ? [] : [...r.plan].sort((x, y) => x.t_start - y.t_start);
   const orderNote = !epa && byDate.some((p, i) => p !== r.plan[i]) ? `<p class="small"><b>Numbers show usefulness, not the order to do them.</b> Every test flushes the pipe, so carry them out by date: ${byDate.map((p) => "day " + p.t_start).join(", ")}.</p>` : "";
   $("#plan").innerHTML = sum + orderNote + r.plan.map((p) => `<div class="step"><div class="n">${p.rank}</div><div>
@@ -1511,6 +1518,9 @@ wireCheckCopy({
     return res.json();
   },
 });
+
+// Plain-English help on the result parts: one open at a time, Escape closes to the button.
+wireResultHelp(document);
 
 // "What is new" panel: reads the top of the app's own CHANGELOG.md from this server.
 wireWhatsNew({
