@@ -527,6 +527,20 @@ details.more[open] > summary { margin-bottom: 10px; }
 .rests-on h3 { font-family: var(--serif); font-weight: 500; font-size: 19px; line-height: 1.2; margin: 0 0 7px; color: var(--ink); }
 .rests-on .ro-head h3 { margin: 0; }
 .rests-on .ro-print { padding: 5px 10px; font-size: 12px; white-space: nowrap; }
+.rests-on .ro-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.report-file-fallback { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); min-width: 0; }
+.report-file-fallback[hidden] { display: none; }
+.rests-on .report-file-message { margin: 0 0 6px; color: var(--ink); font-size: 13.5px; font-weight: 560; line-height: 1.45; }
+.report-file-fallback label { display: block; margin: 0 0 4px; font-size: 12.5px; line-height: 1.4; color: var(--ink-3); }
+.report-file-box { display: block; width: 100%; max-width: 100%; box-sizing: border-box; min-height: 120px; padding: 8px 10px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 12.5px; line-height: 1.45; resize: vertical; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .rests-on .ro-acts { width: 100%; justify-content: flex-start; }
+  .rests-on .ro-print { white-space: normal; }
+  .report-file-box { font-size: 12px; }
+}
+@media print {
+  .report-file-fallback { display: none !important; }
+}
 .rests-on p { margin: 4px 0; font-size: var(--fs-m); line-height: 1.5; color: var(--ink-2); max-width: none; }
 .rests-on p b { color: var(--ink); font-weight: 600; }
 .rests-on .ro-sens { border-top: 1px solid var(--rule); margin-top: 8px; padding-top: 7px; color: var(--ink); }

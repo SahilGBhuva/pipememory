@@ -17,6 +17,7 @@ import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
+import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -37,7 +38,7 @@ const S = {
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
-  caseBuild: null,
+  caseBuild: null, caseFileName: null,
 };
 let viewSeq = 0; // increments on each tab switch, load, or refresh: only the latest may write the page
 let histSeq = 0; // latest history pick within the current tab
@@ -49,6 +50,7 @@ let sampleWaitCheck = null;
 let methodsNote = null;
 let lastRunBar = null;
 let resultChart = null;
+let reportFile = null;
 let importCases = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
@@ -1129,12 +1131,13 @@ function restsOnHtml(r) {
   const ro = r?.answer_rests_on; if (!ro) return "";
   const sens = ro.sensitivity || {};
   return `<section class="rests-on" aria-label="What this answer rests on">
-    <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><button class="btn ro-print" id="btn-print-report" type="button">Print report</button></div>
+    <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><span class="ro-acts"><button class="btn ro-print" id="btn-print-report" type="button">Print report</button><button class="btn ro-print" id="btn-save-report-file" type="button">${esc("SAVE REPORT FILE")}</button></span></div>
     <p><b>Forecast:</b> ${roText(ro.forecast_line)}${resultHelp("forecast")}</p>
     <p>${roText(ro.options_used_line)}</p>
     <p>${roText(ro.options_blocked_line)}</p>
     <p>${roText(ro.warnings_line)}</p>
     <p class="ro-sens">${roText(sens.line || ro.sensitivity_line || "")}</p>
+    ${reportFileFallbackHtml()}
   </section>`;
 }
 function visibleHistRows() {
@@ -1488,6 +1491,18 @@ async function exportPlan() {
   } catch (e) { toast("Export failed: " + e.message, true); } finally { busy(false); }
 }
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function downloadReportFile(html, name) {
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  try {
+    a.href = url; a.download = name; a.style.display = "none"; document.body.appendChild(a); a.click();
+  } finally {
+    try { a.remove?.(); } catch {}
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  return true;
+}
 $("#btn-export").onclick = exportPlan; $("#btn-export-2").onclick = exportPlan;
 $("#btn-export-json").onclick = () => !R() ? toast("Nothing to export yet.", true) : download(new Blob([JSON.stringify(R(), null, 1)], { type: "application/json" }), "pipememory_state.json");
 
@@ -1576,6 +1591,21 @@ function methodsNoteSource() {
     state: r, data_file: ctx.data_file, sample: ctx.sample,
     note: restored ? ctx.note || null : null,
     quiet: restored,
+  };
+}
+function reportFileCaseName(noteSrc) {
+  if (typeof S.caseFileName === "string" && S.caseFileName.trim()) return S.caseFileName;
+  if (noteSrc && noteSrc.data_file) return String(noteSrc.data_file);
+  return "";
+}
+function reportFileSource() {
+  const noteSrc = methodsNoteSource();
+  if (!noteSrc) return null;
+  return {
+    state: noteSrc.state, data_file: noteSrc.data_file, sample: noteSrc.sample,
+    caseName: reportFileCaseName(noteSrc),
+    case_build: S.caseBuild?.saved || null,
+    case_note: S.caseBuild?.note || null,
   };
 }
 function waitCheckSource() {
@@ -1698,6 +1728,7 @@ async function downloadCase(payload, rawName, rawNote = "") {
       else list.push(record);
       writeSavedCases(customSetupStorage(), list.slice(-500));
     }
+    S.caseFileName = name;
     toast(`Case saved: ${name}`);
     return true;
   } catch (e) {
@@ -1874,6 +1905,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     C.dataFile = fromLastRun && c.data_file ? String(c.data_file) : null; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
+  S.caseFileName = c.file_name ? String(c.file_name) : null;
   if (sc !== "epa") rememberWaitCase(c.results, sc, c.inputs, c.options);
   if (fromLastRun) {
     RESTORED_RESULTS.add(c.results);
@@ -2034,6 +2066,22 @@ lastRunBar = wireLastRun({
   announce,
 });
 
+// Saved report file: one self-contained HTML file with inline SVG chart.
+reportFile = wireReportFile({
+  root: $("#ch3-diag"),
+  getSource: reportFileSource,
+  requestFile: async (payload) => {
+    const res = await fetch(REPORT_FILE_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    return res.text();
+  },
+  downloadFile: downloadReportFile,
+  announce,
+  notify: (line, isError) => toast(line, isError),
+});
+
 // Result chart: small local canvas under the result numbers, with a remembered toggle.
 resultChart = wireResultChart({
   host: $("#result-chart-host"),
@@ -2111,7 +2159,7 @@ async function setMode(m) {
   document.querySelector(".intro")?.remove();
   if (S.mode === m && R()) return;
   const seq = ++viewSeq;
-  S.mode = m; S.hist = 0; S.caseBuild = null; pause(); S.frames = null;
+  S.mode = m; S.hist = 0; S.caseBuild = null; S.caseFileName = null; pause(); S.frames = null;
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
   sampleWaitCheck?.refresh();

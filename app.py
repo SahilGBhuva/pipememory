@@ -522,6 +522,18 @@ def limits_print():
     return HTMLResponse(RPT.print_limits_html())
 
 
+@app.post("/api/report-file")
+def report_file(req: ReportReq):
+    """One self-contained offline report file with the same report words and an inline SVG chart."""
+    try:
+        page = RPT.print_report_html(req.state, build=SC.build_commit(), case_build=req.case_build,
+                                     case_note=req.case_note, data_file=req.data_file, sample=req.sample,
+                                     report_file=True)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"Cannot build this report file: {e}")
+    return HTMLResponse(page)
+
+
 @app.post("/api/methods-note")
 def methods_note(req: MethodsNoteReq):
     return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample)}

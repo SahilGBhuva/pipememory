@@ -12,9 +12,9 @@ import re
 import time
 
 from webapp import casefile as CF
-from webapp.service import (APP_VERSION, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
-                            SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _plain_num, _plain_range,
-                            methods_note_text)
+from webapp.service import (APP_VERSION, FIG2_CSV, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
+                            SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _methods_data_file,
+                            _plain_num, _plain_range, methods_note_text)
 
 P_EXCEED_MISSING_REASON = (
     "EPA lab evidence has no drinking-water threshold and uses the lab-soak mg/L scale, "
@@ -410,10 +410,260 @@ window.addEventListener("load", function () {{
 '''
 
 
+def _report_chart_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v))
+
+
+def _report_chart_model(state: dict) -> dict | None:
+    """Chart data from the same result fields the on-screen chart reads."""
+    if not isinstance(state, dict):
+        return None
+    mode = state.get("mode")
+    epa = mode == "epa"
+    qoi = state.get("qoi") if isinstance(state.get("qoi"), dict) else {}
+    quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
+    q05, q95 = quant.get("q05"), quant.get("q95")
+    if not (_report_chart_num(q05) and _report_chart_num(q95)):
+        return None
+    unit = "mg/L" if state.get("units") == "mg/L" else "µg/L"
+    if epa:
+        if _report_chart_num(qoi.get("day")):
+            forecast_day = float(qoi["day"])
+        elif _report_chart_num(qoi.get("t_start")):
+            forecast_day = float(qoi["t_start"])
+        else:
+            forecast_day = 27.0
+    else:
+        raw_day = qoi.get("t_start") if _report_chart_num(qoi.get("t_start")) else state.get("forecast_day")
+        if not _report_chart_num(raw_day):
+            return None
+        forecast_day = float(raw_day)
+    points = []
+    if epa:
+        rows = state.get("points") if isinstance(state.get("points"), list) else []
+        for p in rows:
+            if not isinstance(p, dict) or p.get("role") != "observed":
+                continue
+            if _report_chart_num(p.get("day")) and _report_chart_num(p.get("value")):
+                points.append({"x": float(p["day"]), "y": float(p["value"]), "nd": False})
+        if _report_chart_num(qoi.get("measured")):
+            for p in rows:
+                if isinstance(p, dict) and p.get("role") == "target" and _report_chart_num(p.get("day")):
+                    points.append({"x": float(p["day"]), "y": float(qoi["measured"]), "nd": False})
+    else:
+        obs = state.get("observations") if isinstance(state.get("observations"), list) else []
+        for o in obs:
+            if not isinstance(o, dict) or o.get("sampled", True) is False:
+                continue
+            if not (_report_chart_num(o.get("t_start")) and _report_chart_num(o.get("tau"))):
+                continue
+            nd = o.get("value") is None
+            y = o.get("dl") if nd else o.get("value")
+            if not _report_chart_num(y):
+                continue
+            points.append({"x": float(o["t_start"]) + float(o["tau"]), "y": float(y), "nd": nd})
+    if epa:
+        xs_raw = state.get("days") if isinstance(state.get("days"), list) else []
+        xs = [float(x) if _report_chart_num(x) else None for x in xs_raw]
+    else:
+        disp = state.get("display") if isinstance(state.get("display"), list) else []
+        xs = []
+        for d in disp:
+            if isinstance(d, dict) and _report_chart_num(d.get("t_start")) and _report_chart_num(d.get("tau")):
+                xs.append(float(d["t_start"]) + float(d["tau"]))
+            else:
+                xs.append(None)
+    bands = state.get("bands") if isinstance(state.get("bands"), dict) else {}
+    q50 = bands.get("q50") if isinstance(bands.get("q50"), list) else []
+    line = []
+    for x, y in zip(xs, q50):
+        if _report_chart_num(x) and _report_chart_num(y):
+            line.append({"x": float(x), "y": float(y)})
+    if not line:
+        return None
+    rng = _plain_range(q05, q95)
+    return {
+        "mode": str(mode or ""), "unit": unit, "forecast_day": forecast_day,
+        "q05": float(q05), "q95": float(q95), "range_text": rng,
+        "summary": f"Forecast: day {_report_num(forecast_day)} · 90% range {rng} {unit} (simulated).",
+        "points": points, "line": line,
+        "x_label": "Time (days)", "y_label": f"Benzene in water ({unit})",
+    }
+
+
+def _chart_nice_step(span: float, count: int) -> float:
+    raw = span / max(1, count)
+    if not raw > 0:
+        return 1.0
+    mag = 10.0 ** math.floor(math.log10(raw))
+    f = raw / mag
+    nice = 1.0 if f <= 1 else 2.0 if f <= 2 else 2.5 if f <= 2.5 else 5.0 if f <= 5 else 10.0
+    return nice * mag
+
+
+def _chart_linear_ticks(lo: float, hi: float, count: int) -> list[float]:
+    step = _chart_nice_step(hi - lo, count)
+    start = math.ceil((lo - step * 1e-9) / step) * step
+    out = []
+    v = start
+    while v <= hi + step * 1e-6 and len(out) < 16:
+        out.append(round(v, 10))
+        v += step
+    return out
+
+
+def _chart_log_ticks(lo: float, hi: float) -> list[float]:
+    lo_pow, hi_pow = math.floor(math.log10(lo)), math.ceil(math.log10(hi))
+    vals = []
+    for p in range(lo_pow, hi_pow + 1):
+        for mul in (1, 2, 5):
+            v = mul * (10.0 ** p)
+            if lo * 0.999 <= v <= hi * 1.001:
+                vals.append(float(f"{v:.12g}"))
+    if len(vals) < 2:
+        return [float(f"{10 ** (math.log10(lo) + (math.log10(hi) - math.log10(lo)) * i / 3):.3g}")
+                for i in range(4)]
+    if len(vals) <= 5:
+        return vals
+    keep = []
+    for v in vals:
+        if not keep or v / keep[-1] > 1.8:
+            keep.append(v)
+    if keep and vals[-1] / keep[-1] > 1.15:
+        keep.append(vals[-1])
+    return keep[:6]
+
+
+def _chart_fmt_tick(v) -> str:
+    if not _report_chart_num(v):
+        return ""
+    a = abs(float(v))
+    if a == 0:
+        return "0"
+    if a >= 1000 or a < 0.01:
+        mant, exp = f"{float(v):.0e}".split("e")
+        return f"{mant}e{int(exp)}"
+    return f"{float(v):.3g}"
+
+
+def _report_chart_svg(state: dict) -> str:
+    """Plain inline SVG chart, dark ink on white, dashed forecast line, no outside file."""
+    model = _report_chart_model(state)
+    if not model:
+        return ""
+    W, H = 680.0, 300.0
+    x0, x1, y0, y1 = 64.0, 662.0, 16.0, 218.0
+    pw, ph = x1 - x0, y1 - y0
+    all_x = [p["x"] for p in model["line"]] + [p["x"] for p in model["points"]] + [model["forecast_day"]]
+    x_min, x_max = min(all_x), max(all_x)
+    if x_min >= 0:
+        x_min = 0.0
+    if x_max <= x_min:
+        x_max = x_min + 1.0
+    x_max += max(1.0, x_max - x_min) * 0.05
+
+    def sx(v):
+        return x0 + ((v - x_min) / (x_max - x_min)) * pw
+
+    ys = [p["y"] for p in model["line"]] + [p["y"] for p in model["points"]] + [model["q05"], model["q95"]]
+    ymin_raw, ymax_raw = min(ys), max(ys)
+    use_log = bool(ys) and all(v > 0 for v in ys) and (ymin_raw == ymax_raw or ymax_raw / ymin_raw > 1.12)
+    if use_log:
+        y_min, y_max = ymin_raw * 0.8, ymax_raw * 1.25
+        if y_max / y_min < 1.2:
+            y_min, y_max = ymin_raw * 0.7, ymax_raw * 1.4
+        lmin, lmax = math.log10(y_min), math.log10(y_max)
+
+        def sy(v):
+            return y1 - ((math.log10(max(v, y_min)) - lmin) / (lmax - lmin)) * ph
+
+        y_ticks = _chart_log_ticks(y_min, y_max)
+    else:
+        pad = max(abs(ymax_raw) * 0.08, 0.01)
+        y_min = max(0.0, ymin_raw - pad) if ymin_raw >= 0 else ymin_raw - pad
+        y_max = ymax_raw + pad
+        if y_max <= y_min:
+            y_max = y_min + 1.0
+
+        def sy(v):
+            return y1 - ((v - y_min) / (y_max - y_min)) * ph
+
+        y_ticks = _chart_linear_ticks(y_min, y_max, 4)
+
+    def clamp_x(v):
+        return max(x0, min(x1, sx(v)))
+
+    def clamp_y(v):
+        return max(y0, min(y1, sy(v)))
+
+    x_ticks = _chart_linear_ticks(x_min, x_max, 6)
+    font = ' font-family="Helvetica, Arial, sans-serif"'
+    parts = [
+        f'<svg viewBox="0 0 {int(W)} {int(H)}" role="img" aria-labelledby="report-chart-title report-chart-desc" style="display:block;width:100%;max-width:100%;height:auto;background:#fff">',
+        '<title id="report-chart-title">Result chart</title>',
+        f'<desc id="report-chart-desc">{_html.escape(model["summary"])} Measured results as dots; the simulated forecast curve is a dashed line.</desc>',
+        f'<rect x="0" y="0" width="{int(W)}" height="{int(H)}" fill="#fff"/>',
+    ]
+    for tv in y_ticks:
+        yy = clamp_y(tv)
+        parts.append(f'<line x1="{x0:.1f}" y1="{yy:.1f}" x2="{x1:.1f}" y2="{yy:.1f}" stroke="#d8d5cd" stroke-width="1"/>')
+    parts.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x0:.1f}" y2="{y1:.1f}" stroke="#2b302d" stroke-width="1"/>')
+    parts.append(f'<line x1="{x0:.1f}" y1="{y1:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke="#2b302d" stroke-width="1"/>')
+    for tv in y_ticks:
+        yy = clamp_y(tv)
+        parts.append(f'<line x1="{x0 - 4:.1f}" y1="{yy:.1f}" x2="{x0:.1f}" y2="{yy:.1f}" stroke="#2b302d" stroke-width="1"/>')
+        parts.append(f'<text x="{x0 - 7:.1f}" y="{yy:.1f}" text-anchor="end" dominant-baseline="middle" font-size="11" fill="#1b1f1c"{font}>{_html.escape(_chart_fmt_tick(tv))}</text>')
+    for tv in x_ticks:
+        xx = clamp_x(tv)
+        parts.append(f'<line x1="{xx:.1f}" y1="{y1:.1f}" x2="{xx:.1f}" y2="{y1 + 4:.1f}" stroke="#2b302d" stroke-width="1"/>')
+        parts.append(f'<text x="{xx:.1f}" y="{y1 + 8:.1f}" text-anchor="middle" dominant-baseline="hanging" font-size="11" fill="#1b1f1c"{font}>{_html.escape(_chart_fmt_tick(tv))}</text>')
+    parts.append(f'<text x="{x0 + pw / 2:.1f}" y="{H - 22:.1f}" text-anchor="middle" font-size="11.5" fill="#1b1f1c"{font}>{_html.escape(model["x_label"])}</text>')
+    parts.append(f'<text x="0" y="0" transform="translate(15 {y0 + ph / 2:.1f}) rotate(-90)" text-anchor="middle" dominant-baseline="middle" font-size="11.5" fill="#1b1f1c"{font}>{_html.escape(model["y_label"])}</text>')
+    pts = " ".join(f"{clamp_x(p['x']):.1f},{clamp_y(p['y']):.1f}" for p in model["line"])
+    parts.append(f'<polyline class="forecast-line" fill="none" stroke="#1b1f1c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 4" points="{pts}"/>')
+    for p in model["points"]:
+        cx, cy = clamp_x(p["x"]), clamp_y(p["y"])
+        if p["nd"]:
+            parts.append(f'<circle class="non-detect-point" cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="#ffffff" stroke="#1b1f1c" stroke-width="1.8"/>')
+        else:
+            parts.append(f'<circle class="measured-point" cx="{cx:.1f}" cy="{cy:.1f}" r="4" fill="#1b1f1c"/>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _report_chart_html(state: dict) -> str:
+    model = _report_chart_model(state)
+    svg = _report_chart_svg(state)
+    if not model or not svg:
+        return ""
+    return (
+        '  <section id="report-chart" aria-labelledby="report-chart-heading">\n'
+        '    <h2 id="report-chart-heading">Forecast chart</h2>\n'
+        f'    {svg}\n'
+        f'    <p class="chart-summary">{_html.escape(model["summary"])}</p>\n'
+        '    <p class="chart-key">Measured result: filled circle. Non-detect: open circle at the detection limit. '
+        'Forecast: dashed line (simulated).</p>\n'
+        '  </section>\n'
+    )
+
+
+def _report_data_source_line(state: dict, data_file: str | None, sample: bool) -> str:
+    name = _methods_data_file(data_file)
+    if name:
+        text = f"<b>Data came from:</b> {_html.escape(name)}"
+    elif state.get("mode") == "epa":
+        text = f"<b>Data came from:</b> {_html.escape(FIG2_CSV.name)} (EPA lab data file)"
+    elif sample:
+        text = "<b>Data came from:</b> built-in sample case (no data file)"
+    else:
+        text = "<b>Data came from:</b> no data file (values entered or simulated in the app)"
+    return f'<p class="data-source" id="data-source-line">{text}</p>'
+
+
 def print_report_html(state: dict, generated: str | None = None, version: str = APP_VERSION,
                       build: str | None = None, case_build: str | None = None,
                       case_note: str | None = None, data_file: str | None = None,
-                      sample: bool = False) -> str:
+                      sample: bool = False, report_file: bool = False) -> str:
     """Build a self-contained one-page report (black on white, no app menus) for a finished result."""
     if not isinstance(state, dict) or not state.get("mode") or "qoi" not in state or "diagnostics" not in state:
         raise ValueError("The report needs a finished analysis result.")
@@ -551,7 +801,7 @@ table.data thead { display: table-header-group; }
   .report-head { break-after: avoid; page-break-after: avoid; }
 }
 """
-    return f'''<!doctype html>
+    page = f'''<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -623,6 +873,22 @@ window.addEventListener("load", function () {{
 </body>
 </html>
 '''
+    if report_file:
+        extra_css = """
+.data-source { border: .8pt solid #000; padding: 2pt 3pt; margin: 2pt 0 2.5pt; font-size: 8pt; }
+#report-chart svg { border: .6pt solid #000; background: #fff; }
+.chart-summary { font-size: 7.6pt; margin: 1.2pt 0 .8pt; }
+.chart-key { font-size: 7.2pt; margin: .6pt 0 1.2pt; }
+@media print { #report-chart, .data-source { break-inside: avoid; page-break-inside: avoid; } }
+"""
+        page = page.replace("</style>", extra_css + "</style>", 1)
+        top_line = _report_data_source_line(state, data_file, sample)
+        page = page.replace("  </header>\n", "  </header>\n  " + top_line + "\n", 1)
+        chart_html = _report_chart_html(state)
+        if chart_html:
+            page = page.replace('  <section id="plan-section"', chart_html + '  <section id="plan-section"', 1)
+        page = re.sub(r"\n<script>.*?</script>\n", "\n", page, flags=re.S)
+    return page
 
 
 # --------------------------------------------------------------------------- case comparison
