@@ -158,16 +158,17 @@ function logTicks(min, max) {
 // Draw the chart on a 2D canvas in dark ink with white background, so it reads
 // in black-and-white print. The forecast line is dashed; measured dots are filled
 // circles and non-detect dots are open circles, so meaning is not colour-only.
-export function drawResultChart(ctx, model, width, height) {
+export function drawResultChart(ctx, model, width, height, opts = {}) {
   if (!ctx || !model) return null;
+  const hc = !!(opts && opts.highContrast);
   const W = Math.max(220, Math.round(width || 420));
   const H = Math.max(160, Math.round(height || RESULT_CHART_HEIGHT));
   const m = { l: 56, r: 14, t: 12, b: 46 };
   const x0 = m.l, x1 = W - m.r, y0 = m.t, y1 = H - m.b;
   const pw = Math.max(1, x1 - x0), ph = Math.max(1, y1 - y0);
-  const INK = "#1b1f1c", AXIS = "#2b302d", GRID = "#d8d5cd", PAPER = "#ffffff";
-  const FONT = '11px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
-  const LABEL_FONT = '11.5px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+  const INK = hc ? "#000000" : "#1b1f1c", AXIS = hc ? "#000000" : "#2b302d", GRID = hc ? "#666666" : "#d8d5cd", PAPER = "#ffffff";
+  const FONT = `${hc ? "bold " : ""}11px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const LABEL_FONT = `${hc ? "bold " : ""}11.5px ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif`;
 
   ctx.save();
   ctx.fillStyle = PAPER;
@@ -204,19 +205,20 @@ export function drawResultChart(ctx, model, width, height) {
 
   const xTicks = linearTicks(xMin, xMax, 6);
 
-  // Grid lines (light gray), then dark axes.
-  ctx.lineWidth = 1;
+  // Grid lines (light gray, darker in high contrast), then dark axes.
+  ctx.lineWidth = hc ? 1.5 : 1;
   ctx.strokeStyle = GRID;
   for (const tv of yTicks) {
     const y = clampY(tv);
     ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
   }
+  ctx.lineWidth = hc ? 2 : 1;
   ctx.strokeStyle = AXIS;
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); ctx.lineTo(x1, y1); ctx.stroke();
   ctx.fillStyle = INK;
   ctx.strokeStyle = INK;
   ctx.font = FONT;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = hc ? 2 : 1;
 
   for (const tv of yTicks) {
     const y = clampY(tv);
@@ -249,7 +251,7 @@ export function drawResultChart(ctx, model, width, height) {
 
   // Forecast curve: dark dashed line (dash pattern means forecast without colour).
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = hc ? 3 : 2;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   if (typeof ctx.setLineDash === "function") ctx.setLineDash(model.lineDash || RESULT_CHART_LINE_DASH);
@@ -265,12 +267,12 @@ export function drawResultChart(ctx, model, width, height) {
   for (const p of model.points) {
     const x = clampX(p.x), y = clampY(p.y);
     ctx.beginPath();
-    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.arc(x, y, hc ? 5 : 4, 0, Math.PI * 2);
     if (p.nd) {
       ctx.fillStyle = PAPER;
       ctx.fill();
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = hc ? 2.4 : 1.8;
       ctx.stroke();
     } else {
       ctx.fillStyle = INK;
@@ -335,7 +337,7 @@ function chartKey(result, mode) {
 // Inline controller: draw the chart for a finished result, announce once when
 // drawn, remember HIDE CHART / SHOW CHART in local storage, hide on small pages
 // by default, and clear when there is no finished case.
-export function wireResultChart({ host, getSource, announce, storage, width, getWidth } = {}) {
+export function wireResultChart({ host, getSource, announce, storage, width, getWidth, highContrast } = {}) {
   if (!host || typeof host.addEventListener !== "function") return null;
   const win = typeof window !== "undefined" ? window : null;
   const store = storage !== undefined ? storage : (() => { try { return win ? win.localStorage : null; } catch { return null; } })();
@@ -393,9 +395,13 @@ export function wireResultChart({ host, getSource, announce, storage, width, get
       const ctx = cv.getContext("2d");
       if (!ctx) return null;
       if (typeof ctx.setTransform === "function") ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const info = drawResultChart(ctx, currentModel, w, h);
+      const hc = typeof highContrast === "function" ? !!highContrast() : !!highContrast;
+      const info = drawResultChart(ctx, currentModel, w, h, { highContrast: hc });
       const sec = pick("#result-chart");
-      if (sec && typeof sec.setAttribute === "function") sec.setAttribute("data-drawn", "true");
+      if (sec && typeof sec.setAttribute === "function") {
+        sec.setAttribute("data-drawn", "true");
+        sec.setAttribute("data-high-contrast", hc ? "true" : "false");
+      }
       const quiet = currentSource && currentSource.quiet === true;
       if (typeof announce === "function" && currentKey) {
         if (kind === "user" || (kind === "initial" && !quiet && lastAnnouncedKey !== currentKey)) {

@@ -331,9 +331,12 @@ def test_report_file_is_local_wired_keyboard_ready_and_changelog_lists_it():
     assert ".report-file-fallback { display: none !important; }" in css
     assert "max-width: 100%" in css
 
-    # Changelog: newest What is new entry carries this increment and keeps prior required words.
-    first_bullet = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines()
-                        if line.startswith("- "))
-    for needle in ("SAVE REPORT FILE", "pipememory-report-", "Copy the report from the box.",
-                   "inline SVG", "What is new", "Result chart", "Limits", "no outside request", "unchanged"):
+    # Changelog: newest What is new entry keeps prior required words, and this increment stays listed.
+    changelog_lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
+    first_bullet = next(line for line in changelog_lines if line.startswith("- "))
+    for needle in ("What is new", "Result chart", "Limits", "no outside request", "unchanged"):
         assert needle in first_bullet, needle
+    report_bullet = next(line for line in changelog_lines
+                         if line.startswith("- ") and "SAVE REPORT FILE" in line)
+    for needle in ("SAVE REPORT FILE", "pipememory-report-", "Copy the report from the box.", "inline SVG"):
+        assert needle in report_bullet, needle

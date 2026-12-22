@@ -18,6 +18,7 @@ import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRu
 import { wireResultChart } from "./result_chart.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
+import { wireDisplayOptions } from "./display_options.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -51,6 +52,7 @@ let methodsNote = null;
 let lastRunBar = null;
 let resultChart = null;
 let reportFile = null;
+let displayOptions = null;
 let importCases = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
@@ -94,6 +96,7 @@ function storePendingFieldCheck(name, check, parsed = null, error = null) {
   return record;
 }
 function resultChartStorage() { try { return window.localStorage; } catch { return null; } }
+function displayStorage() { try { return window.localStorage; } catch { return null; } }
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
 function maybeSaveCustomSetup() {
@@ -2082,12 +2085,22 @@ reportFile = wireReportFile({
   notify: (line, isError) => toast(line, isError),
 });
 
+// Display options: screen-only larger text and high contrast, remembered locally.
+displayOptions = wireDisplayOptions({
+  root: $("#display-prefs"),
+  storage: displayStorage(),
+  announce,
+  onChange: () => resultChart?.redraw?.(),
+  document,
+});
+
 // Result chart: small local canvas under the result numbers, with a remembered toggle.
 resultChart = wireResultChart({
   host: $("#result-chart-host"),
   getSource: resultChartSource,
   announce,
   storage: resultChartStorage(),
+  highContrast: () => displayOptions?.highContrast?.() === true,
 });
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
