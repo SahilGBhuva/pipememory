@@ -9,6 +9,9 @@ export const DATA_CHECK_CLEAR_ANNOUNCE = "File cleared.";
 export const DATA_CHECK_KEY = "pm-data-check";
 export const DATA_CHECK_TOOL = "pipememory";
 export const DATA_CHECK_VERSION = 1;
+export const FIELD_FILE_MAX_ROWS = 5000;
+export const FIELD_FILE_MAX_BYTES = 900000;
+export const FIELD_FILE_LONG_LINE = "This file is long. The tool reads the first 5,000 rows.";
 
 export const FIELD_DAY_ALIASES = ["day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start"];
 export const FIELD_VALUE_ALIASES = ["value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l"];
@@ -72,13 +75,27 @@ export function missingColumnsLine(missing) {
   return list.length === 1 ? `Missing column: ${list[0]}.` : `Missing columns: ${list.join(", ")}.`;
 }
 
+export function formatRowCount(n) {
+  const v = Math.trunc(Number(n));
+  if (!Number.isFinite(v)) return "0";
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+export function formatSeconds(value) {
+  const s = Number(value);
+  if (!Number.isFinite(s) || s < 0) return "";
+  if (s >= 0.1) return s.toFixed(1);
+  if (s >= 0.01) return s.toFixed(2);
+  return s.toFixed(3);
+}
+
 function cleanCheck(check, name) {
   if (!isObj(check)) return null;
   const fileName = String(name ?? check.name ?? "").trim().slice(0, 200);
   if (!fileName) return null;
   if (check.ok === true) {
     const n = Number(check.rows_read);
-    if (!Number.isInteger(n) || n < 1 || n > 40) return null;
+    if (!Number.isInteger(n) || n < 1 || n > FIELD_FILE_MAX_ROWS) return null;
     const first = String(check.first_day ?? "").trim();
     const last = String(check.last_day ?? "").trim();
     if (!first || !last) return null;
@@ -87,7 +104,13 @@ function cleanCheck(check, name) {
       value: String(r.value ?? "").trim(),
     })) : [];
     if (!rows.length) return null;
-    return { ok: true, name: fileName, rows_read: n, first_day: first, last_day: last, rows };
+    const out = { ok: true, name: fileName, rows_read: n, first_day: first, last_day: last, rows };
+    const sec = Number(check.seconds);
+    if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
+    if (check.cut === true) out.cut = true;
+    const total = Number(check.rows_in_file);
+    if (check.rows_in_file != null && Number.isInteger(total) && total > n) out.rows_in_file = total;
+    return out;
   }
   if (check.ok === false) {
     const detail = String(check.detail ?? "").trim().slice(0, 200);
@@ -97,18 +120,38 @@ function cleanCheck(check, name) {
   return null;
 }
 
-export function dataCheckFromParse(name, parsed) {
+export function dataCheckFromParse(name, parsed, elapsed = null) {
   const fromServer = parsed && isObj(parsed.data_check) ? cleanCheck(parsed.data_check, name) : null;
-  if (fromServer && fromServer.ok === true) return fromServer;
+  if (fromServer && fromServer.ok === true) {
+    const merged = { ...fromServer };
+    const rawSeconds = parsed && parsed.read_seconds != null ? parsed.read_seconds : elapsed;
+    const sec = Number(rawSeconds);
+    if (rawSeconds != null && Number.isFinite(sec) && sec >= 0) merged.seconds = sec;
+    if (parsed && parsed.truncated === true) {
+      merged.cut = true;
+      const total = Number(parsed.rows_in_file);
+      if (Number.isFinite(total) && Math.trunc(total) > fromServer.rows_read) merged.rows_in_file = Math.trunc(total);
+    }
+    return cleanCheck(merged, name);
+  }
   const obs = parsed && Array.isArray(parsed.observations) ? parsed.observations : [];
   if (!obs.length) return null;
   const rows = obs.slice(0, 5).map((o) => ({
     day: String(o.t_start ?? ""), value: o.value == null ? "ND" : String(o.value),
   }));
-  return cleanCheck({
+  const fallback = {
     ok: true, rows_read: Number(parsed.n_points) || obs.length,
     first_day: String(obs[0].t_start), last_day: String(obs[obs.length - 1].t_start), rows,
-  }, name);
+  };
+  if (parsed && parsed.truncated === true) {
+    fallback.cut = true;
+    const total = Number(parsed.rows_in_file);
+    if (Number.isFinite(total) && Math.trunc(total) > fallback.rows_read) fallback.rows_in_file = Math.trunc(total);
+  }
+  const rawSeconds = parsed && parsed.read_seconds != null ? parsed.read_seconds : elapsed;
+  const sec = Number(rawSeconds);
+  if (rawSeconds != null && Number.isFinite(sec) && sec >= 0) fallback.seconds = sec;
+  return cleanCheck(fallback, name);
 }
 
 export function dataCheckError(name, detail) {
@@ -126,6 +169,17 @@ export function dataCheckAnnouncement(check) {
   return `${DATA_CHECK_TITLE}: ${n} row${n === 1 ? "" : "s"} read from ${name}. ${DATA_CHECK_READY}`;
 }
 
+export function dataCheckCutAnnouncement(check) {
+  return isObj(check) && check.ok === true && check.cut === true ? FIELD_FILE_LONG_LINE : "";
+}
+
+export function dataCheckTimeText(check) {
+  if (!isObj(check) || check.ok !== true || check.seconds == null) return "";
+  const sec = Number(check.seconds);
+  if (!Number.isFinite(sec) || sec < 0) return "";
+  return `Read ${formatRowCount(check.rows_read)} rows in ${formatSeconds(sec)} s.`;
+}
+
 export function dataCheckHtml(check, fileName = "") {
   const c = cleanCheck(check, fileName);
   if (!c) return "";
@@ -139,11 +193,15 @@ export function dataCheckHtml(check, fileName = "") {
   }
   const rows = c.rows.slice(0, 5).map((r) =>
     `<tr><td>${esc(r.day)}</td><td>${esc(r.value)}</td></tr>`).join("");
+  const timeText = dataCheckTimeText(c);
+  const timeLine = timeText ? `<p class="data-check-time" id="data-check-time">${esc(timeText)}</p>` : "";
+  const cutLine = c.cut ? `<p class="data-check-cut" id="data-check-cut">${esc(FIELD_FILE_LONG_LINE)}</p>` : "";
   return `<section class="data-check" id="data-check" aria-labelledby="data-check-h">` +
     `${head}${name}` +
     `<p class="data-check-status data-check-ready" id="data-check-status">${DATA_CHECK_READY}</p>` +
     `<p class="data-check-summary" id="data-check-summary">Rows read: <b>${esc(c.rows_read)}</b> · ` +
     `First day: <b>${esc(c.first_day)}</b> · Last day: <b>${esc(c.last_day)}</b></p>` +
+    `${timeLine}${cutLine}` +
     `<table class="data data-check-table" id="data-check-table">` +
     `<caption>First 5 rows: day and value columns</caption>` +
     `<thead><tr><th scope="col">day</th><th scope="col">value (µg/L)</th></tr></thead>` +
@@ -196,7 +254,7 @@ export function pendingDataCheckRecord({ name, check, warnings = [], observation
   let obs = null;
   if (c.ok === true && Array.isArray(observations) && observations.length) {
     obs = [];
-    for (const o of observations.slice(0, 60)) {
+    for (const o of observations.slice(0, FIELD_FILE_MAX_ROWS)) {
       const clean = cleanObservation(o);
       if (!clean) return null;
       obs.push(clean);

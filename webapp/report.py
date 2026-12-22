@@ -663,7 +663,8 @@ def _report_data_source_line(state: dict, data_file: str | None, sample: bool) -
 def print_report_html(state: dict, generated: str | None = None, version: str = APP_VERSION,
                       build: str | None = None, case_build: str | None = None,
                       case_note: str | None = None, data_file: str | None = None,
-                      sample: bool = False, report_file: bool = False) -> str:
+                      sample: bool = False, rows_read=None, read_seconds=None,
+                      rows_in_file=None, truncated: bool = False, report_file: bool = False) -> str:
     """Build a self-contained one-page report (black on white, no app menus) for a finished result."""
     if not isinstance(state, dict) or not state.get("mode") or "qoi" not in state or "diagnostics" not in state:
         raise ValueError("The report needs a finished analysis result.")
@@ -711,7 +712,9 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
         "field": "Field scenario. Default rows are simulated unless you entered them (not verified). "
                  "The forecast is simulated model output.",
     }.get(mode, "Research prototype. The forecast is simulated model output.")
-    methods_note = methods_note_text(state, version=version, data_file=data_file, sample=sample)
+    methods_note = methods_note_text(state, version=version, data_file=data_file, sample=sample,
+                                     rows_read=rows_read, read_seconds=read_seconds,
+                                     rows_in_file=rows_in_file, truncated=truncated)
     rows_html, table_note = _report_rows_html(state)
     plan_html = _report_plan_html(state)
     warnings = _report_warnings(state)

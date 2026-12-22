@@ -100,13 +100,18 @@ export function wireReportFile({ root, getSource, requestFile, downloadFile, ann
     try {
       let html;
       try {
-        html = await requestFile({
+        const payload = {
           state: src.state,
           data_file: src.data_file || null,
           sample: !!src.sample,
           case_build: src.case_build || null,
           case_note: src.case_note || null,
-        });
+        };
+        if (src.rows_read != null) payload.rows_read = src.rows_read;
+        if (src.read_seconds != null) payload.read_seconds = src.read_seconds;
+        if (src.rows_in_file != null) payload.rows_in_file = src.rows_in_file;
+        if (src.truncated) payload.truncated = true;
+        html = await requestFile(payload);
       } catch (err) {
         if (my === seq) {
           const msg = "Report file could not be built: " + (err && err.message ? err.message : "unknown error");

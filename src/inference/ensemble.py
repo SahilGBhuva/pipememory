@@ -738,27 +738,41 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
     if obs:
-        P = ens.predict(sched)
-        if adaptive_sigma:
-            lw0 = np.zeros_like(lw)
+        if len(obs) > 40 and not adaptive_sigma:
+            # Long Field records: stream one observation at a time from the (P, N) unit
+            # predictions instead of building the (P, C, N) tensor in memory.
+            U = ens.unit_predict(sched)
             for k, (t, v, dl) in enumerate(obs):
-                lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
-            ens.log_w = lw0
-            est = _residual_sigma(P, obs, sigma)
-            if est > sigma * (1 + 1e-9):
-                warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}. "
-                             "A high noise estimate can also mean the model fits the data badly, not only that the "
-                             "lab is noisy. It does not remove the MODEL MISMATCH check.")
-                sigma = est
-        for k, (t, v, dl) in enumerate(obs):
-            p = P[:, :, k]
-            lw += obs_loglik(p, v, dl, sigma, likelihood, df)
-            lp = np.log(np.maximum(p, PRED_FLOOR))
-            if v is not None:
-                chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
-            else:
-                z = (lp - np.log(dl)) / mismatch_sigma
-                chi += np.where(z > 0, z ** 2, 0.0)
+                p = U[:, k][:, None] * ens.conc[None, :]
+                lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                lp = np.log(np.maximum(p, PRED_FLOOR))
+                if v is not None:
+                    chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
+                else:
+                    z = (lp - np.log(dl)) / mismatch_sigma
+                    chi += np.where(z > 0, z ** 2, 0.0)
+        else:
+            P = ens.predict(sched)
+            if adaptive_sigma:
+                lw0 = np.zeros_like(lw)
+                for k, (t, v, dl) in enumerate(obs):
+                    lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
+                ens.log_w = lw0
+                est = _residual_sigma(P, obs, sigma)
+                if est > sigma * (1 + 1e-9):
+                    warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}. "
+                                 "A high noise estimate can also mean the model fits the data badly, not only that the "
+                                 "lab is noisy. It does not remove the MODEL MISMATCH check.")
+                    sigma = est
+            for k, (t, v, dl) in enumerate(obs):
+                p = P[:, :, k]
+                lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                lp = np.log(np.maximum(p, PRED_FLOOR))
+                if v is not None:
+                    chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
+                else:
+                    z = (lp - np.log(dl)) / mismatch_sigma
+                    chi += np.where(z > 0, z ** 2, 0.0)
     ens.log_w = lw
     w = ens.weights()
     ess_grid = float(1.0 / np.sum(w ** 2))

@@ -112,6 +112,7 @@ def _guard(fn, *a, **kw):
 # Input limits. Generous enough for any real investigation, tight enough that one request cannot
 # exhaust a serverless function (every list is bounded, every number finite and in a physical range).
 MAX_OBS = 60
+FIELD_MAX_OBS = S.FIELD_FILE_MAX_ROWS
 Fin = dict(allow_inf_nan=False)
 
 
@@ -138,7 +139,7 @@ class TestSpec(BaseModel):
 
 
 class FieldReq(BaseModel):
-    observations: list[Obs] | None = Field(None, max_length=MAX_OBS)
+    observations: list[Obs] | None = Field(None, max_length=FIELD_MAX_OBS)
     budget: int = Field(3, ge=0, le=10)
     objective: str = Field("qoi_var", max_length=24)
     threshold: float = Field(5.0, gt=0, le=1e6, **Fin)
@@ -211,12 +212,20 @@ class ReportReq(BaseModel):
     case_note: str | None = Field(default=None, max_length=800)
     data_file: str | None = Field(default=None, max_length=200)
     sample: bool = False
+    rows_read: int | None = Field(default=None, ge=1, le=5000)
+    read_seconds: float | None = Field(default=None, ge=0, le=3600, **Fin)
+    rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
+    truncated: bool = False
 
 
 class MethodsNoteReq(BaseModel):
     state: dict[str, Any]
     data_file: str | None = Field(default=None, max_length=200)
     sample: bool = False
+    rows_read: int | None = Field(default=None, ge=1, le=5000)
+    read_seconds: float | None = Field(default=None, ge=0, le=3600, **Fin)
+    rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
+    truncated: bool = False
 
 
 class CaseSaveReq(BaseModel):
@@ -452,7 +461,7 @@ def custom_wall_check(req: CustomReq):
 
 
 class CsvReq(BaseModel):
-    text: str = Field(max_length=50_000)
+    text: str = Field(max_length=900_000)
 
 
 @app.post("/api/custom/parse_csv")
@@ -510,7 +519,9 @@ def export(req: ExportReq):
 def report(req: ReportReq):
     try:
         page = RPT.print_report_html(req.state, build=SC.build_commit(), case_build=req.case_build,
-                                     case_note=req.case_note, data_file=req.data_file, sample=req.sample)
+                                     case_note=req.case_note, data_file=req.data_file, sample=req.sample,
+                                     rows_read=req.rows_read, read_seconds=req.read_seconds,
+                                     rows_in_file=req.rows_in_file, truncated=req.truncated)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report: {e}")
     return HTMLResponse(page)
@@ -528,6 +539,8 @@ def report_file(req: ReportReq):
     try:
         page = RPT.print_report_html(req.state, build=SC.build_commit(), case_build=req.case_build,
                                      case_note=req.case_note, data_file=req.data_file, sample=req.sample,
+                                     rows_read=req.rows_read, read_seconds=req.read_seconds,
+                                     rows_in_file=req.rows_in_file, truncated=req.truncated,
                                      report_file=True)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report file: {e}")
@@ -536,7 +549,9 @@ def report_file(req: ReportReq):
 
 @app.post("/api/methods-note")
 def methods_note(req: MethodsNoteReq):
-    return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample)}
+    return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample,
+                               rows_read=req.rows_read, read_seconds=req.read_seconds,
+                               rows_in_file=req.rows_in_file, truncated=req.truncated)}
 
 
 @app.post("/api/compare")

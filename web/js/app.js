@@ -12,7 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
-import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE } from "./field_file.js";
+import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
@@ -74,6 +74,10 @@ function announce(text) {
   const line = nextLiveLine(liveStatus.textContent, text);
   if (!line) return;
   liveStatus.textContent = line;
+}
+function announceCutCheck(check) {
+  const cut = dataCheckCutAnnouncement(check);
+  if (cut) setTimeout(() => announce(cut), 700);
 }
 async function copyPlainText(text) {
   if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
@@ -195,7 +199,17 @@ async function loadFrames(keepFrame = false, seq = viewSeq, ok = null) {
   const m = S.mode, r = R();
   if (!liveLoad(seq, m, r) || (ok && !ok()) || !r || !r.histories.length) return false;
   const h = r.histories[Math.min(S.hist, r.histories.length - 1)];
-  const fr = await fetchFrames(h);
+  let fr;
+  try { fr = await fetchFrames(h); }
+  catch (e) {
+    if (m === "field" && fieldTests().length > 60) {
+      S.frames = null;
+      const ld = $("#pipe-loading");
+      if (ld) { ld.style.display = ""; ld.textContent = "Pipe animation is not available for a long Field record."; }
+      return false;
+    }
+    throw e;
+  }
   if (!liveLoad(seq, m, r) || (ok && !ok())) return false;
   const frac = S.frames ? S.f / (S.frames.frames.length - 1) : 0;
   S.frames = fr; S.frames.h = h; S.frames.scaleMax = scaleMaxFor(h);
@@ -448,6 +462,37 @@ function moveEvidencePlayhead(t) {
 addEventListener("resize", () => { drawEvidence(); drawCandidates(); resultChart?.resize?.(); });
 
 // ------------------------------------------------------------------ chapter 2: evidence
+let fieldRowsTimer = 0;
+let fieldRowsToken = 0;
+const FIELD_EDITABLE_LIMIT = 200;
+function fieldCountText(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+function fieldObsPlainRowHtml(o) {
+  const val = o.sampled === false ? "" : (o.value == null ? "ND" : esc(o.value));
+  return `<tr class="is-obs"><td>${esc(o.t_start)}</td><td>${esc(TAU_LABEL(o.tau))}</td><td>${o.sampled === false ? "no" : "yes"}</td><td>${val}</td><td>${esc(o.dl)}</td><td class="txt">${esc(o.source || "user")}</td><td></td></tr>`;
+}
+function fieldObsRowHtml(o, i) {
+  return `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-labelledby="fi-row-${i + 1} fi-h-start"></td>
+        <td><select data-i="${i}" data-k="tau" aria-labelledby="fi-row-${i + 1} fi-h-tau">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
+        <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-labelledby="fi-row-${i + 1} fi-h-sampled"></td>
+        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-labelledby="fi-row-${i + 1} fi-h-value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
+        <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`;
+}
+function renderFieldRows(tbody, obs, token) {
+  if (!tbody) return;
+  if (obs.length <= FIELD_EDITABLE_LIMIT) {
+    tbody.innerHTML = obs.map((o, i) => fieldObsRowHtml(o, i)).join("");
+    return;
+  }
+  // Long records: let the Data check paint first, then fill one read-only row list.
+  requestAnimationFrame(() => {
+    fieldRowsTimer = setTimeout(() => {
+      if (!tbody.isConnected || token !== fieldRowsToken) return;
+      let html = "";
+      for (const o of obs) html += fieldObsPlainRowHtml(o);
+      tbody.insertAdjacentHTML("beforeend", html);
+    }, 0);
+  });
+}
 function renderCh2() {
   const r = R(), body = $("#ch2-body");
   if (S.mode === "epa") {
@@ -483,13 +528,8 @@ function renderCh2() {
       <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,text/csv" hidden aria-label="Load field data file"><span class="small field-file-hint">CSV columns: day, value (µg/L). Optional: stagnation_hours, detection_limit.</span></div>
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
-      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody>
-      ${S.field.obs.map((o, i) => `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-labelledby="fi-row-${i + 1} fi-h-start"></td>
-        <td><select data-i="${i}" data-k="tau" aria-labelledby="fi-row-${i + 1} fi-h-tau">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
-        <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-labelledby="fi-row-${i + 1} fi-h-sampled"></td>
-        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-labelledby="fi-row-${i + 1} fi-h-value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
-        <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`).join("")}
-      </tbody></table></div>
+      ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
+      <div class="x-scroll"><table class="data" id="obs-table"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
@@ -500,17 +540,32 @@ function renderCh2() {
       <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day ${fieldDay}. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
       <div id="field-wait-warn" class="callout warn" role="status"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day ${fieldDay}.</p>`;
-    body.querySelectorAll("#obs-table [data-k]").forEach((el) => (el.onchange = () => {
-      const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
-      if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
-      if (k === "value") {
-        if (v === "" || /^nd$/i.test(v)) o.value = null;
-        else if (!isFinite(+v) || +v < 0) { toast("Enter a non-negative number, or leave blank for a non-detect.", true); el.value = o.value ?? ""; return; }
-        else o.value = +v;
-      } else o[k] = +el.value;
-      o.source = "user";
-    }));
-    body.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true); S.field.obs.splice(+b.dataset.del, 1); refresh(); }));
+    clearTimeout(fieldRowsTimer);
+    const fieldToken = ++fieldRowsToken;
+    const obsBody = body.querySelector("#obs-tbody");
+    renderFieldRows(obsBody, S.field.obs, fieldToken);
+    const obsTable = body.querySelector("#obs-table");
+    if (obsTable) {
+      obsTable.onchange = (ev) => {
+        const el = ev.target && ev.target.closest ? ev.target.closest("[data-k]") : null;
+        if (!el) return;
+        const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
+        if (!o) return;
+        if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
+        if (k === "value") {
+          if (v === "" || /^nd$/i.test(v)) o.value = null;
+          else if (!isFinite(+v) || +v < 0) { toast("Enter a non-negative number, or leave blank for a non-detect.", true); el.value = o.value ?? ""; return; }
+          else o.value = +v;
+        } else o[k] = +el.value;
+        o.source = "user";
+      };
+      obsTable.onclick = (ev) => {
+        const b = ev.target && ev.target.closest ? ev.target.closest("[data-del]") : null;
+        if (!b) return;
+        if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true);
+        S.field.obs.splice(+b.dataset.del, 1); refresh();
+      };
+    }
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = () => {
       const line = S.field.file?.startLine || "";
@@ -534,7 +589,8 @@ function renderCh2() {
         announce(dataCheckAnnouncement(check));
         toast(oldMsg, true);
       };
-      if (f.size > 50000) return failCheck("Field data file too large (limit 50 kB).", "The file is too large.");
+      if (f.size > FIELD_FILE_MAX_BYTES) return failCheck("Field data file too large (limit 900 kB).", "The file is too large.");
+      const started = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
       let text;
       try { text = await f.text(); } catch { return failCheck("Could not read " + f.name + ".", "The file could not be read."); }
       if (S.mode !== "field") return;
@@ -556,7 +612,8 @@ function renderCh2() {
         return failCheck(oldMsg, "The file could not be read.");
       }
       if (S.mode !== "field") return;
-      const check = dataCheckFromParse(f.name, parsed);
+      const elapsed = (((typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - started) / 1000);
+      const check = dataCheckFromParse(f.name, parsed, elapsed);
       if (!check || check.ok !== true) {
         const detail = check && check.detail ? check.detail : "The file could not be read.";
         return failCheck("Field data file not loaded: " + detail, detail);
@@ -572,6 +629,7 @@ function renderCh2() {
       const checkLine = dataCheckAnnouncement(check);
       // One announcement when the block appears; the warning line stays part of it when present.
       announce(line ? `${checkLine} ${line}` : checkLine);
+      announceCutCheck(check);
       toast(`Loaded ${parsed.n_used ?? S.field.obs.length} measurement${(parsed.n_used ?? S.field.obs.length) === 1 ? "" : "s"} from ${f.name}`);
       // The block is read-only: no run starts here. The worker checks the file and then presses Recompute.
     };
@@ -1452,7 +1510,14 @@ async function printReport() {
   if (!w) return toast("Allow pop-ups to open the print report.", true);
   const payload = { state: r };
   const noteSrc = methodsNoteSource();
-  if (noteSrc) { if (noteSrc.data_file) payload.data_file = noteSrc.data_file; if (noteSrc.sample) payload.sample = true; }
+  if (noteSrc) {
+    if (noteSrc.data_file) payload.data_file = noteSrc.data_file;
+    if (noteSrc.sample) payload.sample = true;
+    if (noteSrc.rows_read != null) payload.rows_read = noteSrc.rows_read;
+    if (noteSrc.read_seconds != null) payload.read_seconds = noteSrc.read_seconds;
+    if (noteSrc.rows_in_file != null) payload.rows_in_file = noteSrc.rows_in_file;
+    if (noteSrc.truncated) payload.truncated = true;
+  }
   if (S.caseBuild) { payload.case_build = S.caseBuild.saved; payload.case_note = S.caseBuild.note; }
   busy(true);
   try {
@@ -1563,20 +1628,32 @@ function rememberWaitCase(result, scenario, inputs, options) {
 function rememberNoteContext(result, scenario, ctxOverride = null, note = null) {
   if (!result) return;
   if (ctxOverride) {
-    NOTE_CONTEXT.set(result, { data_file: ctxOverride.data_file || null, sample: !!ctxOverride.sample, note: note || null });
+    NOTE_CONTEXT.set(result, {
+      data_file: ctxOverride.data_file || null, sample: !!ctxOverride.sample, note: note || null,
+      rows_read: ctxOverride.rows_read ?? null, read_seconds: ctxOverride.read_seconds ?? null,
+      rows_in_file: ctxOverride.rows_in_file ?? null, truncated: !!ctxOverride.truncated,
+    });
     return;
   }
-  let data_file = null, sample = false;
+  let data_file = null, sample = false, rows_read = null, read_seconds = null, rows_in_file = null, truncated = false;
   if (scenario === "field") {
     data_file = S.field.file && !S.field.file.error && S.field.file.name ? String(S.field.file.name) : null;
+    const chk = S.field.file?.check;
+    if (data_file && chk && chk.ok === true) {
+      rows_read = Number.isInteger(chk.rows_read) ? chk.rows_read : null;
+      read_seconds = Number.isFinite(chk.seconds) ? chk.seconds : null;
+      rows_in_file = Number.isInteger(chk.rows_in_file) ? chk.rows_in_file : null;
+      truncated = chk.cut === true;
+    }
   } else if (scenario === "custom") {
     data_file = S.custom.dataFile ? String(S.custom.dataFile) : null;
     sample = !!S.custom.sample;
   }
-  NOTE_CONTEXT.set(result, { data_file, sample, note: null });
+  NOTE_CONTEXT.set(result, { data_file, sample, note: null, rows_read, read_seconds, rows_in_file, truncated });
 }
 function noteContextFor(result) {
-  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false, note: null };
+  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false, note: null,
+    rows_read: null, read_seconds: null, rows_in_file: null, truncated: false };
 }
 function noteKeyFor(result) {
   if (!result) return 0;
@@ -1590,8 +1667,10 @@ function methodsNoteSource() {
   const ctx = noteContextFor(r);
   const restored = RESTORED_RESULTS.has(r);
   return {
-    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}`,
+    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}`,
     state: r, data_file: ctx.data_file, sample: ctx.sample,
+    rows_read: ctx.rows_read ?? null, read_seconds: ctx.read_seconds ?? null,
+    rows_in_file: ctx.rows_in_file ?? null, truncated: !!ctx.truncated,
     note: restored ? ctx.note || null : null,
     quiet: restored,
   };
@@ -1606,6 +1685,8 @@ function reportFileSource() {
   if (!noteSrc) return null;
   return {
     state: noteSrc.state, data_file: noteSrc.data_file, sample: noteSrc.sample,
+    rows_read: noteSrc.rows_read ?? null, read_seconds: noteSrc.read_seconds ?? null,
+    rows_in_file: noteSrc.rows_in_file ?? null, truncated: !!noteSrc.truncated,
     caseName: reportFileCaseName(noteSrc),
     case_build: S.caseBuild?.saved || null,
     case_note: S.caseBuild?.note || null,
@@ -1675,6 +1756,7 @@ function restorePendingDataCheck() {
   const line = S.field.file.warnings.length ? warningAnnouncement(rec.name, S.field.file.warnings) : "";
   const checkLine = dataCheckAnnouncement(check);
   announce(line ? `${checkLine} ${line}` : checkLine);
+  announceCutCheck(check);
   return true;
 }
 
@@ -2052,9 +2134,14 @@ methodsNote = wireMethodsNote({
   notify: (line, isError) => toast(line, isError),
   requestNote: async (payload) => {
     if (payload.note) return { text: payload.note };
+    const body = { state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample };
+    if (payload.rows_read != null) body.rows_read = payload.rows_read;
+    if (payload.read_seconds != null) body.read_seconds = payload.read_seconds;
+    if (payload.rows_in_file != null) body.rows_in_file = payload.rows_in_file;
+    if (payload.truncated) body.truncated = true;
     const res = await fetch(METHODS_NOTE_URL, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     return res.json();

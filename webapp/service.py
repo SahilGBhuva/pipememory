@@ -610,7 +610,8 @@ FIELD_DEFAULT_TESTS = [(0.0, 3.0)]  # same initial 72-h test at day 0 as the ben
 FIELD_FILE_DEFAULT_HOURS = 72.0
 FIELD_FILE_MIN_POINTS = 6
 FIELD_FILE_GAP_DAYS = 60.0
-FIELD_FILE_MAX_ROWS = 40
+FIELD_FILE_MAX_ROWS = 5000
+FIELD_FILE_MAX_CHARS = 900_000
 
 
 @lru_cache(maxsize=4)
@@ -652,7 +653,7 @@ def field_default_observations(geom: str = FIELD_GEOMETRY):
 
 
 def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor: float = 1.0,
-                     require_dl: bool = False):
+                     require_dl: bool = False, max_rows: int = 40):
     """Validate measurements. `factor` converts entered values and detection limits to ug/L (1 for ug/L,
     1000 for mg/L). With require_dl, every sampled row must state its own detection limit (custom mode)."""
     obs = []
@@ -705,8 +706,8 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
             raise ValueError(f"Row {n}: detection limit {dl:g} ug/L is below the supported minimum "
                              f"({MIN_DL_UGL:g} ug/L). Check the units.")
         obs.append((a, b, v, dl))
-    if len(obs) > 40:
-        raise ValueError("At most 40 measurements.")
+    if len(obs) > max_rows:
+        raise ValueError(f"At most {max_rows} measurements.")
     check_schedule([StagnationTest(a, b) for a, b, _, _ in obs])
     if any(a + b > qoi_start + 1e-9 for a, b, _, _ in obs):
         raise ValueError(f"Tests must finish by day {qoi_start:g}, when the forecast target test starts.")
@@ -738,7 +739,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     qday = _check_field_forecast_day(forecast_day)
     if observations is None:
         observations = field_default_observations(geom)
-    obs = _parse_field_obs(observations, qoi_start=qday)
+    obs = _parse_field_obs(observations, qoi_start=qday, max_rows=FIELD_FILE_MAX_ROWS)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
     qoi = _sample_wait_qoi(qday, hours)
     window_end = qday - 3.0
@@ -1628,7 +1629,24 @@ def _methods_options_on(state: dict) -> list[str]:
     return [labels[k] for k in keys if k in labels]
 
 
-def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False) -> str:
+def _methods_seconds(value) -> str | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(seconds) or seconds < 0:
+        return None
+    if seconds >= 0.1:
+        return f"{seconds:.1f}"
+    if seconds >= 0.01:
+        return f"{seconds:.2f}"
+    return f"{seconds:.3f}"
+
+
+def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False,
+                      rows_read=None, read_seconds=None, rows_in_file=None, truncated: bool = False) -> str:
     """One plain paragraph for a lab notebook, built from the result that ran.
 
     It names only the data source, file name and options that were actually used.
@@ -1658,7 +1676,29 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
         source = f"Data source: Custom investigation; measurements entered by the user (not verified); data file {name}."
     else:
         source = "Data source: Custom investigation; measurements entered by the user (not verified); no data file."
-    parts = [f"PIPEMEMORY version {version}.", source, f"Number of points: {_methods_points(state)}."]
+    points = _methods_points(state)
+    parts = [f"PIPEMEMORY version {version}.", source, f"Number of points: {points}."]
+    if mode == "field" and name and rows_read is not None:
+        try:
+            row_count = int(rows_read)
+        except (TypeError, ValueError):
+            row_count = 0
+        seconds = _methods_seconds(read_seconds)
+        if row_count > 0:
+            total = None
+            if rows_in_file is not None:
+                try:
+                    total = int(rows_in_file)
+                except (TypeError, ValueError):
+                    total = None
+            if truncated and total and total > row_count:
+                line = f"File check: file has {total:,} rows; the tool reads the first {row_count:,} rows"
+            else:
+                line = f"File check: {row_count:,} rows read"
+            if seconds is not None:
+                line += f" in {seconds} s"
+            line += f"; {points:,} rows used."
+            parts.append(line)
     hours = _methods_wait_hours(state)
     if hours is not None:
         parts.append(f"Sample wait: {hours} hours.")
@@ -2061,10 +2101,11 @@ def parse_field_csv(text: str) -> dict:
     """
     import csv
     import io
+    t0 = time.perf_counter()
     if not isinstance(text, str) or not text.strip():
         raise ValueError("The field data file is empty.")
-    if len(text) > 50_000:
-        raise ValueError("The field data file is too large (limit 50 kB).")
+    if len(text) > FIELD_FILE_MAX_CHARS:
+        raise ValueError(f"The field data file is too large (limit {FIELD_FILE_MAX_CHARS // 1000} kB).")
     lines = [(i + 1, ln) for i, ln in enumerate(text.lstrip("\ufeff").splitlines())
              if ln.strip() and not ln.lstrip().startswith("#")]
     if not lines:
@@ -2087,8 +2128,10 @@ def parse_field_csv(text: str) -> dict:
     if missing:
         raise ValueError(f"Line {lines[0][0]}: the header must include {', '.join(missing)} "
                          "(optional: stagnation_hours, detection_limit).")
+    rows_in_file = max(0, len(rows_csv) - 1)
+    truncated = rows_in_file > FIELD_FILE_MAX_ROWS
     raw_rows = []
-    for (line_no, _), row in zip(lines[1:], rows_csv[1:]):
+    for (line_no, _), row in zip(lines[1:1 + FIELD_FILE_MAX_ROWS], rows_csv[1:1 + FIELD_FILE_MAX_ROWS]):
         if len(row) > len(header):
             raise ValueError(f"Line {line_no}: more cells than header columns (a comma inside a number? "
                              "Use 1500, not 1,500).")
@@ -2151,8 +2194,6 @@ def parse_field_csv(text: str) -> dict:
                 raise ValueError(f"Line {line_no}: the non-detect {value_text!r} disagrees with detection_limit {dl:g}.")
         raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no,
                              day_text=day_text, value_text=value_text))
-        if len(raw_rows) > FIELD_FILE_MAX_ROWS:
-            raise ValueError(f"At most {FIELD_FILE_MAX_ROWS} measurements.")
     if not raw_rows:
         raise ValueError("The field data file has a header but no measurements.")
 
@@ -2178,7 +2219,9 @@ def parse_field_csv(text: str) -> dict:
     last_end = max(float(r["day"]) + r["hours"] / 24.0 for r in kept)
     forecast_day = min(365.0, max(FIELD_QOI.t_start, float(math.ceil(last_end + 6.0 - 1e-9))))
     return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
-                n_used=len(observations), forecast_day=forecast_day, data_check=data_check)
+                n_used=len(observations), forecast_day=forecast_day, data_check=data_check,
+                rows_in_file=rows_in_file, truncated=truncated,
+                read_seconds=round(time.perf_counter() - t0, 6))
 
 
 def parse_custom_csv(text: str) -> dict:

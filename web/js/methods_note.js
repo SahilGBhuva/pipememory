@@ -91,7 +91,11 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
     }
     let key = typeof src.key === "string" && src.key ? src.key : "";
     if (!key) {
-      try { key = JSON.stringify({ state: src.state, data_file: src.data_file || null, sample: !!src.sample }); }
+      try {
+        key = JSON.stringify({ state: src.state, data_file: src.data_file || null, sample: !!src.sample,
+          rows_read: src.rows_read ?? null, read_seconds: src.read_seconds ?? null,
+          rows_in_file: src.rows_in_file ?? null, truncated: !!src.truncated });
+      }
       catch { key = ""; }
     }
     if (!key) { clear(); return null; }
@@ -116,7 +120,15 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
     }
     pendingKey = key;
     pendingPromise = Promise.resolve()
-      .then(() => requestNote({ state: src.state, data_file: src.data_file || null, sample: !!src.sample, note: typeof src.note === "string" ? src.note : null }))
+      .then(() => {
+        const payload = { state: src.state, data_file: src.data_file || null, sample: !!src.sample,
+          note: typeof src.note === "string" ? src.note : null };
+        if (src.rows_read != null) payload.rows_read = src.rows_read;
+        if (src.read_seconds != null) payload.read_seconds = src.read_seconds;
+        if (src.rows_in_file != null) payload.rows_in_file = src.rows_in_file;
+        if (src.truncated) payload.truncated = true;
+        return requestNote(payload);
+      })
       .then((res) => {
         if (my !== token || key !== currentKey) return null;
         const text = typeof res === "string" ? res : String(res?.text ?? "").trim();

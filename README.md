@@ -113,6 +113,7 @@ CSV rules:
 - Non-detects and results below the detection limit are censored below that limit.
   They are never treated as zero or as proof of absence.
 - The file can have at most 40 rows and 50 kB.
+- Field data files accept up to 5,000 rows; a longer Field file is accepted and the tool reads the first 5,000 rows and says so. Long Field records show all rows read-only in the Field table so the page stays quick; small files keep editable rows.
 - At least one row must be sampled.
 - Tests must finish by the forecast day. New tests in the plan must finish 3 days before it.
 - Enter every flush since day 0, including flushes that were not sampled.

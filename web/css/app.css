@@ -857,6 +857,8 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 .data-check-detail { margin: 0; font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
 .data-check-summary { margin: 0 0 8px; font-family: var(--mono); font-size: calc(11.5px * var(--display-text-scale, 1)); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 .data-check-summary b { font-weight: 600; color: var(--ink); }
+.data-check-time { margin: 0 0 5px; font-family: var(--mono); font-size: calc(11.5px * var(--display-text-scale, 1)); line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+.data-check-cut { margin: 0 0 8px; font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink); font-weight: 560; overflow-wrap: anywhere; }
 .data-check-clear { flex: none; }
 .data-check-table { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; margin: 4px 0 0; }
 .data-check-table caption { caption-side: top; text-align: left; font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--ink-3); padding: 0 0 5px; }
@@ -869,9 +871,12 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
   .data-check { padding: 9px 10px 10px; }
   .data-check-status { font-size: calc(12.5px * var(--display-text-scale, 1)); }
   .data-check-summary { font-size: calc(11px * var(--display-text-scale, 1)); }
+  .data-check-time { font-size: calc(11px * var(--display-text-scale, 1)); }
+  .data-check-cut { font-size: calc(12.5px * var(--display-text-scale, 1)); }
   .data-check-table caption { font-size: calc(11.5px * var(--display-text-scale, 1)); }
   .data-check-table th, .data-check-table td { padding: 5px 4px; font-size: calc(11px * var(--display-text-scale, 1)); line-height: 1.35; }
 }
+.field-readonly-note { margin: 6px 0 0; color: var(--ink-3); overflow-wrap: anywhere; }
 .field-file-name { margin: 8px 0 4px; font-size: calc(13.5px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
 .field-file-name b { color: var(--ink); font-weight: 560; }
 .field-file-clean { margin: 4px 0 12px; color: var(--ink-3); }
