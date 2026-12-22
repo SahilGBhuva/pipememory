@@ -41,6 +41,8 @@
   <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
   <button class="btn" id="btn-import-cases" title="Import saved cases from an Export all cases CSV file">Import cases</button>
   <input type="file" id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import">
+  <button class="btn" id="btn-run-all-cases" title="Run saved case files and compare them in one table">Run all saved cases</button>
+  <input type="file" id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run">
   <button class="btn primary" id="btn-export">Export plan</button>
 </header>
 <div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" hidden></div>
@@ -285,6 +287,24 @@
     <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
     <p class="small import-note" id="cases-import-empty" hidden>No saved cases on this device yet.</p>
     <ul class="import-list import-saved-list" id="cases-saved-list"></ul>
+  </div>
+</dialog>
+<dialog id="cases-run-dlg" class="help-dlg run-all-dlg" aria-labelledby="cases-run-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="cases-run-h">Run all saved cases</h2>
+    <button class="btn" id="cases-run-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p class="small">Each chosen saved case file is checked and rerun with the normal calculation, one after another. Up to 20 cases run at once.</p>
+    <p class="check-summary" id="cases-run-summary"></p>
+    <div class="run-all-actions">
+      <button class="btn" id="cases-run-download" type="button" disabled>Download table (CSV)</button>
+    </div>
+    <table class="data run-table" id="cases-run-table">
+      <caption>Saved cases: one row per case</caption>
+      <thead><tr><th scope="col">Case name</th><th scope="col">Day forecast range</th><th scope="col">Test plan count</th><th scope="col">Sample wait (hours)</th><th scope="col">Result</th></tr></thead>
+      <tbody id="cases-run-rows"></tbody>
+    </table>
   </div>
 </dialog>
 <div class="tip" id="tip"></div>

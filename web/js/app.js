@@ -10,6 +10,7 @@ import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, 
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, wireImportCases } from "./cases_import.js";
+import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -1643,6 +1644,24 @@ wireImportCases({
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     return res.json();
   },
+});
+
+// Run all saved cases: choose saved .json case files, rerun each with the normal calculation,
+// and show one table row per case (first 20 only) with a CSV download of the same rows.
+wireRunAllCases({
+  dialog: $("#cases-run-dlg"), summary: $("#cases-run-summary"), tbody: $("#cases-run-rows"),
+  openButton: $("#btn-run-all-cases"), closeButton: $("#cases-run-close"),
+  fileInput: $("#cases-run-files"), downloadButton: $("#cases-run-download"),
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  requestRun: async (cases, total) => {
+    const res = await fetch(RUN_ALL_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cases, total }),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
+  saveCsv: (csv) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), RUN_ALL_CSV_NAME),
 });
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {

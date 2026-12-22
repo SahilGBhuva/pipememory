@@ -225,7 +225,7 @@ def test_start_page_tab_walk_in_order_with_a_visible_name_at_every_stop():
             order.append(node.attrs["id"])
     expected = ["skip-link", "brand", "mode-epa", "mode-field", "mode-custom", "btn-tour", "btn-selfcheck",
                 "btn-help", "btn-save-case", "btn-compare", "btn-report", "btn-open-case", "btn-export-cases",
-                "btn-import-cases", "btn-export", "details-btn", "play", "track", "hist-search", "hist-clear", "budget",
+                "btn-import-cases", "btn-run-all-cases", "btn-export", "details-btn", "play", "track", "hist-search", "hist-clear", "budget",
                 "btn-export-2", "btn-export-json", "slow-path"]
     positions = [order.index(key) for key in expected]
     assert positions == sorted(positions), f"Tab order: {order}"
@@ -237,6 +237,7 @@ def test_start_page_tab_walk_in_order_with_a_visible_name_at_every_stop():
             names_by_key[key] = name
     assert names_by_key["btn-help"] == "Help"
     assert names_by_key["btn-import-cases"] == "Import cases"
+    assert names_by_key["btn-run-all-cases"] == "Run all saved cases"
     assert names_by_key["track"] == "Time in the simulated history"
     assert names_by_key["play"] == "Play or pause the simulated history"
     assert names_by_key["budget"] == "Lab budget"
@@ -295,6 +296,7 @@ def test_connected_labels_for_every_dynamic_field_and_named_result_groups():
     assert 'id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file"' in html
     assert 'id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export"' in html
     assert 'id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import"' in html
+    assert 'id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run"' in html
     assert 'id="cu-file" accept=".csv,text/csv" hidden aria-label="Import CSV file"' in js
 
     # Result panel is a named region with a heading; the sample note is a named region with a heading.

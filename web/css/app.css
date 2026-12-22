@@ -521,8 +521,8 @@ details.more[open] > summary { margin-bottom: 10px; }
   .top .seg button { padding: 6px 12px; }
   .top .seg button small { display: none; }
 }
-@media (min-width: 761px) and (max-width: 1360px) {
-  :root { --top: 96px; }
+@media (min-width: 761px) and (max-width: 1500px) {
+  :root { --top: 122px; }
   .top { flex-wrap: wrap; height: var(--top); align-content: center; padding: 8px 12px; gap: 8px; }
   .top .spacer { display: none; }
   .top .seg { order: 3; width: 100%; justify-content: center; }
@@ -577,7 +577,7 @@ dialog.case-dlg input[type="file"] { padding: 7px 8px; font-family: inherit; fon
 dialog.case-dlg #compare-msg { min-height: 18px; margin: 10px 0 12px; color: #8a2b1b; }
 dialog.case-dlg .case-dlg-row { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 760px) {
-  :root { --top: 134px; }
+  :root { --top: 156px; }
   .top { height: var(--top); gap: 6px; padding: 8px 10px; align-content: center; }
   .top .btn { padding: 6px 8px; font-size: 11.5px; }
   .case-note { margin-bottom: 14px; }
@@ -727,6 +727,33 @@ dialog.import-dlg { width: min(680px, calc(100vw - 28px)); }
   #cases-import-dlg { display: none !important; }
 }
 /* In the wrapped header, hidden file inputs sit between buttons: keep the buttons next to each other. */
-@media (max-width: 1360px) {
+@media (max-width: 1500px) {
   .top input + .btn { margin-left: 0; }
+}
+
+/* Run all saved cases: one row per saved case file, with a CSV download of the same rows. */
+.run-all-dlg [hidden] { display: none; }
+dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
+.run-all-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 12px; }
+.run-all-dlg .check-summary { margin: 6px 0 2px; }
+.run-all-dlg .run-table { margin: 0; width: 100%; table-layout: fixed; border-collapse: collapse; }
+.run-all-dlg .run-table caption { caption-side: top; text-align: left; font-size: 12.5px; color: var(--ink-3); padding: 0 0 6px; }
+.run-all-dlg .run-table th, .run-all-dlg .run-table td { position: static; top: auto; background: transparent; white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; padding: 8px 6px; }
+.run-all-dlg .run-table th { font-family: var(--sans); font-size: 12px; font-weight: 560; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); }
+.run-all-dlg .run-table td { font-family: var(--mono); font-size: 12.5px; line-height: 1.4; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.run-all-dlg .run-table td.run-case-name { font-family: var(--sans); color: var(--ink); }
+.run-all-dlg .run-table th:nth-child(1), .run-all-dlg .run-table td:nth-child(1) { width: 24%; }
+.run-all-dlg .run-table th:nth-child(2), .run-all-dlg .run-table td:nth-child(2) { width: 22%; }
+.run-all-dlg .run-table th:nth-child(3), .run-all-dlg .run-table td:nth-child(3) { width: 12%; }
+.run-all-dlg .run-table th:nth-child(4), .run-all-dlg .run-table td:nth-child(4) { width: 14%; }
+.run-all-dlg .run-table th:nth-child(5), .run-all-dlg .run-table td:nth-child(5) { width: 28%; }
+.run-all-dlg .run-table td.run-result.pass { color: var(--teal); font-weight: 600; }
+.run-all-dlg .run-table td.run-result.skip { color: var(--coral); }
+@media (max-width: 760px) {
+  dialog.run-all-dlg { width: calc(100vw - 20px); max-width: calc(100vw - 20px); }
+  .run-all-dlg .run-table th, .run-all-dlg .run-table td { padding: 6px 4px; font-size: 11px; line-height: 1.35; }
+  .run-all-dlg .run-table caption { font-size: 11.5px; }
+}
+@media print {
+  #cases-run-dlg { display: none !important; }
 }

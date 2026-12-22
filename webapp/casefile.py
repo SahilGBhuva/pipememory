@@ -727,6 +727,122 @@ def import_cases_csv(text: str, existing=None) -> dict:
     }
 
 
+RUN_ALL_LIMIT = 20
+RUN_ALL_COLUMNS = ("Case name", "Day forecast range", "Test plan count", "Sample wait (hours)", "Result")
+RUN_ALL_KEYS = ("case_name", "day_forecast_range", "test_plan_count", "sample_wait_hours", "result")
+
+
+def _run_range_text(lo, hi) -> str:
+    """Same range text as the screen's fmtR helper."""
+    if not _is_number(lo) or not _is_number(hi):
+        return "–"
+
+    def places(value) -> int:
+        d = max(0, 2 - math.floor(math.log10(max(abs(value), 1e-9))))
+        return min(3, d)
+
+    return f"{float(lo):.{places(float(lo))}f}–{float(hi):.{places(float(hi))}f}"
+
+
+def _run_short_reason(message: str) -> str:
+    reason = " ".join(str(message or "").split()) or "The case file could not run."
+    if not reason.startswith(("Case file", "Field ", "Could not run")):
+        reason = "Could not run: " + reason
+    return reason if len(reason) <= 240 else reason[:237] + "..."
+
+
+def _run_all_ok_row(name: str, case: dict, result: dict) -> dict:
+    scenario = case["scenario"]
+    inputs = case["inputs"]
+    qoi = result.get("qoi") if isinstance(result.get("qoi"), dict) else {}
+    quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
+    if scenario == "epa":
+        day = qoi.get("day")
+        if day is None:
+            day = 27
+    else:
+        day = qoi.get("t_start")
+        if day is None:
+            day = inputs.get("forecast_day")
+    wait = result.get("forecast_stagnation_hours")
+    if wait is None:
+        wait = qoi.get("stagnation_hours")
+    if wait is None and _is_number(qoi.get("tau")):
+        wait = round(float(qoi["tau"]) * 24.0, 6)
+    if wait is None and scenario == "epa":
+        wait = 72
+    unit = "mg/L" if scenario == "epa" else "µg/L"
+    day_text = _csv_num(day)
+    range_text = _run_range_text(quant.get("q05"), quant.get("q95"))
+    plan = result.get("plan") if isinstance(result.get("plan"), list) else []
+    return {
+        "case_name": name,
+        "day_forecast_range": f"Day {day_text}: {range_text} {unit}".strip(),
+        "test_plan_count": str(len(plan)),
+        "sample_wait_hours": _csv_num(wait),
+        "result": "PASS",
+    }
+
+
+def run_all_csv(rows) -> str:
+    """One CSV row per table row, with the same values shown on the screen."""
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(RUN_ALL_COLUMNS)
+    for row in rows or []:
+        writer.writerow([str(row.get(key, "")) for key in RUN_ALL_KEYS])
+    return buf.getvalue()
+
+
+def run_all_cases(entries, total=None) -> dict:
+    """Check and rerun up to 20 saved case files, one after another.
+
+    A bad file becomes one row with a short reason and never stops the run.
+    Rows and the CSV use the same display strings.
+    """
+    items = list(entries or [])
+    listed = len(items)
+    if isinstance(total, int) and not isinstance(total, bool) and total > listed:
+        listed = total
+    batch = items[:RUN_ALL_LIMIT]
+    rows, ran, skipped = [], 0, 0
+    for index, entry in enumerate(batch, start=1):
+        name = _csv_name(entry.get("name") if isinstance(entry, dict) else None, index)
+        try:
+            if not isinstance(entry, dict):
+                raise ValueError("Case file entry is damaged.")
+            text = entry.get("text", "")
+            case = parse_case_text(text)
+            result = run_case(case)
+            row = _run_all_ok_row(name, case, result)
+            ran += 1
+        except Exception as exc:  # one bad case must not stop the rest of the run
+            row = {
+                "case_name": name,
+                "day_forecast_range": "",
+                "test_plan_count": "",
+                "sample_wait_hours": "",
+                "result": _run_short_reason(str(exc)),
+            }
+            skipped += 1
+        rows.append(row)
+    limited = listed > RUN_ALL_LIMIT
+    unit = "case" if ran == 1 else "cases"
+    summary = f"{ran} {unit} run, {skipped} skipped"
+    if limited:
+        summary = f"Ran {RUN_ALL_LIMIT} of {listed}. {summary}"
+    return {
+        "rows": rows,
+        "summary": summary,
+        "total": listed,
+        "ran": ran,
+        "skipped": skipped,
+        "limited": limited,
+        "limit": RUN_ALL_LIMIT,
+        "csv": run_all_csv(rows),
+    }
+
+
 DIFF_TOL_PCT = 0.1
 PLAN_DIFF_KEYS = (
     ("rank", "plan row {i} rank"),

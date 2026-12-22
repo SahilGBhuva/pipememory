@@ -251,6 +251,16 @@ class ImportCasesReq(BaseModel):
     existing: list[ImportExistingCase] = Field(default_factory=list, max_length=2000)
 
 
+class RunAllCaseReq(BaseModel):
+    name: str = Field(default="", max_length=200)
+    text: str = Field(default="", max_length=CF.MAX_FILE_BYTES + 10_000)
+
+
+class RunAllCasesReq(BaseModel):
+    cases: list[RunAllCaseReq] = Field(default_factory=list, max_length=200)
+    total: int | None = Field(default=None, ge=0, le=100000)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -325,6 +335,11 @@ def cases_import(req: ImportCasesReq):
         return CF.import_cases_csv(req.text, [c.model_dump() for c in req.existing])
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.post("/api/cases/run-all")
+def cases_run_all(req: RunAllCasesReq):
+    return CF.run_all_cases([c.model_dump() for c in req.cases], total=req.total)
 
 
 @app.post("/api/case/open")
