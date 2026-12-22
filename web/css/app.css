@@ -757,3 +757,30 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 @media print {
   #cases-run-dlg { display: none !important; }
 }
+
+/* Sample wait check: one table per finished Field or Custom case, with a CSV download. */
+.wait-check { margin: 16px 0 14px; min-width: 0; }
+.wait-check h3 { font-family: var(--serif); font-weight: 500; font-size: 21px; line-height: 1.2; margin: 0 0 4px; color: var(--ink); letter-spacing: -.005em; }
+.wait-check .wait-check-note { margin: 0 0 10px; color: var(--ink-3); font-size: 13.5px; line-height: 1.5; }
+.wait-check .wait-check-status { margin: 0 0 8px; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.wait-check-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 4px 0 8px; }
+.wait-check-table caption { caption-side: top; text-align: left; font-size: 12.5px; line-height: 1.4; color: var(--ink-3); padding: 0 0 6px; }
+.wait-check-table th, .wait-check-table td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; text-align: left; padding: 8px 6px; }
+.wait-check-table th { font-family: var(--sans); font-size: 12px; font-weight: 560; color: var(--ink-3); border-bottom: 1px solid var(--rule-2); }
+.wait-check-table td { font-family: var(--mono); font-size: 12.5px; line-height: 1.4; color: var(--ink-2); border-bottom: 1px solid var(--rule); }
+.wait-check-table th:nth-child(1), .wait-check-table td:nth-child(1) { width: 20%; }
+.wait-check-table th:nth-child(2), .wait-check-table td:nth-child(2) { width: 42%; }
+.wait-check-table th:nth-child(3), .wait-check-table td:nth-child(3) { width: 38%; }
+.wait-check-table tr.own td { background: var(--teal-dim); color: var(--ink); font-weight: 600; }
+.wait-check-table tr.own td:first-child { border-left: 3px solid var(--teal); }
+.wait-check .wait-check-help { margin: 8px 0 8px; padding: 8px 10px; border-left: 3px solid var(--teal); border-radius: 0 6px 6px 0; background: var(--teal-dim); color: var(--ink-2); font-size: 13px; line-height: 1.45; max-width: none; }
+.wait-check-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; }
+@media (max-width: 760px) {
+  .wait-check h3 { font-size: 18px; }
+  .wait-check-table caption { font-size: 11.5px; }
+  .wait-check-table th, .wait-check-table td { padding: 6px 4px; font-size: 11px; line-height: 1.35; }
+  .wait-check .wait-check-help { font-size: 12.5px; padding: 7px 8px; }
+}
+@media print {
+  #sample-wait-check-host { display: none !important; }
+}

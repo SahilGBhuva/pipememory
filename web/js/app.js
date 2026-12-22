@@ -11,6 +11,7 @@ import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, wireImportCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
+import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -34,6 +35,8 @@ const S = {
 };
 let viewSeq = 0; // increments on each tab switch, load, or refresh: only the latest may write the page
 let histSeq = 0; // latest history pick within the current tab
+const WAIT_CASES = new WeakMap(); // finished result -> exact inputs and options used for it
+let sampleWaitCheck = null;
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
@@ -661,6 +664,7 @@ function markStale(resetConfirm = false) {
   const C = S.custom; C.err = null; C.wallCheckSeq++;
   if (resetConfirm && C.flushLogOk) { C.flushLogOk = false; C.notes = [...C.notes.filter((n) => !n.startsWith("The table changed")), "The table changed: confirm the sampling and flushing history again."]; }
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
+  sampleWaitCheck?.refresh();
   updateRunState();
 }
 function renderCustomCh2(body) {
@@ -864,10 +868,12 @@ async function runCustom(seq = null) {
   try { res = await api("/api/custom/analyze", body); }
   catch (e) {
     if (seq !== viewSeq || S.mode !== m) return false;
-    C.err = e.message; renderCh2(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
+    C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
   }
   if (seq !== viewSeq || S.mode !== m) return false;
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
+  const wcCase = casePayload();
+  if (wcCase) rememberWaitCase(res, wcCase.scenario, wcCase.inputs, wcCase.options);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return false;
@@ -995,6 +1001,7 @@ function renderEmptyCustom() {
   $("#ch3-diag").innerHTML = `<p class="small">Run the analysis in chapter 02 to see which contamination histories fit your measurements.</p>`; $("#hist-list").innerHTML = ""; $("#marg").innerHTML = ""; applyHistFilter();
   $("#ch4-intro").innerHTML = "Run the analysis in chapter 02 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
   $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
+  sampleWaitCheck?.refresh();
 }
 
 // ------------------------------------------------------------------ chapter 3: histories
@@ -1119,6 +1126,7 @@ async function renderHistList(seq = viewSeq) {
     : S.mode === "custom"
     ? `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after your measurements (posterior); grey shows what was possible before (prior). Wide amber means your data do not pin that quantity down.</p>`
     : `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after the measurements (posterior); grey shows what was possible before (prior). The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
+  sampleWaitCheck?.refresh();
   return true;
 }
 
@@ -1408,6 +1416,16 @@ function casePayload() {
     options: { flush_log_confirmed: !!C.flushLogOk, wall_uncertain: !!C.wallUnc, adaptive_sigma: !!C.sigmaEst,
       large_ensemble: !!C.largeEns, flow_uncertain: !!C.flowUnc, flow_ramp: !!C.flowRamp, slow_path }, results: r };
 }
+function rememberWaitCase(result, scenario, inputs, options) {
+  if (result && scenario !== "epa") WAIT_CASES.set(result, { scenario, inputs, options });
+}
+function waitCheckSource() {
+  const r = R();
+  if (!r || S.mode === "epa") return null;
+  if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
+  const snap = WAIT_CASES.get(r);
+  return snap ? { result: r, payload: snap } : null;
+}
 async function downloadCase(payload, rawName) {
   const name = caseFilename(payload.scenario, rawName);
   try {
@@ -1570,6 +1588,7 @@ async function applyOpenedCase(c, seq = null) {
     C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = false; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
+  if (sc !== "epa") rememberWaitCase(c.results, sc, c.inputs, c.options);
   setupRestored = false;
   $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
   $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
@@ -1663,6 +1682,23 @@ wireRunAllCases({
   },
   saveCsv: (csv) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), RUN_ALL_CSV_NAME),
 });
+
+// Sample wait check: rerun a finished Field or Custom case at longer sample waits.
+// The main forecast is not changed and the check has its own CSV download.
+sampleWaitCheck = wireSampleWaitCheck({
+  host: $("#sample-wait-check-host"),
+  getSource: waitCheckSource,
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  requestCheck: async (payload) => {
+    const res = await fetch(WAIT_CHECK_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
+  saveCsv: (csv) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), WAIT_CHECK_CSV_NAME),
+});
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1714,6 +1750,10 @@ async function refresh(seq = null) {
   }
   if (seq !== viewSeq || S.mode !== m) return false;
   S.caseBuild = null;
+  if (m === "field") {
+    const wcCase = casePayload();
+    if (wcCase) rememberWaitCase(S.field.res, wcCase.scenario, wcCase.inputs, wcCase.options);
+  }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   await renderHistList(seq);
@@ -1730,6 +1770,7 @@ async function setMode(m) {
   S.mode = m; S.hist = 0; S.caseBuild = null; pause(); S.frames = null;
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
+  sampleWaitCheck?.refresh();
   document.body.dataset.mode = m;
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) {

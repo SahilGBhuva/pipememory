@@ -261,6 +261,12 @@ class RunAllCasesReq(BaseModel):
     total: int | None = Field(default=None, ge=0, le=100000)
 
 
+class SampleWaitCheckReq(BaseModel):
+    scenario: str = Field(max_length=16)
+    inputs: dict[str, Any]
+    options: dict[str, Any]
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -340,6 +346,11 @@ def cases_import(req: ImportCasesReq):
 @app.post("/api/cases/run-all")
 def cases_run_all(req: RunAllCasesReq):
     return CF.run_all_cases([c.model_dump() for c in req.cases], total=req.total)
+
+
+@app.post("/api/sample-wait-check")
+def sample_wait_check(req: SampleWaitCheckReq):
+    return _guard(CF.sample_wait_check, req.scenario, req.inputs, req.options)
 
 
 @app.post("/api/case/open")

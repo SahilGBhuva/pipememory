@@ -843,6 +843,111 @@ def run_all_cases(entries, total=None) -> dict:
     }
 
 
+SAMPLE_WAIT_OFFSETS = (24, 72, 168)
+SAMPLE_WAIT_CAP = 2000
+SAMPLE_WAIT_NO_DIFF_UGL = 0.05
+WAIT_CHECK_TITLE = "Sample wait check"
+WAIT_CHECK_COLUMNS = ("Sample wait (hours)", "Day forecast range", "Change from own wait (low / high)")
+WAIT_CHECK_KEYS = ("wait_hours", "day_forecast_range", "change")
+
+
+def wait_check_waits(base_hours: int) -> list[int]:
+    """The case's own wait, +24, +72 and +168 hours, and the 2000-hour cap."""
+    cap = int(S.SAMPLE_WAIT_LIMITS[1])
+    base = int(base_hours)
+    waits = {base, cap}
+    for offset in SAMPLE_WAIT_OFFSETS:
+        waits.add(min(base + offset, cap))
+    return sorted(w for w in waits if 1 <= w <= cap)
+
+
+def _wait_signed(value: float) -> str:
+    if abs(value) < 0.005:
+        return "0.00"
+    return f"{value:+.2f}"
+
+
+def _wait_day_range(scenario: str, inputs: dict, result: dict) -> str:
+    qoi = result.get("qoi") if isinstance(result.get("qoi"), dict) else {}
+    quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
+    if scenario == "epa":
+        day = qoi.get("day", 27)
+    else:
+        day = qoi.get("t_start", inputs.get("forecast_day"))
+    unit = "mg/L" if scenario == "epa" else "µg/L"
+    return f"Day {_csv_num(day)}: {_run_range_text(quant.get('q05'), quant.get('q95'))} {unit}".strip()
+
+
+def wait_check_help(max_abs_change, unit="µg/L", *, has_longer=True) -> str:
+    text = ("The change column shows how far the low and high ends of the day forecast range move "
+            f"from the case's own wait, in {unit}. A shift under {SAMPLE_WAIT_NO_DIFF_UGL:g} {unit} at "
+            "both ends makes no real difference to these numbers.")
+    if has_longer and float(max_abs_change) < SAMPLE_WAIT_NO_DIFF_UGL:
+        text += " A longer wait makes no real difference for this case."
+    return text
+
+
+def sample_wait_csv(rows) -> str:
+    """One CSV row per table row, with the same values shown on the screen."""
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(WAIT_CHECK_COLUMNS)
+    for row in rows or []:
+        writer.writerow([str(row.get(key, "")) for key in WAIT_CHECK_KEYS])
+    return buf.getvalue()
+
+
+def sample_wait_check(scenario: str, inputs, options) -> dict:
+    """Rerun one Field or Custom case at longer waits and compare with its own wait.
+
+    The case's own wait is the first row and its day forecast range matches the normal
+    rerun. Extra waits never change the caller's inputs or the case's own result.
+    """
+    if scenario == "epa":
+        _fail("Sample wait check is not available for EPA lab evidence: its extraction days are fixed.")
+    clean_inputs, clean_options = validate_parts(scenario, inputs, options)
+    base_wait = int(clean_inputs["forecast_stagnation_hours"])
+    waits = wait_check_waits(base_wait)
+    rows = []
+    base_q = None
+    base_unit = "µg/L"
+    max_abs_change = 0.0
+    for wait in waits:
+        wait_inputs = dict(clean_inputs)
+        wait_inputs["forecast_stagnation_hours"] = wait
+        result = run_case({"scenario": scenario, "inputs": wait_inputs, "options": dict(clean_options)})
+        qoi = result.get("qoi") if isinstance(result.get("qoi"), dict) else {}
+        quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
+        unit = "mg/L" if scenario == "epa" else "µg/L"
+        if base_q is None:
+            base_q = quant
+            base_unit = unit
+        q05, q95 = float(quant["q05"]), float(quant["q95"])
+        b05, b95 = float(base_q["q05"]), float(base_q["q95"])
+        d05, d95 = q05 - b05, q95 - b95
+        max_abs_change = max(max_abs_change, abs(d05), abs(d95))
+        rows.append({
+            "wait_hours": str(wait),
+            "day_forecast_range": _wait_day_range(scenario, wait_inputs, result),
+            "change": f"{_wait_signed(d05)} / {_wait_signed(d95)} {unit}",
+            "is_own_wait": wait == base_wait,
+        })
+    has_longer = any(w > base_wait for w in waits)
+    no_diff = bool(has_longer and max_abs_change < SAMPLE_WAIT_NO_DIFF_UGL)
+    n = len(rows)
+    summary = f"Sample wait check: {n} wait{'s' if n != 1 else ''} checked."
+    return {
+        "title": WAIT_CHECK_TITLE,
+        "base_wait_hours": base_wait,
+        "unit": base_unit,
+        "rows": rows,
+        "summary": summary,
+        "no_real_difference": no_diff,
+        "help": wait_check_help(max_abs_change, base_unit, has_longer=has_longer),
+        "csv": sample_wait_csv(rows),
+    }
+
+
 DIFF_TOL_PCT = 0.1
 PLAN_DIFF_KEYS = (
     ("rank", "plan row {i} rank"),
