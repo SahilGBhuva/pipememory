@@ -320,12 +320,15 @@ console.log("ok");
 """
     assert _node(script).strip() == "ok"
 
-    # Changelog: newest What is new entry carries this increment and keeps prior required words.
-    first_bullet = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines()
-                        if line.startswith("- "))
-    for needle in ("Display", "LARGER TEXT", "HIGH CONTRAST", "RESET DISPLAY", "What is new",
-                   "Result chart", "Limits", "no outside request", "unchanged"):
+    # Changelog: newest What is new entry keeps prior required words, and this increment stays listed.
+    changelog_lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
+    first_bullet = next(line for line in changelog_lines if line.startswith("- "))
+    for needle in ("What is new", "Result chart", "Limits", "no outside request", "unchanged"):
         assert needle in first_bullet, needle
+    display_bullet = next(line for line in changelog_lines
+                          if line.startswith("- ") and "LARGER TEXT" in line)
+    for needle in ("Display", "LARGER TEXT", "HIGH CONTRAST", "RESET DISPLAY"):
+        assert needle in display_bullet, needle
 
 
 def test_display_toggles_are_screen_only_and_print_and_saved_report_html_stay_same():

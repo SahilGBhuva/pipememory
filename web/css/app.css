@@ -755,7 +755,15 @@ dialog.import-dlg { width: min(680px, calc(100vw - 28px)); }
 .import-case { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg-2); min-width: 0; }
 .import-case-name { font-size: calc(13.5px * var(--display-text-scale, 1)); overflow-wrap: anywhere; }
 .import-case-note { font-size: calc(13px * var(--display-text-scale, 1)); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.import-case-edit { justify-self: start; margin-top: 6px; padding: 4px 10px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .04em; }
+.import-case-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; min-width: 0; }
+.import-case-edit, .import-case-delete { padding: 4px 10px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .04em; white-space: normal; }
+.case-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); min-width: 0; max-width: 100%; color: var(--ink); font-size: calc(12px * var(--display-text-scale, 1)); line-height: 1.35; }
+.case-delete-confirm:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.case-delete-question { font-weight: 600; overflow-wrap: anywhere; }
+.case-delete-confirm .btn, .case-delete-line .btn { padding: 4px 9px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .03em; white-space: normal; }
+.case-delete-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 9px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg-2); color: var(--ink); font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.4; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.case-delete-error { color: var(--coral); font-weight: 600; }
+#cases-saved-list:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
 .case-note-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; min-width: 0; }
 .case-note-edit label { flex: 1 0 100%; font-size: calc(12px * var(--display-text-scale, 1)); font-weight: 600; }
 .case-note-edit input { flex: 1 1 180px; min-width: 0; max-width: 100%; }
@@ -769,6 +777,8 @@ dialog.import-dlg { width: min(680px, calc(100vw - 28px)); }
 @media (max-width: 760px) {
   dialog.import-dlg { width: calc(100vw - 20px); max-width: calc(100vw - 20px); }
   .import-case-line { font-size: calc(11px * var(--display-text-scale, 1)); }
+  .case-delete-confirm, .case-delete-line { gap: 6px; }
+  .case-delete-confirm .btn, .case-delete-line .btn { padding: 4px 8px; }
 }
 @media print {
   #cases-import-dlg { display: none !important; }
@@ -1017,6 +1027,8 @@ html.display-high-contrast .seg button[aria-pressed="true"] small { color: #FFFF
 html.display-high-contrast :focus-visible { outline: 3px solid #000000 !important; outline-offset: 2px !important; }
 html.display-high-contrast .stage :focus-visible, html.display-high-contrast body.cinema :focus-visible { outline-color: #FFFFFF !important; }
 html.display-high-contrast .chapter,
+html.display-high-contrast .case-delete-confirm,
+html.display-high-contrast .case-delete-line,
 html.display-high-contrast .rests-on,
 html.display-high-contrast .methods-note,
 html.display-high-contrast .data-check,

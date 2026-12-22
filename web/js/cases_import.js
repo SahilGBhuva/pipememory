@@ -5,6 +5,15 @@ export const SAVED_CASES_MAX = 500;
 export const SAVED_NOTE_MAX = 120;
 export const SAVED_SEARCH_EMPTY = "No case matches that.";
 export const IMPORT_NO_ROWS = "The file has no data rows.";
+export const DELETE_ACTION_TEXT = "DELETE";
+export const DELETE_CONFIRM_LINE = "Delete this case?";
+export const DELETE_YES_TEXT = "YES, DELETE";
+export const DELETE_CANCEL_TEXT = "CANCEL";
+export const DELETE_UNDO_TEXT = "UNDO";
+export const CASE_DELETED_LINE = "Case deleted.";
+export const CASE_DELETED_FAIL = "The case could not be deleted.";
+export const CASE_RESTORED_ANNOUNCE = "Case restored.";
+export const CASE_UNDO_MS = 10000;
 
 export function importCasesLine(imported, skipped) {
   return `${imported} case${imported === 1 ? "" : "s"} imported, ${skipped} skipped`;
@@ -120,6 +129,148 @@ export function wireImportCases({
   let seq = 0;
   let query = "";
   let editingIndex = -1;
+  let pendingDeleteIndex = -1;
+  let confirmNode = null;
+  let deleteError = "";
+  let undo = null;
+  let undoTimer = null;
+  let undoSeq = 0;
+  const docRoot = savedList?.ownerDocument || dialog.ownerDocument || null;
+
+  function removeNode(node) {
+    if (!node) return;
+    if (typeof node.remove === "function") { node.remove(); return; }
+    if (node.parent && typeof node.parent.removeChild === "function") node.parent.removeChild(node);
+  }
+
+  function clearConfirmNode() {
+    if (confirmNode) removeNode(confirmNode);
+    confirmNode = null;
+    pendingDeleteIndex = -1;
+  }
+
+  function eachNode(node, fn) {
+    const kids = node && node.children ? Array.from(node.children) : [];
+    for (const kid of kids) { fn(kid); eachNode(kid, fn); }
+  }
+
+  function findCardButton(index, cls) {
+    if (!savedList) return null;
+    const cards = Array.from(savedList.children || []);
+    for (const card of cards) {
+      const attr = typeof card.getAttribute === "function" ? card.getAttribute("data-case-index") : null;
+      if (String(attr ?? "") !== String(index)) continue;
+      let hit = null;
+      eachNode(card, (node) => {
+        if (!hit && String(node.className || "").split(/\s+/).includes(cls) && typeof node.focus === "function") hit = node;
+      });
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function focusSavedList() {
+    if (!savedList || typeof savedList.focus !== "function") return;
+    if (typeof savedList.setAttribute === "function" && typeof savedList.getAttribute === "function"
+      && savedList.getAttribute("tabindex") == null) savedList.setAttribute("tabindex", "-1");
+    savedList.focus();
+  }
+
+  function focusCardDelete(index) {
+    const btn = findCardButton(index, "import-case-delete");
+    if (btn && typeof btn.focus === "function") btn.focus();
+  }
+
+  function cancelConfirm({ restoreFocus = false } = {}) {
+    const index = pendingDeleteIndex;
+    const hadConfirm = !!confirmNode;
+    clearConfirmNode();
+    if (restoreFocus && hadConfirm) focusCardDelete(index);
+  }
+
+  function clearUndoTimer() {
+    if (undoTimer != null && typeof clearTimeout === "function") clearTimeout(undoTimer);
+    undoTimer = null;
+  }
+
+  function startUndo(record, index) {
+    clearUndoTimer();
+    undoSeq += 1;
+    const mine = undoSeq;
+    undo = { record, index };
+    if (typeof setTimeout === "function") {
+      undoTimer = setTimeout(() => {
+        if (mine !== undoSeq) return;
+        undo = null;
+        undoTimer = null;
+        renderSaved();
+      }, CASE_UNDO_MS);
+      if (undoTimer && typeof undoTimer.unref === "function") undoTimer.unref();
+    }
+  }
+
+  function requestDelete(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= saved.length) return false;
+    if (pendingDeleteIndex === index && confirmNode) return false;
+    deleteError = "";
+    pendingDeleteIndex = index;
+    renderSaved();
+    if (typeof announce === "function") announce(DELETE_CONFIRM_LINE);
+    return true;
+  }
+
+  function confirmDelete() {
+    const index = pendingDeleteIndex;
+    if (!Number.isInteger(index) || index < 0 || index >= saved.length) return false;
+    const record = saved[index];
+    const next = saved.slice();
+    next.splice(index, 1);
+    if (!writeSavedCases(storage, next)) {
+      clearConfirmNode();
+      deleteError = CASE_DELETED_FAIL;
+      renderSaved();
+      focusSavedList();
+      if (typeof announce === "function") announce(deleteError);
+      if (typeof notify === "function") notify(deleteError, true);
+      return false;
+    }
+    saved = next;
+    clearConfirmNode();
+    deleteError = "";
+    if (editingIndex === index) editingIndex = -1;
+    else if (editingIndex > index) editingIndex -= 1;
+    startUndo(record, index);
+    renderSaved();
+    focusSavedList();
+    if (typeof announce === "function") announce(CASE_DELETED_LINE);
+    return true;
+  }
+
+  function undoDelete() {
+    if (!undo) return false;
+    const { record, index } = undo;
+    const next = saved.slice();
+    const at = Math.max(0, Math.min(Number.isInteger(index) ? index : next.length, next.length));
+    next.splice(at, 0, record);
+    if (!writeSavedCases(storage, next)) {
+      deleteError = "The case could not be restored.";
+      renderSaved();
+      if (typeof announce === "function") announce(deleteError);
+      if (typeof notify === "function") notify(deleteError, true);
+      return false;
+    }
+    saved = next;
+    undo = null;
+    undoSeq += 1;
+    clearUndoTimer();
+    deleteError = "";
+    if (editingIndex >= 0 && at <= editingIndex) editingIndex += 1;
+    clearConfirmNode();
+    renderSaved();
+    focusSavedList();
+    if (typeof announce === "function") announce(CASE_RESTORED_ANNOUNCE);
+    return true;
+  }
 
   function dialogOpen() {
     if (typeof dialog.open === "boolean") return dialog.open;
@@ -141,6 +292,11 @@ export function wireImportCases({
   function close() {
     seq++;
     editingIndex = -1;
+    if (confirmNode) removeNode(confirmNode);
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
+    renderSaved();
     if (typeof dialog.close === "function") {
       if (dialogOpen()) dialog.close();
     } else if (typeof dialog.removeAttribute === "function") {
@@ -260,7 +416,7 @@ export function wireImportCases({
     if (savedCount) savedCount.textContent = String(saved.length);
     const shown = filterSavedCases(saved, query);
     const searching = searchActive();
-    if (emptyNote) emptyNote.hidden = saved.length > 0 || searching;
+    if (emptyNote) emptyNote.hidden = saved.length > 0 || searching || !!undo || !!deleteError;
     if (searchCount) searchCount.textContent = savedCasesCountLine(shown.length, saved.length);
     if (noMatch) {
       noMatch.textContent = SAVED_SEARCH_EMPTY;
@@ -268,12 +424,37 @@ export function wireImportCases({
     }
     if (!savedList) return;
     clearNode(savedList);
+    confirmNode = null;
     const doc = savedList.ownerDocument || dialog.ownerDocument;
     if (!doc || typeof doc.createElement !== "function" || typeof savedList.appendChild !== "function") return;
+    if (undo) {
+      const line = doc.createElement("li");
+      line.className = "case-delete-line case-delete-undo-line";
+      line.appendChild(makeItem(doc, "span", "case-delete-msg", CASE_DELETED_LINE));
+      const undoBtn = doc.createElement("button");
+      undoBtn.type = "button";
+      undoBtn.className = "btn case-delete-undo";
+      undoBtn.textContent = DELETE_UNDO_TEXT;
+      setAttr(undoBtn, "aria-label", DELETE_UNDO_TEXT);
+      undoBtn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        undoDelete();
+      });
+      line.appendChild(undoBtn);
+      savedList.appendChild(line);
+    }
+    if (deleteError) {
+      const errLine = doc.createElement("li");
+      errLine.className = "case-delete-line case-delete-error";
+      errLine.textContent = deleteError;
+      savedList.appendChild(errLine);
+    }
     for (const c of shown) {
       const origIndex = saved.indexOf(c);
       const li = doc.createElement("li");
       li.className = "import-case";
+      setAttr(li, "data-case-index", String(origIndex));
       const lines = savedCaseLines(c);
       li.appendChild(makeItem(doc, "strong", "import-case-name", lines[0]));
       const caseNote = savedCaseNote(c);
@@ -286,25 +467,78 @@ export function wireImportCases({
       if (origIndex === editingIndex) {
         const editor = renderEditor(doc, c, origIndex);
         li.appendChild(editor.form);
-      } else {
+      }
+      const actions = doc.createElement("div");
+      actions.className = "import-case-actions";
+      if (origIndex !== editingIndex) {
         const editBtn = doc.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn import-case-edit";
         editBtn.textContent = "EDIT NOTE";
-        editBtn.setAttribute("aria-label", "EDIT NOTE");
+        setAttr(editBtn, "aria-label", "EDIT NOTE");
         editBtn.addEventListener("click", (e) => {
           if (e && typeof e.preventDefault === "function") e.preventDefault();
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
           editingIndex = origIndex;
+          pendingDeleteIndex = -1;
+          deleteError = "";
           renderSaved();
           if (savedList.querySelector) {
             const input = savedList.querySelector("#case-note-edit-input");
             if (input && typeof input.focus === "function") input.focus();
           }
         });
-        li.appendChild(editBtn);
+        actions.appendChild(editBtn);
+      }
+      const delBtn = doc.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn import-case-delete";
+      delBtn.textContent = DELETE_ACTION_TEXT;
+      setAttr(delBtn, "aria-label", DELETE_ACTION_TEXT);
+      delBtn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        requestDelete(origIndex);
+      });
+      actions.appendChild(delBtn);
+      li.appendChild(actions);
+      if (origIndex === pendingDeleteIndex) {
+        const row = doc.createElement("div");
+        row.className = "case-delete-confirm";
+        setAttr(row, "role", "group");
+        setAttr(row, "aria-labelledby", "case-delete-question");
+        setAttr(row, "tabindex", "-1");
+        const q = makeItem(doc, "span", "case-delete-question", DELETE_CONFIRM_LINE);
+        setAttr(q, "id", "case-delete-question");
+        const yes = doc.createElement("button");
+        yes.type = "button";
+        yes.className = "btn primary import-case-delete-yes";
+        yes.textContent = DELETE_YES_TEXT;
+        setAttr(yes, "aria-label", DELETE_YES_TEXT);
+        yes.addEventListener("click", (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          confirmDelete();
+        });
+        const no = doc.createElement("button");
+        no.type = "button";
+        no.className = "btn import-case-delete-cancel";
+        no.textContent = DELETE_CANCEL_TEXT;
+        setAttr(no, "aria-label", DELETE_CANCEL_TEXT);
+        no.addEventListener("click", (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          cancelConfirm({ restoreFocus: true });
+        });
+        row.appendChild(q);
+        row.appendChild(yes);
+        row.appendChild(no);
+        li.appendChild(row);
+        confirmNode = row;
       }
       savedList.appendChild(li);
     }
+    if (pendingDeleteIndex >= 0 && confirmNode && typeof confirmNode.focus === "function") confirmNode.focus();
   }
 
   function addSavedCase(record) {
@@ -325,6 +559,9 @@ export function wireImportCases({
       saved = saved.concat(clean).slice(-SAVED_CASES_MAX);
     }
     persistSaved();
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
     renderSaved();
     return clean;
   }
@@ -334,6 +571,9 @@ export function wireImportCases({
     const value = cleanSavedNote(raw);
     saved = saved.map((c, i) => (i === index ? { ...c, note: value } : c));
     persistSaved();
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
     renderSaved();
     return saved[index];
   }
@@ -349,6 +589,9 @@ export function wireImportCases({
   function setQuery(next, { announceChange = true } = {}) {
     query = String(next ?? "");
     editingIndex = -1;
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
     if (searchInput) searchInput.value = query;
     renderSaved();
     if (announceChange) announceList();
@@ -441,17 +684,40 @@ export function wireImportCases({
   dialog.addEventListener("close", returnFocus);
   dialog.addEventListener("cancel", (e) => {
     if (e && typeof e.preventDefault === "function") e.preventDefault();
+    if (pendingDeleteIndex >= 0) { cancelConfirm({ restoreFocus: true }); return; }
     close();
   });
   dialog.addEventListener("keydown", (e) => {
     if (e && e.key === "Escape") {
-      if (typeof e.preventDefault === "function") e.preventDefault();
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      if (pendingDeleteIndex >= 0) { cancelConfirm({ restoreFocus: true }); return; }
       close();
     }
   });
   dialog.addEventListener("click", (e) => {
+    if (pendingDeleteIndex >= 0 && confirmNode) {
+      const target = e && e.target;
+      const inside = target && typeof confirmNode.contains === "function"
+        && (target === confirmNode || confirmNode.contains(target));
+      if (!inside) cancelConfirm({ restoreFocus: false });
+    }
     if (e && e.target === dialog) close();
   });
+  if (savedList && typeof savedList.addEventListener === "function") {
+    savedList.addEventListener("focusout", (e) => {
+      if (pendingDeleteIndex < 0 || !confirmNode) return;
+      const row = confirmNode;
+      const next = e && e.relatedTarget;
+      if (next && typeof row.contains === "function" && (next === row || row.contains(next))) return;
+      if (typeof setTimeout !== "function") { cancelConfirm({ restoreFocus: false }); return; }
+      setTimeout(() => {
+        if (pendingDeleteIndex < 0 || confirmNode !== row) return;
+        const active = docRoot && docRoot.activeElement;
+        if (active && typeof row.contains === "function" && (active === row || row.contains(active))) return;
+        cancelConfirm({ restoreFocus: false });
+      }, 0);
+    });
+  }
 
   renderSaved();
   return {
@@ -464,6 +730,12 @@ export function wireImportCases({
     editNote: editSavedNote,
     runEntries,
     setQuery,
+    requestDelete,
+    confirmDelete,
+    cancelDelete: () => cancelConfirm({ restoreFocus: true }),
+    undoDelete,
+    undoAvailable: () => !!undo,
+    deleteError: () => deleteError,
     currentSummary: () => summary.textContent,
   };
 }
