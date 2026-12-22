@@ -12,7 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
-import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, addRowRefusal, validateAddRow, dataCheckAfterAdd, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
+import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, VALUE_CHANGED_ANNOUNCE, VALUE_UNDONE_ANNOUNCE, ROW_TIME_READONLY_LINE, addRowRefusal, validateAddRow, validateRowValue, dataCheckAfterAdd, dataCheckAfterValueChange, applyEditedValue, restoreEditedRow, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
@@ -527,6 +527,8 @@ let fieldRowsTimer = 0;
 let fieldRowsToken = 0;
 let fieldRowUndo = null;
 let fieldRowUndoTimer = null;
+let fieldValueEdit = null;
+let fieldValueError = null;
 const FIELD_EDITABLE_LIMIT = 200;
 function clearFieldRowUndoTimer() {
   if (fieldRowUndoTimer != null) { try { clearTimeout(fieldRowUndoTimer); } catch {} fieldRowUndoTimer = null; }
@@ -534,8 +536,15 @@ function clearFieldRowUndoTimer() {
 function resetFieldRowUndo() {
   clearFieldRowUndoTimer();
   fieldRowUndo = null;
+  fieldValueEdit = null;
+  fieldValueError = null;
 }
 function fieldUndoRowHtml() {
+  const entry = fieldRowUndo;
+  if (entry && entry.kind === "edit") {
+    return `<tr class="field-add-undo-row field-edit-undo-row"><td colspan="7"><div class="case-delete-line case-delete-undo-line">` +
+      `<span>Row changed.</span><button class="btn case-delete-undo field-edit-undo" id="field-edit-undo" type="button" data-row-undo="1" aria-label="${ROW_UNDO_TEXT}">${ROW_UNDO_TEXT}</button></div></td></tr>`;
+  }
   return `<tr class="field-add-undo-row"><td colspan="7"><div class="case-delete-line case-delete-undo-line">` +
     `<span>Row added.</span><button class="btn case-delete-undo field-add-undo" id="field-add-undo" type="button" data-row-undo="1" aria-label="${ROW_UNDO_TEXT}">${ROW_UNDO_TEXT}</button></div></td></tr>`;
 }
@@ -555,10 +564,17 @@ function fieldObsPlainRowHtml(o) {
   return `<tr class="is-obs"><td>${esc(o.t_start)}</td><td>${esc(TAU_LABEL(o.tau))}</td><td>${o.sampled === false ? "no" : "yes"}</td><td>${val}</td><td>${esc(o.dl)}</td><td class="txt">${esc(o.source || "user")}</td><td></td></tr>`;
 }
 function fieldObsRowHtml(o, i) {
-  return `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><input type="number" min="0" max="365" step="1" value="${o.t_start}" data-i="${i}" data-k="t_start" aria-labelledby="fi-row-${i + 1} fi-h-start"></td>
+  const editing = fieldValueEdit && fieldValueEdit.row === o;
+  const valueErr = fieldValueError && fieldValueError.row === o ? fieldValueError.text : "";
+  const valueCell = o.sampled === false
+    ? `<span class="field-value-plain">flush only</span>`
+    : editing
+      ? `<input class="field-value-input" type="text" value="${o.value == null ? "" : esc(o.value)}" placeholder="ND" data-value-input="${i}" aria-labelledby="fi-row-${i + 1} fi-h-value" aria-describedby="fi-value-note-${i + 1}" ${valueErr ? 'aria-invalid="true"' : ""} autocomplete="off">`
+      : `<span class="sr-only" id="fi-value-${i + 1}">${o.value == null ? "ND" : esc(o.value)}</span><button type="button" class="field-cell-display field-value-display" data-value-edit="${i}" aria-labelledby="fi-row-${i + 1} fi-h-value fi-value-${i + 1}" aria-describedby="fi-value-note-${i + 1}">${o.value == null ? "ND" : esc(o.value)}</button>`;
+  return `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><button type="button" class="field-cell-display field-time-display" data-time-try="${i}" aria-labelledby="fi-row-${i + 1} fi-h-start" aria-describedby="fi-time-note-${i + 1}">${esc(o.t_start)}</button><p class="field-cell-note field-time-note" id="fi-time-note-${i + 1}" hidden>${esc(ROW_TIME_READONLY_LINE)}</p></td>
         <td><select data-i="${i}" data-k="tau" aria-labelledby="fi-row-${i + 1} fi-h-tau">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
         <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-labelledby="fi-row-${i + 1} fi-h-sampled"></td>
-        <td><input type="text" value="${o.sampled === false ? "" : o.value ?? ""}" ${o.sampled === false ? "disabled placeholder=\"flush only\"" : ""} placeholder="ND" data-i="${i}" data-k="value" aria-labelledby="fi-row-${i + 1} fi-h-value"></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
+        <td class="field-value-cell">${valueCell}<p class="field-cell-note field-value-note" id="fi-value-note-${i + 1}" ${valueErr ? "" : "hidden"}>${esc(valueErr)}</p></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
         <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`;
 }
 function renderFieldRows(tbody, obs, token) {
@@ -633,6 +649,129 @@ function undoFieldAddedRow() {
   announce(ROW_UNDONE_ANNOUNCE);
   $("#add-row-btn")?.focus({ preventScroll: true });
 }
+function fieldFocusTarget(el) {
+  if (!el || !el.dataset) return null;
+  if (el.dataset.valueEdit != null) return { valueEdit: el.dataset.valueEdit };
+  if (el.dataset.timeTry != null) return { timeTry: el.dataset.timeTry };
+  if (el.dataset.del != null) return { del: el.dataset.del };
+  if (el.dataset.i != null && el.dataset.k != null) return { i: el.dataset.i, k: el.dataset.k };
+  if (el.id) return { id: el.id };
+  return null;
+}
+function focusFieldAfterRender(info) {
+  if (!info) return;
+  let el = null;
+  if (info.id != null) el = document.getElementById(info.id);
+  else if (info.valueEdit != null) el = document.querySelector(`#obs-tbody [data-value-edit="${info.valueEdit}"]`);
+  else if (info.timeTry != null) el = document.querySelector(`#obs-tbody [data-time-try="${info.timeTry}"]`);
+  else if (info.del != null) el = document.querySelector(`#obs-tbody [data-del="${info.del}"]`);
+  else if (info.i != null && info.k != null) el = document.querySelector(`#obs-tbody [data-i="${info.i}"][data-k="${info.k}"]`);
+  if (el && el.focus) el.focus({ preventScroll: true });
+}
+function undoFieldEditedRow() {
+  const entry = fieldRowUndo;
+  if (!entry || entry.kind !== "edit") return;
+  const idx = S.field.obs.indexOf(entry.row);
+  clearFieldRowUndoTimer();
+  fieldRowUndo = null;
+  fieldValueEdit = null;
+  fieldValueError = null;
+  restoreEditedRow(entry.row, entry);
+  clearFieldResultForDataChange();
+  if (S.field.file) {
+    S.field.file.check = entry.prevCheck;
+    S.field.file.warnings = entry.prevWarnings;
+    S.field.forecastDay = entry.prevForecastDay;
+    storePendingFieldCheck(S.field.file.name, S.field.file.check,
+      { observations: S.field.obs, warnings: entry.prevWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+  }
+  renderCh2();
+  announce(VALUE_UNDONE_ANNOUNCE);
+  if (idx >= 0) $(`#obs-tbody [data-value-edit="${idx}"]`)?.focus({ preventScroll: true });
+}
+function undoFieldRow() {
+  const entry = fieldRowUndo;
+  if (!entry) return;
+  if (entry.kind === "edit") undoFieldEditedRow();
+  else undoFieldAddedRow();
+}
+function startFieldValueEdit(i) {
+  const o = S.field.obs && S.field.obs[i];
+  if (!o || o.sampled === false || S.field.obs.length > FIELD_EDITABLE_LIMIT) return;
+  if (fieldValueEdit && fieldValueEdit.row === o) { $(`#obs-tbody [data-value-input="${i}"]`)?.focus({ preventScroll: true }); return; }
+  fieldValueEdit = { row: o };
+  fieldValueError = null;
+  renderCh2();
+  const inp = $(`#obs-tbody [data-value-input="${i}"]`);
+  if (inp) { inp.focus({ preventScroll: true }); inp.select(); }
+}
+function cancelFieldValueEdit(i) {
+  const o = S.field.obs && S.field.obs[i];
+  if (!o || !fieldValueEdit || fieldValueEdit.row !== o) return;
+  fieldValueEdit = null;
+  fieldValueError = null;
+  renderCh2();
+  $(`#obs-tbody [data-value-edit="${i}"]`)?.focus({ preventScroll: true });
+}
+function showFieldTimeNote(i) {
+  document.querySelectorAll("#obs-tbody .field-time-note").forEach((p) => { p.hidden = true; });
+  const note = document.getElementById(`fi-time-note-${i + 1}`);
+  if (note) note.hidden = false;
+}
+function commitFieldValueEdit(row, input, opts = {}) {
+  const edit = fieldValueEdit;
+  if (!edit || edit.row !== row || !input) return;
+  const idx = S.field.obs.indexOf(row);
+  if (idx < 0) return;
+  const viaEnter = opts.via === "enter";
+  const res = validateRowValue({ valueText: input.value, rowNumber: idx + 1, columns: S.field.file?.columns || null });
+  if (!res.ok) {
+    fieldValueError = { row, text: res.error };
+    if (viaEnter) {
+      const note = document.getElementById(`fi-value-note-${idx + 1}`);
+      if (note) { note.textContent = res.error; note.hidden = false; }
+      input.setAttribute("aria-invalid", "true");
+      if (fieldValueEdit === edit) input.focus({ preventScroll: true });
+      return;
+    }
+    fieldValueEdit = null;
+    renderCh2();
+    focusFieldAfterRender(opts.nextFocus);
+    return;
+  }
+  const oldValue = row.value == null ? null : row.value;
+  const oldDl = row.dl;
+  if (res.value === oldValue && (res.dlOverride == null || res.dlOverride === oldDl)) {
+    fieldValueEdit = null;
+    fieldValueError = null;
+    renderCh2();
+    if (viaEnter) $(`#obs-tbody [data-value-edit="${idx}"]`)?.focus({ preventScroll: true });
+    else focusFieldAfterRender(opts.nextFocus);
+    return;
+  }
+  const prevCheck = S.field.file?.check ? JSON.parse(JSON.stringify(S.field.file.check)) : null;
+  const prevWarnings = Array.isArray(S.field.file?.warnings) ? S.field.file.warnings.slice() : [];
+  const prevForecastDay = S.field.forecastDay;
+  const oldSource = row.source;
+  applyEditedValue(row, res);
+  const nextCheck = S.field.file ? (dataCheckAfterValueChange(prevCheck, S.field.obs, idx, res.valueText) || prevCheck) : null;
+  const nextWarnings = fieldDataWarnings(S.field.obs);
+  if (S.field.file) {
+    S.field.file.check = nextCheck;
+    S.field.file.warnings = nextWarnings;
+    storePendingFieldCheck(S.field.file.name, nextCheck,
+      { observations: S.field.obs, warnings: nextWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+  }
+  fieldValueEdit = null;
+  fieldValueError = null;
+  clearFieldResultForDataChange();
+  fieldRowUndo = { kind: "edit", row, oldValue, oldDl, oldSource, prevCheck, prevWarnings, prevForecastDay };
+  startFieldRowUndoTimer(fieldRowUndo);
+  renderCh2();
+  if (viaEnter) $(`#obs-tbody [data-value-edit="${idx}"]`)?.focus({ preventScroll: true });
+  else focusFieldAfterRender(opts.nextFocus);
+  announce(VALUE_CHANGED_ANNOUNCE);
+}
 function renderCh2() {
   if (activeRun) abortActiveRunSilently();
   const r = R(), body = $("#ch2-body");
@@ -690,24 +829,39 @@ function renderCh2() {
       obsTable.onchange = (ev) => {
         const el = ev.target && ev.target.closest ? ev.target.closest("[data-k]") : null;
         if (!el) return;
-        const o = S.field.obs[+el.dataset.i], k = el.dataset.k, v = el.value.trim();
+        const o = S.field.obs[+el.dataset.i], k = el.dataset.k;
         if (!o) return;
         if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
-        if (k === "value") {
-          if (v === "" || /^nd$/i.test(v)) o.value = null;
-          else if (!isFinite(+v) || +v < 0) { toast("Enter a non-negative number, or leave blank for a non-detect.", true); el.value = o.value ?? ""; return; }
-          else o.value = +v;
-        } else o[k] = +el.value;
+        o[k] = +el.value;
         o.source = "user";
       };
       obsTable.onclick = (ev) => {
         const undoBtn = ev.target && ev.target.closest ? ev.target.closest("[data-row-undo]") : null;
-        if (undoBtn) { ev.preventDefault(); undoFieldAddedRow(); return; }
+        if (undoBtn) { ev.preventDefault(); undoFieldRow(); return; }
+        const valueBtn = ev.target && ev.target.closest ? ev.target.closest("[data-value-edit]") : null;
+        if (valueBtn) { ev.preventDefault(); startFieldValueEdit(+valueBtn.dataset.valueEdit); return; }
+        const timeBtn = ev.target && ev.target.closest ? ev.target.closest("[data-time-try]") : null;
+        if (timeBtn) { ev.preventDefault(); showFieldTimeNote(+timeBtn.dataset.timeTry); announce(ROW_TIME_READONLY_LINE); return; }
         const b = ev.target && ev.target.closest ? ev.target.closest("[data-del]") : null;
         if (!b) return;
         if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true);
         S.field.obs.splice(+b.dataset.del, 1); refresh();
       };
+      obsTable.addEventListener("keydown", (ev) => {
+        const inp = ev.target && ev.target.closest ? ev.target.closest("[data-value-input]") : null;
+        if (!inp) return;
+        const i = +inp.dataset.valueInput, row = S.field.obs[i];
+        if (!row) return;
+        if (ev.key === "Enter") { ev.preventDefault(); commitFieldValueEdit(row, inp, { via: "enter" }); }
+        else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cancelFieldValueEdit(i); }
+      });
+      obsTable.addEventListener("focusout", (ev) => {
+        const inp = ev.target && ev.target.closest ? ev.target.closest("[data-value-input]") : null;
+        if (!inp) return;
+        const i = +inp.dataset.valueInput, row = S.field.obs[i];
+        if (!row || !fieldValueEdit || fieldValueEdit.row !== row) return;
+        commitFieldValueEdit(row, inp, { via: "blur", nextFocus: fieldFocusTarget(ev.relatedTarget) });
+      });
     }
     $("#add-obs").onclick = () => { const lastO = S.field.obs.at(-1); S.field.obs.push({ t_start: Math.min(54, Math.ceil((lastO ? lastO.t_start + lastO.tau : 0) + 1)), tau: 1, value: null, dl: 0.5, source: "user" }); renderCh2(); };
     $("#rerun").onclick = () => {

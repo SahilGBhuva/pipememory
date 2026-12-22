@@ -21,6 +21,11 @@ export const ROW_UNDO_TEXT = "UNDO";
 export const ROW_UNDO_MS = 10000;
 export const ROW_ADDED_ANNOUNCE = "Row added.";
 export const ROW_UNDONE_ANNOUNCE = "Row undone.";
+export const VALUE_CHANGED_ANNOUNCE = "Value changed.";
+export const VALUE_UNDONE_ANNOUNCE = "Value change undone.";
+export const ROW_TIME_READONLY_LINE = "The time cannot be edited. To use a different time, add a row and undo the wrong one.";
+export const FIELD_READONLY_LINE = "Long files are read-only. To fix a value, use a smaller file.";
+export const FIELD_TABLE_EDITABLE_LIMIT = 200;
 
 export const FIELD_DAY_ALIASES = ["day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start"];
 export const FIELD_VALUE_ALIASES = ["value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l"];
@@ -172,6 +177,32 @@ export function addRowRefusal(check, observationCount = 0) {
   return count >= FIELD_FILE_MAX_ROWS ? ROW_FULL_LINE : "";
 }
 
+// Value-only validation: same rules and wording the data check uses for one row.
+export function validateRowValue({ valueText = "", rowNumber = 1, columns = null } = {}) {
+  const rn = Number(rowNumber);
+  const n = Number.isInteger(rn) && rn > 0 ? rn : 1;
+  const cols = cleanColumns(columns) || { day: "day", value: "value" };
+  const raw = String(valueText ?? "").trim();
+  let value = null, dlOverride = null;
+  const fail = (message) => ({ ok: false, error: message, errors: { value: message }, value: null, dlOverride: null, valueText: raw, columns: cols });
+  if (raw === "") return fail(`Row ${n}: enter the lab result, or ND for a non-detect.`);
+  if (/^(nd|n\.d\.|bdl)$/i.test(raw)) {
+    value = null;
+  } else if (raw.startsWith("<")) {
+    const lt = Number(raw.slice(1).trim());
+    if (!Number.isFinite(lt) || lt <= 0) return fail(`Row ${n}: the result must be a number, ND or <DL.`);
+    value = null; dlOverride = lt;
+  } else {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) return fail(`Row ${n}: the result must be a number, ND or <DL.`);
+    if (num < 0) return fail(`Row ${n}: measured value must be a non-negative number (blank or 'ND' for a non-detect).`);
+    if (num > 1790000) return fail(`Row ${n}: value ${fieldDataNum(num)} µg/L is above the solubility of benzene in water (at most 1.79e+06 µg/L). Check the units.`);
+    value = num;
+  }
+  const shown = value == null ? (raw.startsWith("<") ? raw : "ND") : fieldDataNum(value);
+  return { ok: true, error: "", errors: { value: "" }, value, dlOverride, valueText: shown, columns: cols };
+}
+
 // One-row form validation: same rules and wording the data check uses.
 export function validateAddRow({ dayText = "", valueText = "", observations = [], columns = null } = {}) {
   const obs = Array.isArray(observations) ? observations.filter(isObj) : [];
@@ -179,7 +210,6 @@ export function validateAddRow({ dayText = "", valueText = "", observations = []
   const n = obs.length + 1;
   const errors = { day: "", value: "" };
   const dayRaw = String(dayText ?? "").trim();
-  const valRaw = String(valueText ?? "").trim();
   let day = NaN;
   if (dayRaw === "") errors.day = `Row ${n}: enter the flush day (0–365).`;
   else if (!Number.isFinite(Number(dayRaw))) errors.day = `Row ${n}: the flush day must be between 0 and 365 days.`;
@@ -200,27 +230,14 @@ export function validateAddRow({ dayText = "", valueText = "", observations = []
       }
     }
   }
-  let value = null, dlOverride = null;
-  if (valRaw === "") errors.value = `Row ${n}: enter the lab result, or ND for a non-detect.`;
-  else if (/^(nd|n\.d\.|bdl)$/i.test(valRaw)) value = null;
-  else if (valRaw.startsWith("<")) {
-    const lt = Number(valRaw.slice(1).trim());
-    if (!Number.isFinite(lt) || lt <= 0) errors.value = `Row ${n}: the result must be a number, ND or <DL.`;
-    else { value = null; dlOverride = lt; }
-  } else {
-    const num = Number(valRaw);
-    if (!Number.isFinite(num)) errors.value = `Row ${n}: the result must be a number, ND or <DL.`;
-    else if (num < 0) errors.value = `Row ${n}: measured value must be a non-negative number (blank or 'ND' for a non-detect).`;
-    else if (num > 1790000) errors.value = `Row ${n}: value ${fieldDataNum(num)} µg/L is above the solubility of benzene in water (at most 1.79e+06 µg/L). Check the units.`;
-    else value = num;
-  }
+  const val = validateRowValue({ valueText, rowNumber: n, columns: cols });
+  errors.value = val.errors.value;
   if (errors.day || errors.value) return { ok: false, errors, columns: cols };
   const lastObs = obs[obs.length - 1] || {};
   const tau = Number.isFinite(Number(lastObs.tau)) && Number(lastObs.tau) > 0 ? Number(lastObs.tau) : 3;
-  const dl = dlOverride ?? (Number.isFinite(Number(lastObs.dl)) && Number(lastObs.dl) > 0 ? Number(lastObs.dl) : 0.5);
-  const row = { t_start: day, tau, value, dl, sampled: true, source: "user" };
-  const shownValue = value == null ? (valRaw.startsWith("<") ? valRaw : "ND") : valRaw;
-  return { ok: true, errors, row, dayText: fieldDataNum(day), valueText: shownValue, columns: cols };
+  const dl = val.dlOverride ?? (Number.isFinite(Number(lastObs.dl)) && Number(lastObs.dl) > 0 ? Number(lastObs.dl) : 0.5);
+  const row = { t_start: day, tau, value: val.value, dl, sampled: true, source: "user" };
+  return { ok: true, errors, row, dayText: fieldDataNum(day), valueText: val.valueText, columns: cols };
 }
 
 // Re-run the Data check preview/count after a hand-added row, keeping the measured read time.
@@ -245,6 +262,57 @@ export function dataCheckAfterAdd(check, observations = []) {
   if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
   if (check.cut === true) out.cut = true;
   return out;
+}
+
+// Re-run the Data check preview/count after a value edit, keeping the same row count and read time.
+export function dataCheckAfterValueChange(check, observations = [], index = -1, valueText = null) {
+  if (!isObj(check) || check.ok !== true) return null;
+  const obs = (Array.isArray(observations) ? observations : []).filter(isObj);
+  if (!obs.length) return null;
+  const oldRows = Array.isArray(check.rows) ? check.rows.filter(isObj) : [];
+  const idx = Number.isInteger(Number(index)) ? Math.trunc(Number(index)) : -1;
+  const rows = [];
+  for (let i = 0; i < Math.min(5, obs.length); i++) {
+    const o = obs[i];
+    const keepDay = oldRows[i] && String(oldRows[i].day ?? "").trim();
+    if (i === idx) {
+      rows.push({
+        day: keepDay || fieldDataNum(o.t_start),
+        value: valueText != null ? String(valueText) : (o.value == null ? "ND" : fieldDataNum(o.value)),
+      });
+    } else if (oldRows[i]) {
+      rows.push({ day: String(oldRows[i].day ?? "").trim(), value: String(oldRows[i].value ?? "").trim() });
+    } else {
+      rows.push({ day: fieldDataNum(o.t_start), value: o.value == null ? "ND" : fieldDataNum(o.value) });
+    }
+  }
+  const out = { ok: true, rows_read: obs.length,
+    first_day: fieldDataNum(obs[0].t_start), last_day: fieldDataNum(obs[obs.length - 1].t_start), rows };
+  const sec = Number(check.seconds);
+  if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
+  if (check.cut === true) out.cut = true;
+  const total = Number(check.rows_in_file);
+  if (check.rows_in_file != null && Number.isInteger(total) && total > out.rows_read) out.rows_in_file = total;
+  return out;
+}
+
+// Apply a passing value edit and return the previous snapshot for UNDO.
+export function applyEditedValue(row, validation) {
+  if (!isObj(row) || !validation || validation.ok !== true) return null;
+  const snapshot = { oldValue: row.value ?? null, oldDl: row.dl, oldSource: row.source };
+  row.value = validation.value;
+  if (validation.dlOverride != null) row.dl = validation.dlOverride;
+  row.source = "user";
+  return snapshot;
+}
+
+// Put the old value, detection limit and source back on UNDO.
+export function restoreEditedRow(row, snapshot) {
+  if (!isObj(row) || !isObj(snapshot)) return row;
+  row.value = snapshot.oldValue == null ? null : Number(snapshot.oldValue);
+  if (snapshot.oldDl != null) row.dl = Number(snapshot.oldDl);
+  if (Object.prototype.hasOwnProperty.call(snapshot, "oldSource")) row.source = snapshot.oldSource;
+  return row;
 }
 
 export function removeAddedRow(observations, row) {
@@ -399,12 +467,13 @@ export function dataCheckHtml(check, fileName = "", opts = {}) {
   const timeText = dataCheckTimeText(c);
   const timeLine = timeText ? `<p class="data-check-time" id="data-check-time">${esc(timeText)}</p>` : "";
   const cutLine = c.cut ? `<p class="data-check-cut" id="data-check-cut">${esc(FIELD_FILE_LONG_LINE)}</p>` : "";
+  const readOnlyLine = Number(c.rows_read) > FIELD_TABLE_EDITABLE_LIMIT ? `<p class="data-check-readonly" id="data-check-readonly">${esc(FIELD_READONLY_LINE)}</p>` : "";
   return `<section class="data-check" id="data-check" aria-labelledby="data-check-h">` +
     `${head}${name}${addRowFormHtml(cols)}` +
     `<p class="data-check-status data-check-ready" id="data-check-status">${DATA_CHECK_READY}</p>` +
     `<p class="data-check-summary" id="data-check-summary">Rows read: <b>${esc(c.rows_read)}</b> · ` +
     `First day: <b>${esc(c.first_day)}</b> · Last day: <b>${esc(c.last_day)}</b></p>` +
-    `${timeLine}${cutLine}` +
+    `${timeLine}${cutLine}${readOnlyLine}` +
     `<table class="data data-check-table" id="data-check-table">` +
     `<caption>First 5 rows: day and value columns</caption>` +
     `<thead><tr><th scope="col">day</th><th scope="col">value (µg/L)</th></tr></thead>` +
