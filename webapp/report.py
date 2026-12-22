@@ -13,7 +13,8 @@ import time
 
 from webapp import casefile as CF
 from webapp.service import (APP_VERSION, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
-                            SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _plain_num, _plain_range)
+                            SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _plain_num, _plain_range,
+                            methods_note_text)
 
 P_EXCEED_MISSING_REASON = (
     "EPA lab evidence has no drinking-water threshold and uses the lab-soak mg/L scale, "
@@ -318,7 +319,8 @@ _SCENARIOS = {
 
 def print_report_html(state: dict, generated: str | None = None, version: str = APP_VERSION,
                       build: str | None = None, case_build: str | None = None,
-                      case_note: str | None = None) -> str:
+                      case_note: str | None = None, data_file: str | None = None,
+                      sample: bool = False) -> str:
     """Build a self-contained one-page report (black on white, no app menus) for a finished result."""
     if not isinstance(state, dict) or not state.get("mode") or "qoi" not in state or "diagnostics" not in state:
         raise ValueError("The report needs a finished analysis result.")
@@ -366,6 +368,7 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
         "field": "Field scenario. Default rows are simulated unless you entered them (not verified). "
                  "The forecast is simulated model output.",
     }.get(mode, "Research prototype. The forecast is simulated model output.")
+    methods_note = methods_note_text(state, version=version, data_file=data_file, sample=sample)
     rows_html, table_note = _report_rows_html(state)
     plan_html = _report_plan_html(state)
     warnings = _report_warnings(state)
@@ -503,6 +506,10 @@ table.data thead { display: table-header-group; }
   <section id="limits" aria-labelledby="limits-heading">
     <h2 id="limits-heading">Model limits</h2>
     {limits_html}
+  </section>
+  <section id="methods-note" aria-labelledby="methods-note-heading">
+    <h2 id="methods-note-heading">Methods note</h2>
+    <p class="methods-note-text">{_report_prose(methods_note)}</p>
   </section>
   <footer class="report-foot">
     <div class="foot-row">

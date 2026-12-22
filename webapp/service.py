@@ -1545,6 +1545,139 @@ def _build_answer_rests_on(r: dict, sensitivity: dict | None = None) -> dict:
                 sensitivity=sensitivity, sensitivity_line=sensitivity.get("line", ""))
 
 
+# ---------------------------------------------------------------------------
+# Methods note: one plain paragraph from a finished result, for a lab notebook.
+# It states only what ran: tool and version, data source and file name, points,
+# sample wait, forecast day, options that were on, and the day forecast range.
+# ---------------------------------------------------------------------------
+def _methods_data_file(data_file) -> str | None:
+    if data_file is None:
+        return None
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(data_file))
+    text = " ".join(text.split()).strip()[:160]
+    return text or None
+
+
+def _methods_day(state: dict) -> float | None:
+    qoi = state.get("qoi") if isinstance(state.get("qoi"), dict) else {}
+    raw = qoi.get("day") if state.get("mode") == "epa" else state.get("forecast_day", qoi.get("t_start"))
+    if raw is None:
+        raw = qoi.get("t_start", qoi.get("day"))
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _methods_points(state: dict) -> int:
+    if state.get("mode") == "epa":
+        days = state.get("observed_days")
+        if isinstance(days, (list, tuple)):
+            return len(days)
+        points = state.get("points")
+        if isinstance(points, list):
+            return sum(1 for p in points if isinstance(p, dict) and p.get("role") == "observed")
+        return 0
+    obs = state.get("observations")
+    return len(obs) if isinstance(obs, list) else 0
+
+
+def _methods_wait_hours(state: dict) -> int | None:
+    if state.get("mode") == "epa":
+        return 72  # the day-27 extraction follows a 3-day stagnation (EPA lab schedule)
+    qoi = state.get("qoi") if isinstance(state.get("qoi"), dict) else {}
+    raw = state.get("forecast_stagnation_hours")
+    if raw is None:
+        raw = qoi.get("stagnation_hours")
+    if raw is None and qoi.get("tau") is not None:
+        try:
+            raw = float(qoi["tau"]) * 24.0
+        except (TypeError, ValueError):
+            raw = None
+    if isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value):
+        return None
+    return int(round(value))
+
+
+def _methods_options_on(state: dict) -> list[str]:
+    """Plain names of the Custom options that were on and used by this run."""
+    if state.get("mode") != "custom":
+        return []
+    labels = {key: label for key, label, _ in OPTION_SPECS}
+    geom = state.get("geometry") if isinstance(state.get("geometry"), dict) else {}
+    keys: list[str] = []
+    if (bool(state.get("wall_uncertain")) or bool(geom.get("wall_uncertain"))) and not state.get("wall_blocked"):
+        keys.append("wall_uncertain")
+    if state.get("adaptive_sigma") and not state.get("adaptive_sigma_blocked"):
+        keys.append("adaptive_sigma")
+    if state.get("large_ensemble") and not state.get("large_ensemble_blocked"):
+        keys.append("large_ensemble")
+    if state.get("flow_ramp") and not state.get("flow_blocked"):
+        keys.append("flow_ramp")
+    elif state.get("flow_uncertain") and not state.get("flow_blocked"):
+        keys.append("flow_uncertain")
+    return [labels[k] for k in keys if k in labels]
+
+
+def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False) -> str:
+    """One plain paragraph for a lab notebook, built from the result that ran.
+
+    It names only the data source, file name and options that were actually used.
+    It makes no claim about water, health or safety. The same text is used on
+    screen and under the Methods note heading of the print report.
+    """
+    if not isinstance(state, dict) or state.get("mode") not in ("epa", "field", "custom"):
+        raise ValueError("The methods note needs a finished analysis result.")
+    qoi = state.get("qoi") if isinstance(state.get("qoi"), dict) else {}
+    quant = qoi.get("quantiles") if isinstance(qoi.get("quantiles"), dict) else {}
+    mode = state["mode"]
+    unit = "mg/L" if mode == "epa" else "µg/L"
+    name = _methods_data_file(data_file)
+    if mode == "epa":
+        sheet = str(state.get("sheet") or "").strip() or "EPA"
+        source = (f"Data source: EPA lab evidence; public-domain EPA laboratory data (Haupert et al., 2023); "
+                  f"sheet {sheet}; data file {FIG2_CSV.name}.")
+    elif mode == "field":
+        if name:
+            source = f"Data source: Field scenario; field data file {name} (values not verified)."
+        else:
+            source = ("Data source: Field scenario; default rows are simulated unless you entered them "
+                      "(not verified); no data file.")
+    elif sample:
+        source = "Data source: Custom investigation; built-in sample case (not real measurements); no data file."
+    elif name:
+        source = f"Data source: Custom investigation; measurements entered by the user (not verified); data file {name}."
+    else:
+        source = "Data source: Custom investigation; measurements entered by the user (not verified); no data file."
+    parts = [f"PIPEMEMORY version {version}.", source, f"Number of points: {_methods_points(state)}."]
+    hours = _methods_wait_hours(state)
+    if hours is not None:
+        parts.append(f"Sample wait: {hours} hours.")
+    day = _methods_day(state)
+    if day is not None:
+        parts.append(f"Forecast day: day {_field_data_num(day)}.")
+    used = _methods_options_on(state)
+    if mode == "custom":
+        parts.append("Settings on: " + ("; ".join(used) if used else "none") + ".")
+    else:
+        parts.append("Settings on: none (this mode has no option switches).")
+    rng = _plain_range(quant.get("q05"), quant.get("q95"))
+    if day is not None:
+        parts.append(f"Day-{_field_data_num(day)} forecast range: {rng} {unit} (90% range, simulated model output).")
+    else:
+        parts.append(f"Forecast range: {rng} {unit} (90% range, simulated model output).")
+    return " ".join(parts)
+
+
 def _prepare_custom_sensitivity(observations, units: str, material: str, inner_radius_cm,
                                 wall_cm, forecast_day, flush_log_confirmed: bool,
                                 forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS):

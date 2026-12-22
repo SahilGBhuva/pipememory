@@ -209,6 +209,14 @@ class ReportReq(BaseModel):
     state: dict[str, Any]
     case_build: str | None = Field(default=None, max_length=64)
     case_note: str | None = Field(default=None, max_length=800)
+    data_file: str | None = Field(default=None, max_length=200)
+    sample: bool = False
+
+
+class MethodsNoteReq(BaseModel):
+    state: dict[str, Any]
+    data_file: str | None = Field(default=None, max_length=200)
+    sample: bool = False
 
 
 class CaseSaveReq(BaseModel):
@@ -496,10 +504,15 @@ def export(req: ExportReq):
 def report(req: ReportReq):
     try:
         page = RPT.print_report_html(req.state, build=SC.build_commit(), case_build=req.case_build,
-                                     case_note=req.case_note)
+                                     case_note=req.case_note, data_file=req.data_file, sample=req.sample)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report: {e}")
     return HTMLResponse(page)
+
+
+@app.post("/api/methods-note")
+def methods_note(req: MethodsNoteReq):
+    return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample)}
 
 
 @app.post("/api/compare")

@@ -13,6 +13,7 @@ import { IMPORT_URL, wireImportCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
+import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -31,14 +32,18 @@ const S = {
     forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
+    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
   caseBuild: null,
 };
 let viewSeq = 0; // increments on each tab switch, load, or refresh: only the latest may write the page
 let histSeq = 0; // latest history pick within the current tab
 const WAIT_CASES = new WeakMap(); // finished result -> exact inputs and options used for it
+const NOTE_CONTEXT = new WeakMap(); // finished result -> data file name and sample flag used for it
+const NOTE_KEYS = new WeakMap();
+let noteKeySeq = 0;
 let sampleWaitCheck = null;
+let methodsNote = null;
 
 // ------------------------------------------------------------------ utils
 const fmt = (v, n = 3) => (v == null || !isFinite(v) ? "–" : Math.abs(v) >= 1e4 || (Math.abs(v) < 1e-2 && v !== 0) ? v.toExponential(1) : (+v.toPrecision(n)).toLocaleString());
@@ -83,7 +88,7 @@ function applySavedSetup(setup) {
   C.flowUnc = setup.options.flowUnc;
   C.flowRamp = setup.options.flowRamp;
   C.obs = setup.sampleDays.map((d) => ({ t_start: d.flushDay, hours: d.standHours, sampled: d.sampled, result: "", dl: "", source: "user" }));
-  C.units = "ug/L"; C.objective = "qoi_var"; C.threshold = 5;
+  C.units = "ug/L"; C.objective = "qoi_var"; C.threshold = 5; C.dataFile = null;
   C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null; C.sample = false;
   C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
 }
@@ -695,6 +700,7 @@ function markStale(resetConfirm = false) {
   if (resetConfirm && C.flushLogOk) { C.flushLogOk = false; C.notes = [...C.notes.filter((n) => !n.startsWith("The table changed")), "The table changed: confirm the sampling and flushing history again."]; }
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   sampleWaitCheck?.refresh();
+  methodsNote?.refresh();
   updateRunState();
 }
 function renderCustomCh2(body) {
@@ -825,7 +831,7 @@ function renderCustomCh2(body) {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
     if (f.size > 50000) return toast("CSV too large (limit 50 kB, 40 rows).", true);
     if (C.obs.length && !confirm(`Replace the ${C.obs.length} row(s) in the table with ${f.name}?`)) return;
-    await importCsvText(await f.text());
+    await importCsvText(await f.text(), f.name);
   };
   body.querySelectorAll("#cu-table [data-k]").forEach((el) => {
     const o = C.obs[+el.dataset.i], k = el.dataset.k;
@@ -844,7 +850,7 @@ function renderCustomCh2(body) {
     markStale(true); maybeSaveCustomSetup(); renderCh2();
     document.querySelector(`#cu-table [data-i="${C.obs.length - 1}"][data-k="result"]`)?.focus();
   };
-  if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; markStale(true); renderCh2(); $("#cu-add")?.focus({ preventScroll: true }); };
+  if ($("#cu-clear")) $("#cu-clear").onclick = () => { if (!confirm(`Remove all ${C.obs.length} row(s)?`)) return; C.obs = []; C.notes = []; C.dataFile = null; markStale(true); renderCh2(); $("#cu-add")?.focus({ preventScroll: true }); };
   $("#cu-wait").oninput = (e) => { C.waitHours = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); };
   $("#cu-wait").onchange = () => { markStale(); maybeSaveCustomSetup(); };
   $("#cu-day").oninput = (e) => { C.forecastDay = e.target.value.trim(); updateRunState(); maybeSaveCustomSetup(); };
@@ -898,12 +904,13 @@ async function runCustom(seq = null) {
   try { res = await api("/api/custom/analyze", body); }
   catch (e) {
     if (seq !== viewSeq || S.mode !== m) return false;
-    C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
+    C.err = e.message; renderCh2(); sampleWaitCheck?.refresh(); methodsNote?.refresh(); announce("Not analysed. " + e.message); toast("Not analysed: " + e.message, true); return false;
   }
   if (seq !== viewSeq || S.mode !== m) return false;
   C.res = res; C.stale = false; C.err = null; S.hist = 0; S.caseBuild = null; pause();
   const wcCase = casePayload();
   if (wcCase) rememberWaitCase(res, wcCase.scenario, wcCase.inputs, wcCase.options);
+  rememberNoteContext(res, "custom");
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   const sensP = api("/api/custom/sensitivity", body).catch((e) => ({ error: e.message }));
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return false;
@@ -993,19 +1000,19 @@ async function loadEpaFig2bExample() {
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
-  C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false;
+  C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false; C.dataFile = null;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); renderCh5(); }
   renderCh2(); toast("EPA Fig2b lab data loaded (real measurements). Tick the confirmation, then Run.");
   const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
 }
-async function importCsvText(text) {
+async function importCsvText(text, fileName = "") {
   const C = S.custom;
   let p;
   try { p = await api("/api/custom/parse_csv", { text }); }
   catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
-  C.flushLogOk = false; C.err = null; C.sample = false; setupRestored = false;
+  C.flushLogOk = false; C.err = null; C.sample = false; C.dataFile = fileName || null; setupRestored = false;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
   return true;
@@ -1032,6 +1039,7 @@ function renderEmptyCustom() {
   $("#ch4-intro").innerHTML = "Run the analysis in chapter 02 to get a budgeted sampling plan for your line."; d3.select("#cand-svg").attr("height", 0).selectAll("*").remove(); $("#plan").innerHTML = "";
   $("#ch5-intro").innerHTML = ""; $("#strat").innerHTML = ""; $("#bench").innerHTML = "";
   sampleWaitCheck?.refresh();
+  methodsNote?.refresh();
 }
 
 // ------------------------------------------------------------------ chapter 3: histories
@@ -1157,6 +1165,7 @@ async function renderHistList(seq = viewSeq) {
     ? `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after your measurements (posterior); grey shows what was possible before (prior). Wide amber means your data do not pin that quantity down.</p>`
     : `<p class="small" style="grid-column:1/-1">Amber shows what is still possible after the measurements (posterior); grey shows what was possible before (prior). The simulated site's hidden truth is not shown, so nothing is tuned to it.</p>`);
   sampleWaitCheck?.refresh();
+  methodsNote?.refresh();
   return true;
 }
 
@@ -1367,6 +1376,8 @@ async function printReport() {
   const w = window.open("", "_blank");
   if (!w) return toast("Allow pop-ups to open the print report.", true);
   const payload = { state: r };
+  const noteSrc = methodsNoteSource();
+  if (noteSrc) { if (noteSrc.data_file) payload.data_file = noteSrc.data_file; if (noteSrc.sample) payload.sample = true; }
   if (S.caseBuild) { payload.case_build = S.caseBuild.saved; payload.case_note = S.caseBuild.note; }
   busy(true);
   try {
@@ -1449,6 +1460,35 @@ function casePayload() {
 }
 function rememberWaitCase(result, scenario, inputs, options) {
   if (result && scenario !== "epa") WAIT_CASES.set(result, { scenario, inputs, options });
+}
+function rememberNoteContext(result, scenario) {
+  if (!result) return;
+  let data_file = null, sample = false;
+  if (scenario === "field") {
+    data_file = S.field.file && !S.field.file.error && S.field.file.name ? String(S.field.file.name) : null;
+  } else if (scenario === "custom") {
+    data_file = S.custom.dataFile ? String(S.custom.dataFile) : null;
+    sample = !!S.custom.sample;
+  }
+  NOTE_CONTEXT.set(result, { data_file, sample });
+}
+function noteContextFor(result) {
+  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false };
+}
+function noteKeyFor(result) {
+  if (!result) return 0;
+  if (!NOTE_KEYS.has(result)) NOTE_KEYS.set(result, ++noteKeySeq);
+  return NOTE_KEYS.get(result);
+}
+function methodsNoteSource() {
+  const r = R();
+  if (!r) return null;
+  if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
+  const ctx = noteContextFor(r);
+  return {
+    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}`,
+    state: r, data_file: ctx.data_file, sample: ctx.sample,
+  };
 }
 function waitCheckSource() {
   const r = R();
@@ -1617,10 +1657,11 @@ async function applyOpenedCase(c, seq = null) {
     C.budget = String(inp.budget); C.objective = inp.objective; C.threshold = String(inp.threshold);
     C.flushLogOk = !!opt.flush_log_confirmed; C.wallUnc = !!opt.wall_uncertain; C.sigmaEst = !!opt.adaptive_sigma;
     C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
-    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = false; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
+    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = false; C.dataFile = null; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
   if (sc !== "epa") rememberWaitCase(c.results, sc, c.inputs, c.options);
+  rememberNoteContext(c.results, sc);
   setupRestored = false;
   $("#mode-epa").setAttribute("aria-pressed", S.mode === "epa");
   $("#mode-field").setAttribute("aria-pressed", S.mode === "field");
@@ -1731,6 +1772,26 @@ sampleWaitCheck = wireSampleWaitCheck({
   },
   saveCsv: (csv) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), WAIT_CHECK_CSV_NAME),
 });
+
+// Methods note: one plain paragraph from the finished case, with a copy button.
+methodsNote = wireMethodsNote({
+  host: $("#methods-note-host"),
+  getSource: methodsNoteSource,
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  requestNote: async (payload) => {
+    const res = await fetch(METHODS_NOTE_URL, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample }),
+    });
+    if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
+  copyText: async (text) => {
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
+    await navigator.clipboard.writeText(text);
+  },
+});
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1785,6 +1846,7 @@ async function refresh(seq = null, opts = {}) {
   if (m === "field") {
     const wcCase = casePayload();
     if (wcCase) rememberWaitCase(S.field.res, wcCase.scenario, wcCase.inputs, wcCase.options);
+    rememberNoteContext(S.field.res, "field");
   }
   const r = R(); S.hist = Math.min(S.hist, r.histories.length - 1);
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
@@ -1803,6 +1865,7 @@ async function setMode(m) {
   $("#mode-epa").setAttribute("aria-pressed", m === "epa"); $("#mode-field").setAttribute("aria-pressed", m === "field"); $("#mode-custom").setAttribute("aria-pressed", m === "custom");
   $("#reveal-out").innerHTML = "";
   sampleWaitCheck?.refresh();
+  methodsNote?.refresh();
   document.body.dataset.mode = m;
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) {

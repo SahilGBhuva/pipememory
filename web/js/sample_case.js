@@ -51,6 +51,7 @@ export function fillSampleCase(C) {
   if (!C || typeof C !== "object") return C;
   Object.assign(C, sampleFields());
   C.sample = true;
+  C.dataFile = null;
   C.res = null;
   C.stale = false;
   C.err = null;
@@ -80,6 +81,7 @@ export function resetCustomFields(C) {
   C.flowUnc = false;
   C.flowRamp = false;
   C.sample = false;
+  C.dataFile = null;
   C.res = null;
   C.stale = false;
   C.err = null;
