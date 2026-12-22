@@ -12,7 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
-import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE } from "./field_file.js";
+import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, addRowRefusal, validateAddRow, dataCheckAfterAdd, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
@@ -35,7 +35,7 @@ const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false, dataChanged: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -147,13 +147,13 @@ let setupLoadedOnce = false;
 let setupRestored = false;
 function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
 function lastRunStorage() { try { return window.localStorage; } catch { return null; } }
-function storePendingFieldCheck(name, check, parsed = null, error = null) {
+function storePendingFieldCheck(name, check, parsed = null, error = null, columns = null) {
   const record = pendingDataCheckRecord({
     name, check,
     warnings: parsed && Array.isArray(parsed.warnings) ? parsed.warnings : [],
     observations: parsed && check && check.ok ? parsed.observations : null,
     forecast_day: parsed && check && check.ok ? parsed.forecast_day : null,
-    error,
+    error, columns: columns || (S.field.file && S.field.file.columns) || null,
   });
   if (record) writeDataCheck(lastRunStorage(), record);
   return record;
@@ -525,7 +525,30 @@ addEventListener("resize", () => { drawEvidence(); drawCandidates(); resultChart
 // ------------------------------------------------------------------ chapter 2: evidence
 let fieldRowsTimer = 0;
 let fieldRowsToken = 0;
+let fieldRowUndo = null;
+let fieldRowUndoTimer = null;
 const FIELD_EDITABLE_LIMIT = 200;
+function clearFieldRowUndoTimer() {
+  if (fieldRowUndoTimer != null) { try { clearTimeout(fieldRowUndoTimer); } catch {} fieldRowUndoTimer = null; }
+}
+function resetFieldRowUndo() {
+  clearFieldRowUndoTimer();
+  fieldRowUndo = null;
+}
+function fieldUndoRowHtml() {
+  return `<tr class="field-add-undo-row"><td colspan="7"><div class="case-delete-line case-delete-undo-line">` +
+    `<span>Row added.</span><button class="btn case-delete-undo field-add-undo" id="field-add-undo" type="button" data-row-undo="1" aria-label="${ROW_UNDO_TEXT}">${ROW_UNDO_TEXT}</button></div></td></tr>`;
+}
+function startFieldRowUndoTimer(entry) {
+  clearFieldRowUndoTimer();
+  fieldRowUndoTimer = setTimeout(() => {
+    if (fieldRowUndo !== entry) return;
+    fieldRowUndo = null;
+    fieldRowUndoTimer = null;
+    document.querySelectorAll(".field-add-undo-row").forEach((el) => el.remove());
+  }, ROW_UNDO_MS);
+  if (fieldRowUndoTimer && typeof fieldRowUndoTimer.unref === "function") fieldRowUndoTimer.unref();
+}
 function fieldCountText(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 function fieldObsPlainRowHtml(o) {
   const val = o.sampled === false ? "" : (o.value == null ? "ND" : esc(o.value));
@@ -541,18 +564,74 @@ function fieldObsRowHtml(o, i) {
 function renderFieldRows(tbody, obs, token) {
   if (!tbody) return;
   if (obs.length <= FIELD_EDITABLE_LIMIT) {
-    tbody.innerHTML = obs.map((o, i) => fieldObsRowHtml(o, i)).join("");
+    tbody.innerHTML = obs.map((o, i) => fieldObsRowHtml(o, i) + (fieldRowUndo && fieldRowUndo.row === o ? fieldUndoRowHtml() : "")).join("");
     return;
   }
   // Long records: let the Data check paint first, then fill one read-only row list.
   requestAnimationFrame(() => {
     fieldRowsTimer = setTimeout(() => {
       if (!tbody.isConnected || token !== fieldRowsToken) return;
+      const undoIndex = fieldRowUndo ? obs.indexOf(fieldRowUndo.row) : -1;
       let html = "";
-      for (const o of obs) html += fieldObsPlainRowHtml(o);
+      obs.forEach((o, i) => { html += fieldObsPlainRowHtml(o); if (i === undoIndex) html += fieldUndoRowHtml(); });
       tbody.insertAdjacentHTML("beforeend", html);
     }, 0);
   });
+}
+
+function renderFieldDataChangedState() {
+  pause();
+  S.frames = null;
+  const g = $("#glance");
+  if (g) g.innerHTML = `<p class="g-now field-data-changed" id="field-data-changed">${esc(ROW_CHANGED_LINE)}</p>`;
+  for (const id of ["ev-sub", "ev-key", "ch3-diag", "hist-list", "marg", "ch4-intro", "ch4-extra", "plan", "reveal-out", "ch5-intro", "strat", "bench", "readouts", "chips", "segs", "ticks", "tl-meta", "legend-ticks", "profile-svg"]) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = "";
+  }
+  const hc = $("#hist-count"); if (hc) hc.textContent = "";
+  const he = $("#hist-empty"); if (he) he.hidden = true;
+  const pd = $("#profile-depth"); if (pd) pd.textContent = "";
+  d3.select("#ev-svg").selectAll("*").remove();
+  d3.select("#cand-svg").attr("height", 0).selectAll("*").remove();
+  const ld = $("#pipe-loading");
+  if (ld) { ld.style.display = ""; ld.textContent = "Press Recompute to run all rows."; }
+  const p = $("#pipe"); if (p && p.style) p.style.opacity = ".2";
+  const st = $("#stage-sub"); if (st) st.textContent = "";
+  const et = $("#ev-title"); if (et) et.textContent = "Rebound forecast";
+  methodsNote?.clear?.();
+  sampleWaitCheck?.clear?.();
+  resultChart?.clear?.();
+}
+function clearFieldResultForDataChange() {
+  if (activeRun) abortActiveRunSilently();
+  S.field.res = null;
+  S.field.pending = false;
+  S.field.dataChanged = true;
+  S.caseBuild = null;
+  S.caseFileName = null;
+  caseNote("", false);
+  clearLastRun(lastRunStorage());
+  lastRunBar?.hide?.();
+  renderFieldDataChangedState();
+}
+function undoFieldAddedRow() {
+  const entry = fieldRowUndo;
+  if (!entry) return;
+  clearFieldRowUndoTimer();
+  fieldRowUndo = null;
+  const obs = S.field.obs;
+  removeAddedRow(obs, entry.row);
+  clearFieldResultForDataChange();
+  if (S.field.file) {
+    S.field.file.check = entry.prevCheck;
+    S.field.file.warnings = entry.prevWarnings;
+    S.field.forecastDay = entry.prevForecastDay;
+    storePendingFieldCheck(S.field.file.name, S.field.file.check,
+      { observations: obs, warnings: entry.prevWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+  }
+  renderCh2();
+  announce(ROW_UNDONE_ANNOUNCE);
+  $("#add-row-btn")?.focus({ preventScroll: true });
 }
 function renderCh2() {
   if (activeRun) abortActiveRunSilently();
@@ -622,6 +701,8 @@ function renderCh2() {
         o.source = "user";
       };
       obsTable.onclick = (ev) => {
+        const undoBtn = ev.target && ev.target.closest ? ev.target.closest("[data-row-undo]") : null;
+        if (undoBtn) { ev.preventDefault(); undoFieldAddedRow(); return; }
         const b = ev.target && ev.target.closest ? ev.target.closest("[data-del]") : null;
         if (!b) return;
         if (S.field.obs.length <= 1) return toast("Keep at least one measurement.", true);
@@ -635,7 +716,7 @@ function renderCh2() {
       return refresh(null, line ? { startLine: line } : {});
     };
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
+    $("#reset-obs").onclick = () => { resetFieldRowUndo(); S.field.dataChanged = false; S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
@@ -643,6 +724,7 @@ function renderCh2() {
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     if (fieldFileInput) fieldFileInput.onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+      resetFieldRowUndo();
       const failCheck = (oldMsg, detail) => {
         const check = dataCheckError(f.name, detail);
         S.field.file = { name: f.name, error: oldMsg, warnings: [], check };
@@ -682,10 +764,11 @@ function renderCh2() {
         return failCheck("Field data file not loaded: " + detail, detail);
       }
       const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+      const columns = fieldColumnNames(text);
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
-      S.field.file = { name: f.name, warnings, check };
-      storePendingFieldCheck(f.name, check, { ...parsed, warnings });
+      S.field.file = { name: f.name, warnings, check, columns };
+      storePendingFieldCheck(f.name, check, { ...parsed, warnings }, null, columns);
       renderCh2();
       const line = warningAnnouncement(f.name, warnings);
       S.field.file.startLine = line;
@@ -699,6 +782,7 @@ function renderCh2() {
     };
     body.querySelector("#data-check-clear")?.addEventListener("click", () => {
       if (!S.field.file) return;
+      resetFieldRowUndo();
       S.field.file = null;
       clearDataCheck(lastRunStorage());
       renderCh2();
@@ -715,6 +799,87 @@ function renderCh2() {
     };
     fw.oninput = (e) => { S.field.waitHours = e.target.value.trim(); fieldWaitMessage(); };
     fw.onchange = () => { const p = fieldWaitMessage(); if (p) { announce(p); toast(p, true); return; } refresh(); };
+
+    const addBtn = body.querySelector("#add-row-btn");
+    const addForm = body.querySelector("#field-add-row-form");
+    const addNotice = body.querySelector("#field-add-row-notice");
+    const addDay = body.querySelector("#field-add-day");
+    const addValue = body.querySelector("#field-add-value");
+    const addDayErr = body.querySelector("#field-add-day-error");
+    const addValueErr = body.querySelector("#field-add-value-error");
+    const setAddFieldError = (input, p, text) => {
+      if (p) { p.textContent = text || ""; p.hidden = !text; }
+      if (input) {
+        if (text) input.setAttribute("aria-invalid", "true");
+        else input.removeAttribute("aria-invalid");
+      }
+    };
+    const closeAddForm = (restoreFocus = true) => {
+      if (addForm) addForm.hidden = true;
+      if (addDay) addDay.value = "";
+      if (addValue) addValue.value = "";
+      setAddFieldError(addDay, addDayErr, "");
+      setAddFieldError(addValue, addValueErr, "");
+      if (restoreFocus) addBtn?.focus({ preventScroll: true });
+    };
+    const showAddRefusal = (line) => {
+      if (addForm) addForm.hidden = true;
+      if (addNotice) { addNotice.textContent = line || ""; addNotice.hidden = !line; }
+    };
+    const submitAddForm = () => {
+      if (!S.field.file) return;
+      const refusal = addRowRefusal(S.field.file.check, S.field.obs.length);
+      if (refusal) { showAddRefusal(refusal); return; }
+      const fields = validateAddRow({
+        dayText: addDay ? addDay.value : "", valueText: addValue ? addValue.value : "",
+        observations: S.field.obs, columns: S.field.file.columns,
+      });
+      setAddFieldError(addDay, addDayErr, fields.errors.day);
+      setAddFieldError(addValue, addValueErr, fields.errors.value);
+      if (!fields.ok) {
+        (fields.errors.day ? addDay : addValue)?.focus({ preventScroll: true });
+        return;
+      }
+      const prevCheck = S.field.file.check ? JSON.parse(JSON.stringify(S.field.file.check)) : null;
+      const prevWarnings = Array.isArray(S.field.file.warnings) ? S.field.file.warnings.slice() : [];
+      const prevForecastDay = S.field.forecastDay;
+      const obs = S.field.obs;
+      const row = fields.row;
+      obs.push(row);
+      obs.sort((a, b) => Number(a.t_start) - Number(b.t_start));
+      const nextCheck = dataCheckAfterAdd(prevCheck, obs) || prevCheck;
+      const nextWarnings = fieldDataWarnings(obs);
+      S.field.file.check = nextCheck;
+      S.field.file.warnings = nextWarnings;
+      const maxEnd = Math.max(...obs.map((o) => Number(o.t_start) + (Number.isFinite(Number(o.tau)) && Number(o.tau) > 0 ? Number(o.tau) : 3)));
+      const nextForecast = Math.min(365, Math.max(FIELD_FORECAST_DEFAULT, Math.ceil(maxEnd + 6 - 1e-9)));
+      S.field.forecastDay = String(nextForecast);
+      clearFieldResultForDataChange();
+      fieldRowUndo = { row, prevCheck, prevWarnings, prevForecastDay };
+      startFieldRowUndoTimer(fieldRowUndo);
+      storePendingFieldCheck(S.field.file.name, nextCheck,
+        { observations: obs, warnings: nextWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+      renderCh2();
+      $("#add-row-btn")?.focus({ preventScroll: true });
+      announce(ROW_ADDED_ANNOUNCE);
+    };
+    addBtn?.addEventListener("click", () => {
+      if (!S.field.file) return;
+      const refusal = addRowRefusal(S.field.file.check, S.field.obs.length);
+      if (refusal) { showAddRefusal(refusal); return; }
+      if (addNotice) { addNotice.textContent = ""; addNotice.hidden = true; }
+      setAddFieldError(addDay, addDayErr, "");
+      setAddFieldError(addValue, addValueErr, "");
+      if (addForm) addForm.hidden = false;
+      if (addDay) { addDay.value = ""; addDay.focus({ preventScroll: true }); }
+      if (addValue) addValue.value = "";
+    });
+    addForm?.addEventListener("submit", (e) => { e.preventDefault(); submitAddForm(); });
+    addForm?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); closeAddForm(true); }
+      else if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") { e.preventDefault(); submitAddForm(); }
+    });
+    body.querySelector("#field-add-cancel")?.addEventListener("click", () => closeAddForm(true));
   }
 }
 
@@ -1828,10 +1993,11 @@ function restorePendingDataCheck() {
   document.body.dataset.mode = "field";
   if (Array.isArray(rec.observations) && rec.observations.length) S.field.obs = structuredClone(rec.observations);
   if (rec.forecast_day != null) S.field.forecastDay = String(rec.forecast_day);
-  S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [] };
+  S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [], columns: rec.columns || { day: "day", value: "value" } };
   if (rec.error) S.field.file.error = rec.error;
   if (!rec.error) S.field.file.startLine = warningAnnouncement(rec.name, S.field.file.warnings);
-  S.field.res = null; S.field.pending = false;
+  resetFieldRowUndo();
+  S.field.res = null; S.field.pending = false; S.field.dataChanged = false;
   renderCh2();
   const ld = $("#pipe-loading");
   if (ld) { ld.style.display = ""; ld.textContent = "Check the data file below, then press Recompute to run the analysis."; }
@@ -2056,7 +2222,8 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     S.field.geometry = inp.geometry; S.field.budget = inp.budget; S.field.objective = inp.objective;
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
     S.field.forecastDay = String(inp.forecast_day ?? c.results?.qoi?.t_start ?? FIELD_FORECAST_DEFAULT);
-    S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false;
+    S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false;
+    resetFieldRowUndo();
   } else {
     const C = S.custom;
     C.obs = inp.observations.map((o) => ({
@@ -2323,7 +2490,7 @@ async function refresh(seq = null, opts = {}) {
     }
     if (seq !== viewSeq || S.mode !== m) { if (run) finishRun(run); return false; }
     if (run) finishRun(run);
-    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; clearDataCheck(lastRunStorage()); }
+    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; S.field.dataChanged = false; clearDataCheck(lastRunStorage()); }
   } catch (e) {
     if (run && run.cancelled) return false;
     if (run) finishRun(run);
@@ -2377,6 +2544,12 @@ async function setMode(m) {
     await renderHistList(seq); if (seq !== viewSeq || S.mode !== m) return;
     await loadFrames(false, seq);
   } else {
+    if (m === "field" && S.field.dataChanged && !S.field.res) {
+      renderCh2(); renderFieldDataChangedState();
+      const ld = $("#pipe-loading"); if (ld) ld.textContent = "Press Recompute to run all rows.";
+      announce(ROW_CHANGED_LINE);
+      return;
+    }
     if (!(await refresh(seq)) || seq !== viewSeq || S.mode !== m) return;
     await loadFrames(false, seq);
   }

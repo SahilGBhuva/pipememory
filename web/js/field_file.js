@@ -12,6 +12,15 @@ export const DATA_CHECK_VERSION = 1;
 export const FIELD_FILE_MAX_ROWS = 5000;
 export const FIELD_FILE_MAX_BYTES = 900000;
 export const FIELD_FILE_LONG_LINE = "This file is long. The tool reads the first 5,000 rows.";
+export const ADD_ROW_TEXT = "ADD A ROW";
+export const ADD_ROW_FORM_NAME = "Add a sample row";
+export const ROW_CHANGED_LINE = "The data changed. Run again.";
+export const ROW_FULL_LINE = "This file is full at 5,000 rows.";
+export const ROW_CUT_LINE = "A row cannot be added because this file was cut at 5,000 rows.";
+export const ROW_UNDO_TEXT = "UNDO";
+export const ROW_UNDO_MS = 10000;
+export const ROW_ADDED_ANNOUNCE = "Row added.";
+export const ROW_UNDONE_ANNOUNCE = "Row undone.";
 
 export const FIELD_DAY_ALIASES = ["day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start"];
 export const FIELD_VALUE_ALIASES = ["value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l"];
@@ -73,6 +82,180 @@ export function missingColumnsLine(missing) {
   const list = (Array.isArray(missing) ? missing : []).filter(Boolean);
   if (!list.length) return "";
   return list.length === 1 ? `Missing column: ${list[0]}.` : `Missing columns: ${list.join(", ")}.`;
+}
+
+function cleanColumns(columns) {
+  if (!isObj(columns)) return null;
+  const day = String(columns.day ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 80);
+  const value = String(columns.value ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 80);
+  return day && value ? { day, value } : null;
+}
+
+// The actual header cells the file uses for its time and value columns (for labels).
+export function fieldColumnNames(text) {
+  const src = String(text ?? "").replace(/^\ufeff/, "");
+  const lines = src.split(/\r?\n/).map((ln) => ln.trim()).filter((ln) => ln && !ln.startsWith("#"));
+  if (!lines.length) return { day: "day", value: "value" };
+  const cells = splitCsvLine(lines[0]).map((h) => h.trim());
+  const norm = cells.map((h) => h.toLowerCase().replace(/ /g, "_").replace(/-/g, "_"));
+  const di = norm.findIndex((h) => FIELD_DAY_ALIASES.includes(h));
+  const vi = norm.findIndex((h) => FIELD_VALUE_ALIASES.includes(h));
+  return { day: di >= 0 && cells[di] ? cells[di] : "day", value: vi >= 0 && cells[vi] ? cells[vi] : "value" };
+}
+
+// Same number wording the Field parser uses for days, gaps and values.
+export function fieldDataNum(value) {
+  const x = Number(value);
+  if (!Number.isFinite(x)) return String(value ?? "");
+  if (x === 0) return "0";
+  if (Number.isInteger(x)) return String(x);
+  let s = x.toPrecision(10);
+  if (s.includes("e")) {
+    let [m, e] = s.split("e");
+    m = m.replace(/\.?0+$/, "");
+    return `${m}e${e.startsWith("-") ? e : "+" + e.replace(/^\+/, "")}`;
+  }
+  return s.replace(/\.?0+$/, "");
+}
+
+// Plain data warnings for the Field rows (same checks and words as field_data_warnings).
+export function fieldDataWarnings(rows) {
+  const items = (Array.isArray(rows) ? rows : []).map((r) => {
+    if (!isObj(r)) return null;
+    const day = Number(r.day ?? r.t_start);
+    if (!Number.isFinite(day)) return null;
+    const raw = r.value;
+    const value = raw == null || raw === "" ? null : Number(raw);
+    return { day, value: value != null && Number.isFinite(value) ? value : null };
+  }).filter(Boolean);
+  const n = items.length;
+  if (!n) return [];
+  const out = [];
+  if (n < 6) out.push(`Fewer than 6 measurement points: ${n} found.`);
+  const days = [...new Set(items.map((r) => r.day))].sort((a, b) => a - b);
+  for (let i = 1; i < days.length; i++) {
+    const gap = days[i] - days[i - 1];
+    if (gap > 60 + 1e-9) out.push(`Gap of ${fieldDataNum(gap)} days between day ${fieldDataNum(days[i - 1])} and day ${fieldDataNum(days[i])}.`);
+  }
+  const counts = new Map();
+  for (const r of items) counts.set(r.day, (counts.get(r.day) || 0) + 1);
+  for (const day of [...counts.keys()].sort((a, b) => a - b)) {
+    const count = counts.get(day);
+    if (count === 2) out.push(`Day ${fieldDataNum(day)} is listed twice.`);
+    else if (count > 2) out.push(`Day ${fieldDataNum(day)} is listed ${count} times.`);
+  }
+  for (const r of items) {
+    if (r.value == null) continue;
+    if (r.value <= 0) {
+      let line = `Value ${fieldDataNum(r.value)} µg/L on day ${fieldDataNum(r.day)} is zero or below zero`;
+      if (r.value < 0) line += "; the run uses 0 µg/L";
+      out.push(line + ".");
+    }
+  }
+  const numeric = items.filter((r) => r.value != null).map((r) => r.value);
+  if (n >= 2 && numeric.length === n && new Set(numeric).size === 1) {
+    out.push(`Every value is the same: ${fieldDataNum(numeric[0])} µg/L on all ${n} points.`);
+  }
+  const first = items[0].day, last = items[n - 1].day;
+  if (first > last + 1e-9) {
+    out.push(`First sample day (day ${fieldDataNum(first)}) is after the last sample day (day ${fieldDataNum(last)}).`);
+  }
+  return out;
+}
+
+// Exact existing data-check wording for a row that cannot be added now.
+export function addRowRefusal(check, observationCount = 0) {
+  if (isObj(check) && check.cut === true) return ROW_CUT_LINE;
+  const rowsInCheck = Number(check && check.rows_read);
+  const count = Math.max(Number.isFinite(Number(observationCount)) ? Math.trunc(Number(observationCount)) : 0,
+    Number.isFinite(rowsInCheck) ? Math.trunc(rowsInCheck) : 0);
+  return count >= FIELD_FILE_MAX_ROWS ? ROW_FULL_LINE : "";
+}
+
+// One-row form validation: same rules and wording the data check uses.
+export function validateAddRow({ dayText = "", valueText = "", observations = [], columns = null } = {}) {
+  const obs = Array.isArray(observations) ? observations.filter(isObj) : [];
+  const cols = cleanColumns(columns) || { day: "day", value: "value" };
+  const n = obs.length + 1;
+  const errors = { day: "", value: "" };
+  const dayRaw = String(dayText ?? "").trim();
+  const valRaw = String(valueText ?? "").trim();
+  let day = NaN;
+  if (dayRaw === "") errors.day = `Row ${n}: enter the flush day (0–365).`;
+  else if (!Number.isFinite(Number(dayRaw))) errors.day = `Row ${n}: the flush day must be between 0 and 365 days.`;
+  else {
+    day = Number(dayRaw);
+    if (day < 0 || day > 365) errors.day = `Row ${n}: the flush day must be between 0 and 365 days.`;
+    else {
+      let last = null;
+      obs.forEach((o, i) => {
+        const t = Number(o.t_start);
+        if (Number.isFinite(t) && (!last || t > last.t)) last = { t, row: i + 1 };
+      });
+      if (last && day < last.t - 1e-9) {
+        errors.day = `Row ${n} starts on day ${fieldDataNum(day)}, before row ${last.row} on day ${fieldDataNum(last.t)}. ` +
+          "Enter rows in time order, earliest flush first.";
+      } else if (obs.some((o) => Number.isFinite(Number(o.t_start)) && Math.abs(Number(o.t_start) - day) <= 1e-9)) {
+        errors.day = `Day ${fieldDataNum(day)} is listed twice.`;
+      }
+    }
+  }
+  let value = null, dlOverride = null;
+  if (valRaw === "") errors.value = `Row ${n}: enter the lab result, or ND for a non-detect.`;
+  else if (/^(nd|n\.d\.|bdl)$/i.test(valRaw)) value = null;
+  else if (valRaw.startsWith("<")) {
+    const lt = Number(valRaw.slice(1).trim());
+    if (!Number.isFinite(lt) || lt <= 0) errors.value = `Row ${n}: the result must be a number, ND or <DL.`;
+    else { value = null; dlOverride = lt; }
+  } else {
+    const num = Number(valRaw);
+    if (!Number.isFinite(num)) errors.value = `Row ${n}: the result must be a number, ND or <DL.`;
+    else if (num < 0) errors.value = `Row ${n}: measured value must be a non-negative number (blank or 'ND' for a non-detect).`;
+    else if (num > 1790000) errors.value = `Row ${n}: value ${fieldDataNum(num)} µg/L is above the solubility of benzene in water (at most 1.79e+06 µg/L). Check the units.`;
+    else value = num;
+  }
+  if (errors.day || errors.value) return { ok: false, errors, columns: cols };
+  const lastObs = obs[obs.length - 1] || {};
+  const tau = Number.isFinite(Number(lastObs.tau)) && Number(lastObs.tau) > 0 ? Number(lastObs.tau) : 3;
+  const dl = dlOverride ?? (Number.isFinite(Number(lastObs.dl)) && Number(lastObs.dl) > 0 ? Number(lastObs.dl) : 0.5);
+  const row = { t_start: day, tau, value, dl, sampled: true, source: "user" };
+  const shownValue = value == null ? (valRaw.startsWith("<") ? valRaw : "ND") : valRaw;
+  return { ok: true, errors, row, dayText: fieldDataNum(day), valueText: shownValue, columns: cols };
+}
+
+// Re-run the Data check preview/count after a hand-added row, keeping the measured read time.
+export function dataCheckAfterAdd(check, observations = []) {
+  if (!isObj(check) || check.ok !== true) return null;
+  const obs = (Array.isArray(observations) ? observations : []).filter(isObj);
+  if (!obs.length) return null;
+  const oldRows = Array.isArray(check.rows) ? check.rows.filter(isObj) : [];
+  const oldN = Number(check.rows_read);
+  const rows = [];
+  for (let i = 0; i < Math.min(5, obs.length); i++) {
+    const o = obs[i];
+    if (Number.isFinite(oldN) && i < oldN && oldRows[i]) {
+      rows.push({ day: String(oldRows[i].day ?? "").trim(), value: String(oldRows[i].value ?? "").trim() });
+    } else {
+      rows.push({ day: fieldDataNum(o.t_start), value: o.value == null ? "ND" : fieldDataNum(o.value) });
+    }
+  }
+  const out = { ok: true, rows_read: obs.length,
+    first_day: fieldDataNum(obs[0].t_start), last_day: fieldDataNum(obs[obs.length - 1].t_start), rows };
+  const sec = Number(check.seconds);
+  if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
+  if (check.cut === true) out.cut = true;
+  return out;
+}
+
+export function removeAddedRow(observations, row) {
+  const obs = Array.isArray(observations) ? observations : [];
+  if (!row) return obs;
+  let idx = obs.indexOf(row);
+  if (idx < 0) {
+    idx = obs.findIndex((o) => o && Math.abs(Number(o.t_start) - Number(row.t_start)) <= 1e-9 && o.source === "user");
+  }
+  if (idx >= 0) obs.splice(idx, 1);
+  return obs;
 }
 
 export function formatRowCount(n) {
@@ -180,15 +363,35 @@ export function dataCheckTimeText(check) {
   return `Read ${formatRowCount(check.rows_read)} rows in ${formatSeconds(sec)} s.`;
 }
 
-export function dataCheckHtml(check, fileName = "") {
+export function addRowFormHtml(columns = null) {
+  const cols = cleanColumns(columns) || { day: "day", value: "value" };
+  return `<div class="field-add-row-host" id="field-add-row-host">` +
+    `<p class="field-add-row-notice" id="field-add-row-notice" hidden></p>` +
+    `<form class="field-add-row" id="field-add-row-form" aria-labelledby="field-add-row-h" hidden novalidate>` +
+    `<h4 class="field-add-row-h" id="field-add-row-h">${esc(ADD_ROW_FORM_NAME)}</h4>` +
+    `<div class="field-add-field"><label for="field-add-day">${esc(cols.day)}</label>` +
+    `<input id="field-add-day" name="day" type="text" inputmode="decimal" autocomplete="off" aria-describedby="field-add-day-error">` +
+    `<p class="field-add-row-error" id="field-add-day-error" hidden></p></div>` +
+    `<div class="field-add-field"><label for="field-add-value">${esc(cols.value)}</label>` +
+    `<input id="field-add-value" name="value" type="text" inputmode="decimal" autocomplete="off" aria-describedby="field-add-value-error">` +
+    `<p class="field-add-row-error" id="field-add-value-error" hidden></p></div>` +
+    `<div class="field-add-actions"><button class="btn primary" id="field-add-submit" type="submit">ADD ROW</button>` +
+    `<button class="btn" id="field-add-cancel" type="button">CANCEL</button></div></form></div>`;
+}
+
+export function dataCheckHtml(check, fileName = "", opts = {}) {
   const c = cleanCheck(check, fileName);
   if (!c) return "";
+  const cols = cleanColumns(opts && opts.columns) || { day: "day", value: "value" };
   const name = `<p class="field-file-name" id="field-file-name">Field data file: <b>${esc(c.name)}</b></p>`;
   const head = `<div class="data-check-head"><h3 id="data-check-h">${DATA_CHECK_TITLE}</h3>` +
-    `<button class="btn data-check-clear" id="data-check-clear" type="button">${DATA_CHECK_CLEAR_TEXT}</button></div>`;
+    `<div class="data-check-actions"><button class="btn data-check-add" id="add-row-btn" type="button">${ADD_ROW_TEXT}</button>` +
+    `<button class="btn data-check-clear" id="data-check-clear" type="button">${DATA_CHECK_CLEAR_TEXT}</button></div></div>`;
   if (c.ok === false) {
+    const badHead = `<div class="data-check-head"><h3 id="data-check-h">${DATA_CHECK_TITLE}</h3>` +
+      `<div class="data-check-actions"><button class="btn data-check-clear" id="data-check-clear" type="button">${DATA_CHECK_CLEAR_TEXT}</button></div></div>`;
     return `<section class="data-check data-check-invalid" id="data-check" aria-labelledby="data-check-h">` +
-      `${head}${name}<p class="data-check-status data-check-bad" id="data-check-status">${DATA_CHECK_BAD}</p>` +
+      `${badHead}${name}<p class="data-check-status data-check-bad" id="data-check-status">${DATA_CHECK_BAD}</p>` +
       `<p class="data-check-detail" id="data-check-detail">${esc(c.detail)}</p></section>`;
   }
   const rows = c.rows.slice(0, 5).map((r) =>
@@ -197,7 +400,7 @@ export function dataCheckHtml(check, fileName = "") {
   const timeLine = timeText ? `<p class="data-check-time" id="data-check-time">${esc(timeText)}</p>` : "";
   const cutLine = c.cut ? `<p class="data-check-cut" id="data-check-cut">${esc(FIELD_FILE_LONG_LINE)}</p>` : "";
   return `<section class="data-check" id="data-check" aria-labelledby="data-check-h">` +
-    `${head}${name}` +
+    `${head}${name}${addRowFormHtml(cols)}` +
     `<p class="data-check-status data-check-ready" id="data-check-status">${DATA_CHECK_READY}</p>` +
     `<p class="data-check-summary" id="data-check-summary">Rows read: <b>${esc(c.rows_read)}</b> · ` +
     `First day: <b>${esc(c.first_day)}</b> · Last day: <b>${esc(c.last_day)}</b></p>` +
@@ -229,7 +432,7 @@ export function fieldFileHtml(file) {
   if (!file || !file.name) return "";
   const legacyName = `<p class="field-file-name" id="field-file-name">Field data file: <b>${esc(file.name)}</b></p>`;
   if (file.check) {
-    const check = dataCheckHtml(file.check, file.name);
+    const check = dataCheckHtml(file.check, file.name, { columns: file.columns });
     if (check) return check + legacyFileBody(file);
   }
   return legacyName + legacyFileBody(file);
@@ -246,7 +449,7 @@ function cleanObservation(o) {
 
 // Pending schema for a chosen Field data file. It keeps only the preview and parsed
 // rows needed after a refresh; the raw uploaded file text is never stored.
-export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null } = {}) {
+export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null, columns = null } = {}) {
   const c = cleanCheck(check, name);
   if (!c) return null;
   const cleanWarnings = Array.isArray(warnings)
@@ -270,6 +473,7 @@ export function pendingDataCheckRecord({ name, check, warnings = [], observation
     warnings: cleanWarnings,
     observations: obs,
     forecast_day: cleanDay,
+    columns: cleanColumns(columns) || { day: "day", value: "value" },
     error: typeof error === "string" && error.trim() ? error.trim().slice(0, 300) : null,
   };
 }
@@ -279,6 +483,7 @@ export function writeDataCheck(storage, record) {
   const clean = pendingDataCheckRecord(record && {
     name: record.name, check: record.check, warnings: record.warnings,
     observations: record.observations, forecast_day: record.forecast_day, error: record.error,
+    columns: record.columns,
   });
   if (!clean) return null;
   try {
