@@ -59,7 +59,7 @@ _FIELD = {"t_start": "Test start (day)", "tau": "Stagnation (days)", "value": "M
           "forecast_stagnation_hours": S.SAMPLE_WAIT_LABEL,
           "units": "Units", "material": "Pipe material", "sampled": "Sampled", "source": "Source",
           "D_cm2_s": "Diffusivity D", "K": "Partition coefficient K", "C_exp": "Exposure concentration",
-          "T_exp_days": "Exposure duration", "observed_days": "Observed days"}
+          "T_exp_days": "Exposure duration", "observed_days": "Observed days", "note": "Note"}
 
 
 def _plain_error(raw: str) -> str:
@@ -224,6 +224,7 @@ class CaseSaveReq(BaseModel):
     inputs: dict[str, Any]
     options: dict[str, Any]
     results: dict[str, Any]
+    note: str | None = Field(default=None, max_length=CF.CASE_NOTE_MAX)
 
 
 class CaseOpenReq(BaseModel):
@@ -244,6 +245,7 @@ class ExportCaseReq(BaseModel):
     name: str = Field(default="", max_length=200)
     text: str = Field(default="", max_length=CF.MAX_FILE_BYTES + 10_000)
     saved_at: str | None = Field(default=None, max_length=64)
+    note: str | None = Field(default=None, max_length=CF.CASE_NOTE_MAX)
 
 
 class ExportCasesReq(BaseModel):
@@ -268,6 +270,7 @@ class RunAllCaseReq(BaseModel):
 class RunAllCasesReq(BaseModel):
     cases: list[RunAllCaseReq] = Field(default_factory=list, max_length=200)
     total: int | None = Field(default=None, ge=0, le=100000)
+    filtered: bool = False
 
 
 class SampleWaitCheckReq(BaseModel):
@@ -328,10 +331,13 @@ def meta():
 def case_save(req: CaseSaveReq):
     try:
         build = SC.build_commit()
-        text = CF.save_text(req.scenario, req.inputs, req.options, req.results, S.APP_VERSION, build)
+        case = CF.make_case(req.scenario, req.inputs, req.options, req.results, S.APP_VERSION, build, note=req.note)
+        text = json.dumps(case, indent=2, ensure_ascii=False) + "\n"
+        filename = f"pipememory-{req.scenario}-case.json"
+        saved_case = CF.case_summary_row(filename, case)
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
-    return dict(text=text, filename=f"pipememory-{req.scenario}-case.json", version=S.APP_VERSION, build=build)
+    return dict(text=text, filename=filename, version=S.APP_VERSION, build=build, saved_case=saved_case)
 
 
 @app.post("/api/cases/export")
@@ -354,7 +360,7 @@ def cases_import(req: ImportCasesReq):
 
 @app.post("/api/cases/run-all")
 def cases_run_all(req: RunAllCasesReq):
-    return CF.run_all_cases([c.model_dump() for c in req.cases], total=req.total)
+    return CF.run_all_cases([c.model_dump() for c in req.cases], total=req.total, filtered=req.filtered)
 
 
 @app.post("/api/sample-wait-check")

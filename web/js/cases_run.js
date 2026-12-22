@@ -20,7 +20,7 @@ export function runningLine(count) {
 // show the summary and table, download the same rows as CSV, and announce the end once.
 export function wireRunAllCases({
   dialog, summary, tbody, openButton, closeButton, fileInput, downloadButton,
-  announce, notify, requestRun, saveCsv,
+  getFilteredCases, announce, notify, requestRun, saveCsv,
 }) {
   if (!dialog || !summary || !tbody || !openButton || !fileInput) return null;
   let seq = 0;
@@ -107,6 +107,26 @@ export function wireRunAllCases({
     return result;
   }
 
+  async function executeRun(my, entries, total, filtered) {
+    clearRows();
+    lastCsv = "";
+    lastRows = [];
+    setDownloadEnabled(false);
+    openDialog();
+    summary.textContent = runningLine(entries.length);
+    summary.className = "check-summary";
+    let result = null;
+    try {
+      result = await requestRun(entries, total, filtered);
+      if (!result || !Array.isArray(result.rows)) throw new Error("The app gave an unexpected answer.");
+    } catch (e) {
+      if (my !== seq) return null;
+      return showRun(null, "Run failed: " + (e && e.message ? e.message : "unknown error"));
+    }
+    if (my !== seq) return null;
+    return showRun(result, "");
+  }
+
   async function runFiles(fileList) {
     const my = ++seq;
     const { batch, total } = pickRunCases(fileList);
@@ -124,20 +144,39 @@ export function wireRunAllCases({
       try { text = typeof file?.text === "function" ? await file.text() : ""; } catch { text = ""; }
       entries.push({ name: String(file?.name ?? ""), text });
     }
-    let result = null;
-    try {
-      result = await requestRun(entries, total);
-      if (!result || !Array.isArray(result.rows)) throw new Error("The app gave an unexpected answer.");
-    } catch (e) {
-      if (my !== seq) return null;
-      return showRun(null, "Run failed: " + (e && e.message ? e.message : "unknown error"));
-    }
-    if (my !== seq) return null;
-    return showRun(result, "");
+    return executeRun(my, entries, total, false);
   }
 
-  openButton.addEventListener("click", (e) => {
+  async function runFiltered(entries) {
+    const my = ++seq;
+    const list = (Array.isArray(entries) ? entries : []).map((c) => ({
+      name: String(c?.name ?? ""), text: String(c?.text ?? ""),
+    }));
+    if (!list.length) {
+      clearRows();
+      lastCsv = "";
+      lastRows = [];
+      setDownloadEnabled(false);
+      openDialog();
+      const line = "No case matches that.";
+      summary.textContent = line;
+      summary.className = "check-summary";
+      if (typeof announce === "function") announce(line);
+      return null;
+    }
+    return executeRun(my, list.slice(0, RUN_ALL_LIMIT), list.length, true);
+  }
+
+  openButton.addEventListener("click", async (e) => {
     if (e && typeof e.preventDefault === "function") e.preventDefault();
+    let filtered = null;
+    try {
+      filtered = typeof getFilteredCases === "function" ? getFilteredCases() : null;
+    } catch { filtered = null; }
+    if (filtered !== null && filtered !== undefined) {
+      await runFiltered(filtered);
+      return;
+    }
     try { fileInput.value = ""; } catch {}
     if (typeof fileInput.click === "function") fileInput.click();
   });
@@ -173,7 +212,7 @@ export function wireRunAllCases({
 
   setDownloadEnabled(false);
   return {
-    open: openDialog, close, runFiles,
+    open: openDialog, close, runFiles, runFiltered,
     rows: () => lastRows.map((row) => ({ ...row })),
     csv: () => lastCsv,
     currentSummary: () => summary.textContent,

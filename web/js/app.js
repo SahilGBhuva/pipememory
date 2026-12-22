@@ -9,7 +9,7 @@ import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
-import { IMPORT_URL, wireImportCases } from "./cases_import.js";
+import { IMPORT_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 import { FIELD_FILE_URL, fieldFileHtml, warningAnnouncement } from "./field_file.js";
@@ -48,6 +48,7 @@ let sampleWaitCheck = null;
 let methodsNote = null;
 let lastRunBar = null;
 let resultChart = null;
+let importCases = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
 // ------------------------------------------------------------------ utils
@@ -1571,11 +1572,33 @@ async function restoreLastRun() {
     return false;
   }
 }
-async function downloadCase(payload, rawName) {
+async function downloadCase(payload, rawName, rawNote = "") {
   const name = caseFilename(payload.scenario, rawName);
+  const note = cleanSavedNote(rawNote);
   try {
-    const res = await api("/api/case/save", payload);
+    const body = note ? { ...payload, note } : payload;
+    const res = await api("/api/case/save", body);
     download(new Blob([res.text], { type: "application/json" }), name);
+    let savedAt = "";
+    try { savedAt = String(JSON.parse(res.text).saved_at ?? ""); } catch {}
+    const row = res.saved_case && typeof res.saved_case === "object" ? res.saved_case : {};
+    const record = {
+      ...row,
+      case_name: name,
+      saved_at: String(row.saved_at ?? savedAt).trim(),
+      note,
+      case_text: typeof res.text === "string" ? res.text : "",
+    };
+    if (importCases && typeof importCases.addSavedCase === "function") {
+      importCases.addSavedCase(record);
+    } else {
+      const list = readSavedCases(customSetupStorage());
+      const at = list.findIndex((c) => String(c?.case_name ?? "").trim() === record.case_name
+        && String(c?.saved_at ?? "").trim() === record.saved_at);
+      if (at >= 0 && list[at].note === record.note && list[at].case_text === record.case_text) list[at] = record;
+      else list.push(record);
+      writeSavedCases(customSetupStorage(), list.slice(-500));
+    }
     toast(`Case saved: ${name}`);
     return true;
   } catch (e) {
@@ -1587,22 +1610,26 @@ function openSaveDialog() {
   const payload = casePayload();
   if (!payload) { toast(`Run the ${S.mode === "custom" ? "analysis" : "forecast"} first: there is no case to save yet.`, true); return; }
   if (S.mode === "custom" && S.custom.stale) { toast("Your inputs changed since the last analysis. Run the analysis again before saving.", true); return; }
-  const dlg = $("#case-save-dlg"), inp = $("#case-filename");
+  const dlg = $("#case-save-dlg"), inp = $("#case-filename"), noteInp = $("#case-note-input");
   dlg._payload = payload;
   inp.value = `pipememory-${S.mode}-case.json`;
+  if (noteInp) noteInp.value = "";
   if (typeof dlg.showModal === "function") { dlg.showModal(); inp.focus(); inp.select(); }
-  else { const name = prompt("File name", inp.value); if (name != null) downloadCase(payload, name); }
+  else { const name = prompt("File name", inp.value); if (name != null) downloadCase(payload, name, noteInp?.value ?? ""); }
 }
 $("#btn-save-case").onclick = openSaveDialog;
 $("#case-save-form").onsubmit = async (e) => {
   e.preventDefault();
   const dlg = $("#case-save-dlg"), payload = dlg._payload;
   if (!payload) return;
-  const ok = await downloadCase(payload, $("#case-filename").value);
+  const ok = await downloadCase(payload, $("#case-filename").value, $("#case-note-input")?.value ?? "");
   if (ok) dlg.close();
 };
 $("#case-save-cancel").onclick = () => $("#case-save-dlg").close();
-$("#case-save-dlg").addEventListener("close", () => { $("#case-save-dlg")._payload = null; });
+$("#case-save-dlg").addEventListener("close", () => {
+  $("#case-save-dlg")._payload = null;
+  const noteInp = $("#case-note-input"); if (noteInp) noteInp.value = "";
+});
 
 function openCompareDialog() {
   const dlg = $("#compare-dlg");
@@ -1786,10 +1813,15 @@ $("#cases-files").onchange = async (e) => {
   busy(true);
   try {
     const cases = [];
+    const localSaved = importCases?.saved?.() ?? [];
     for (const f of files) {
       let text = "";
       try { text = await f.text(); } catch {}
-      cases.push({ name: f.name, text, saved_at: new Date(f.lastModified || Date.now()).toISOString() });
+      const entry = { name: f.name, text, saved_at: new Date(f.lastModified || Date.now()).toISOString() };
+      const local = [...localSaved].reverse().find((c) => String(c?.case_name ?? "").trim() === f.name
+        && (typeof c?.case_text === "string" || Object.prototype.hasOwnProperty.call(c, "note")));
+      if (local) entry.note = savedCaseNote(local);
+      cases.push(entry);
     }
     const res = await fetch("/api/cases/export", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cases }),
@@ -1810,10 +1842,12 @@ $("#cases-files").onchange = async (e) => {
 };
 
 // Import cases: read an Export all cases CSV back into the saved-case list on this device.
-wireImportCases({
+importCases = wireImportCases({
   dialog: $("#cases-import-dlg"), summary: $("#cases-import-summary"), note: $("#cases-import-note"),
   filled: $("#cases-import-filled"), skipped: $("#cases-import-skipped"), skippedWrap: $("#cases-import-skipped-wrap"),
   savedList: $("#cases-saved-list"), savedCount: $("#cases-import-count"), emptyNote: $("#cases-import-empty"),
+  searchInput: $("#cases-search"), searchCount: $("#cases-search-count"),
+  clearButton: $("#cases-search-clear"), noMatch: $("#cases-search-empty"),
   closeButton: $("#cases-import-close"), openButton: $("#btn-import-cases"), fileInput: $("#cases-import-file"),
   storage: customSetupStorage(),
   announce,
@@ -1833,11 +1867,13 @@ wireRunAllCases({
   dialog: $("#cases-run-dlg"), summary: $("#cases-run-summary"), tbody: $("#cases-run-rows"),
   openButton: $("#btn-run-all-cases"), closeButton: $("#cases-run-close"),
   fileInput: $("#cases-run-files"), downloadButton: $("#cases-run-download"),
+  getFilteredCases: () => (importCases ? importCases.runEntries() : null),
   announce,
   notify: (line, isError) => toast(line, isError),
-  requestRun: async (cases, total) => {
+  requestRun: async (cases, total, filtered) => {
+    const body = filtered ? { cases, total, filtered: true } : { cases, total };
     const res = await fetch(RUN_ALL_URL, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cases, total }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
     if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
     return res.json();

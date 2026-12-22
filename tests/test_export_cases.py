@@ -31,7 +31,7 @@ EXPECTED_HEADER = [
     "case_name", "pipe_material", "inner_radius_cm", "wall_thickness_cm", "detection_limit", "unit",
     "sample_days_count", "budget", "forecast_day", "sample_wait_hours",
     "fit_q05", "fit_q25", "fit_q50", "fit_q75", "fit_q95",
-    "forecast_low", "forecast_high", "status", "saved_at",
+    "forecast_low", "forecast_high", "status", "saved_at", "note",
 ]
 
 

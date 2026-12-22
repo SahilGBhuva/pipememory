@@ -315,12 +315,27 @@ def results_summary(result: dict) -> dict:
     return summary
 
 
-def make_case(scenario, inputs, options, results, version, build, saved_at=None) -> dict:
+CASE_NOTE_MAX = 120
+
+
+def _clean_note(raw, label="Note") -> str:
+    """One line of at most 120 characters; blank means no note."""
+    if raw is None:
+        return ""
+    if not isinstance(raw, str):
+        raise ValueError(f"{label} must be text of at most {CASE_NOTE_MAX} characters.")
+    note = raw.replace("\r\n", " ").replace("\r", " ").replace("\n", " ").strip()
+    if len(note) > CASE_NOTE_MAX:
+        raise ValueError(f"{label} must be at most {CASE_NOTE_MAX} characters.")
+    return note
+
+
+def make_case(scenario, inputs, options, results, version, build, saved_at=None, note=None) -> dict:
     clean_inputs, clean_options = validate_parts(scenario, inputs, options)
     summary = results_summary(results)
     if not isinstance(saved_at, str) or not saved_at.strip():
         saved_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {
+    case = {
         "format": CASE_FORMAT,
         "format_version": CASE_FORMAT_VERSION,
         "scenario": scenario,
@@ -331,10 +346,14 @@ def make_case(scenario, inputs, options, results, version, build, saved_at=None)
         "options": clean_options,
         "results": summary,
     }
+    note_text = _clean_note(note)
+    if note_text:
+        case["note"] = note_text
+    return case
 
 
-def save_text(scenario, inputs, options, results, version, build, saved_at=None) -> str:
-    case = make_case(scenario, inputs, options, results, version, build, saved_at=saved_at)
+def save_text(scenario, inputs, options, results, version, build, saved_at=None, note=None) -> str:
+    case = make_case(scenario, inputs, options, results, version, build, saved_at=saved_at, note=note)
     return json.dumps(case, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -386,6 +405,10 @@ def parse_case_text(text: str) -> dict:
     }
     if saved_at:
         out["saved_at"] = saved_at
+    if "note" in data and data.get("note") is not None:
+        note = _clean_note(data.get("note"))
+        if note:
+            out["note"] = note
     return out
 
 
@@ -393,7 +416,7 @@ CSV_COLUMNS = (
     "case_name", "pipe_material", "inner_radius_cm", "wall_thickness_cm", "detection_limit", "unit",
     "sample_days_count", "budget", "forecast_day", "sample_wait_hours",
     "fit_q05", "fit_q25", "fit_q50", "fit_q75", "fit_q95",
-    "forecast_low", "forecast_high", "status", "saved_at",
+    "forecast_low", "forecast_high", "status", "saved_at", "note",
 )
 
 
@@ -423,7 +446,7 @@ def _case_status(results: dict) -> str:
     return "pass"
 
 
-def _csv_row(name: str, case: dict, saved_at_fallback=None) -> dict:
+def _csv_row(name: str, case: dict, saved_at_fallback=None, note=None) -> dict:
     scenario = case["scenario"]
     inputs, results = case["inputs"], case["results"]
     qoi = results["qoi"]
@@ -472,6 +495,7 @@ def _csv_row(name: str, case: dict, saved_at_fallback=None) -> dict:
         detection_limit = sampled_dl[-1] if sampled_dl else None
     saved_at = case.get("saved_at") or saved_at_fallback or ""
     saved_at = str(saved_at).strip()[:64] if saved_at else ""
+    note_text = _clean_note(case.get("note") if note is None else note)
     return {
         "case_name": name,
         "pipe_material": material,
@@ -492,7 +516,13 @@ def _csv_row(name: str, case: dict, saved_at_fallback=None) -> dict:
         "forecast_high": _csv_num(quantiles.get("q95")),
         "status": _case_status(results),
         "saved_at": saved_at,
+        "note": note_text,
     }
+
+
+def case_summary_row(name: str, case: dict) -> dict:
+    """One export-style summary record for a freshly saved case."""
+    return _csv_row(_csv_name(name, 1), case)
 
 
 def export_cases_csv(entries) -> tuple[str, int, int]:
@@ -505,7 +535,7 @@ def export_cases_csv(entries) -> tuple[str, int, int]:
         try:
             name = _csv_name(entry.get("name"), index)
             case = parse_case_text(entry.get("text", ""))
-            rows.append(_csv_row(name, case, entry.get("saved_at")))
+            rows.append(_csv_row(name, case, entry.get("saved_at"), note=entry.get("note")))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError):
             skipped += 1
     buf = io.StringIO(newline="")
@@ -537,6 +567,7 @@ IMPORT_DEFAULTS = (
     ("forecast_high", "", "(empty)"),
     ("status", "unknown", "unknown"),
     ("saved_at", "", "(empty)"),
+    ("note", "", "(empty)"),
 )
 IMPORT_DEFAULT_VALUE = {col: value for col, value, _ in IMPORT_DEFAULTS}
 IMPORT_DEFAULT_TEXT = {col: text for col, _, text in IMPORT_DEFAULTS}
@@ -630,6 +661,10 @@ def _import_row(row: dict, data_index: int) -> dict:
     saved_at = _import_text(row.get("saved_at"))
     if len(saved_at) > 64:
         _fail("Saved time must be at most 64 characters.")
+    try:
+        note = _clean_note(row.get("note"))
+    except ValueError as exc:
+        _fail(str(exc))
     return {
         "case_name": name,
         "pipe_material": material,
@@ -650,6 +685,7 @@ def _import_row(row: dict, data_index: int) -> dict:
         "forecast_high": results["forecast_high"],
         "status": status,
         "saved_at": saved_at,
+        "note": note,
     }
 
 
@@ -797,7 +833,7 @@ def run_all_csv(rows) -> str:
     return buf.getvalue()
 
 
-def run_all_cases(entries, total=None) -> dict:
+def run_all_cases(entries, total=None, filtered=False) -> dict:
     """Check and rerun up to 20 saved case files, one after another.
 
     A bad file becomes one row with a short reason and never stops the run.
@@ -834,6 +870,8 @@ def run_all_cases(entries, total=None) -> dict:
     summary = f"{ran} {unit} run, {skipped} skipped"
     if limited:
         summary = f"Ran {RUN_ALL_LIMIT} of {listed}. {summary}"
+    elif filtered:
+        summary = f"Ran {len(batch)} of {listed}. {summary}"
     return {
         "rows": rows,
         "summary": summary,

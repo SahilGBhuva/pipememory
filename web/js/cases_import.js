@@ -2,6 +2,8 @@
 export const IMPORT_URL = "/api/cases/import";
 export const SAVED_CASES_KEY = "pm-saved-cases";
 export const SAVED_CASES_MAX = 500;
+export const SAVED_NOTE_MAX = 120;
+export const SAVED_SEARCH_EMPTY = "No case matches that.";
 export const IMPORT_NO_ROWS = "The file has no data rows.";
 
 export function importCasesLine(imported, skipped) {
@@ -53,6 +55,28 @@ export function writeSavedCases(storage, cases) {
   }
 }
 
+export function savedCaseNote(c) {
+  return String(c?.note ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, SAVED_NOTE_MAX);
+}
+
+export function cleanSavedNote(raw) {
+  return String(raw ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, SAVED_NOTE_MAX);
+}
+
+export function filterSavedCases(cases, query) {
+  const list = Array.isArray(cases) ? cases : [];
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q) return list.slice();
+  return list.filter((c) => (
+    String(c?.case_name ?? "").toLowerCase().includes(q)
+    || savedCaseNote(c).toLowerCase().includes(q)
+  ));
+}
+
+export function savedCasesCountLine(shown, total) {
+  return `Showing ${Number(shown) || 0} of ${Number(total) || 0} cases`;
+}
+
 export function filledColumnsLine(filled) {
   const items = (Array.isArray(filled) ? filled : [])
     .map((f) => ({ column: String(f?.column ?? "").trim(), value: String(f?.default ?? "") }))
@@ -69,7 +93,7 @@ export function skipLine(skip) {
   return name ? `${row} (${name}): ${reason}` : `${row}: ${reason}`;
 }
 
-// Plain lines for one saved case card. They show all 19 exported values, with "not recorded" for blanks.
+// Plain lines for one saved case card. They show all exported values, with "not recorded" for blanks.
 export function savedCaseLines(c) {
   const g = (k) => String(c?.[k] ?? "").trim();
   const or = (value, fallback = "not recorded") => (value === "" ? fallback : value);
@@ -85,14 +109,17 @@ export function savedCaseLines(c) {
 }
 
 // Import cases panel: read a CSV, keep the good rows in the saved-case list on this device,
-// show one summary line and the reason for each skipped row. Escape closes to the button.
+// search and note saved cases, and show one summary line plus skipped row reasons.
 export function wireImportCases({
   dialog, summary, note, filled, skipped, skippedWrap, savedList, savedCount, emptyNote,
+  searchInput, searchCount, clearButton, noMatch,
   closeButton, openButton, fileInput, storage, announce, notify, requestImport,
 }) {
   if (!dialog || !summary || !openButton || !fileInput) return null;
   let saved = readSavedCases(storage);
   let seq = 0;
+  let query = "";
+  let editingIndex = -1;
 
   function dialogOpen() {
     if (typeof dialog.open === "boolean") return dialog.open;
@@ -113,6 +140,7 @@ export function wireImportCases({
 
   function close() {
     seq++;
+    editingIndex = -1;
     if (typeof dialog.close === "function") {
       if (dialogOpen()) dialog.close();
     } else if (typeof dialog.removeAttribute === "function") {
@@ -134,22 +162,196 @@ export function wireImportCases({
     return el;
   }
 
+  function setAttr(el, name, value) {
+    if (typeof el.setAttribute === "function") el.setAttribute(name, value);
+    else el[name] = value;
+  }
+
+  function searchActive() {
+    return query.trim() !== "";
+  }
+
+  function currentListLine() {
+    const shown = filterSavedCases(saved, query).length;
+    if (searchActive() && shown === 0) return SAVED_SEARCH_EMPTY;
+    return savedCasesCountLine(shown, saved.length);
+  }
+
+  function announceList() {
+    if (typeof announce === "function") announce(currentListLine());
+  }
+
+  function persistSaved() {
+    writeSavedCases(storage, saved);
+  }
+
+  function renderEditor(doc, c, origIndex) {
+    const form = doc.createElement("form");
+    form.className = "case-note-edit";
+    form.setAttribute?.("novalidate", "");
+    const label = doc.createElement("label");
+    label.textContent = "Note (optional)";
+    label.setAttribute?.("for", "case-note-edit-input");
+    const input = doc.createElement("input");
+    input.type = "text";
+    setAttr(input, "id", "case-note-edit-input");
+    input.name = "note";
+    setAttr(input, "maxlength", String(SAVED_NOTE_MAX));
+    setAttr(input, "autocomplete", "off");
+    input.value = savedCaseNote(c);
+    const saveBtn = doc.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn primary import-case-note-save";
+    saveBtn.textContent = "Save note";
+    saveBtn.setAttribute?.("id", "case-note-edit-save");
+    const cancelBtn = doc.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn import-case-note-cancel";
+    cancelBtn.textContent = "Cancel";
+    cancelBtn.setAttribute?.("id", "case-note-edit-cancel");
+
+    function finishSave() {
+      const value = cleanSavedNote(input.value);
+      const current = saved[origIndex];
+      if (!current) return;
+      saved = saved.map((item, i) => (i === origIndex ? { ...item, note: value } : item));
+      persistSaved();
+      editingIndex = -1;
+      renderSaved();
+      announceList();
+    }
+
+    function finishCancel() {
+      editingIndex = -1;
+      renderSaved();
+    }
+
+    input.addEventListener("keydown", (e) => {
+      if (e && e.key === "Enter") {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        finishSave();
+      } else if (e && e.key === "Escape") {
+        if (typeof e.preventDefault === "function") e.preventDefault();
+        if (typeof e.stopPropagation === "function") e.stopPropagation();
+        finishCancel();
+      }
+    });
+    form.addEventListener("submit", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      finishSave();
+    });
+    saveBtn.addEventListener("click", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      finishSave();
+    });
+    cancelBtn.addEventListener("click", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      finishCancel();
+    });
+
+    form.appendChild(label);
+    form.appendChild(input);
+    form.appendChild(saveBtn);
+    form.appendChild(cancelBtn);
+    return { form, input };
+  }
+
   function renderSaved() {
     if (savedCount) savedCount.textContent = String(saved.length);
-    if (emptyNote) emptyNote.hidden = saved.length > 0;
+    const shown = filterSavedCases(saved, query);
+    const searching = searchActive();
+    if (emptyNote) emptyNote.hidden = saved.length > 0 || searching;
+    if (searchCount) searchCount.textContent = savedCasesCountLine(shown.length, saved.length);
+    if (noMatch) {
+      noMatch.textContent = SAVED_SEARCH_EMPTY;
+      noMatch.hidden = !(searching && shown.length === 0);
+    }
     if (!savedList) return;
     clearNode(savedList);
     const doc = savedList.ownerDocument || dialog.ownerDocument;
     if (!doc || typeof doc.createElement !== "function" || typeof savedList.appendChild !== "function") return;
-    for (const c of saved) {
+    for (const c of shown) {
+      const origIndex = saved.indexOf(c);
       const li = doc.createElement("li");
       li.className = "import-case";
       const lines = savedCaseLines(c);
-      for (let i = 0; i < lines.length; i++) {
-        li.appendChild(makeItem(doc, i === 0 ? "strong" : "span", i === 0 ? "import-case-name" : "import-case-line", lines[i]));
+      li.appendChild(makeItem(doc, "strong", "import-case-name", lines[0]));
+      const caseNote = savedCaseNote(c);
+      if (caseNote) {
+        li.appendChild(makeItem(doc, "span", "import-case-note", caseNote));
+      }
+      for (let i = 1; i < lines.length; i++) {
+        li.appendChild(makeItem(doc, "span", "import-case-line", lines[i]));
+      }
+      if (origIndex === editingIndex) {
+        const editor = renderEditor(doc, c, origIndex);
+        li.appendChild(editor.form);
+      } else {
+        const editBtn = doc.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn import-case-edit";
+        editBtn.textContent = "EDIT NOTE";
+        editBtn.setAttribute("aria-label", "EDIT NOTE");
+        editBtn.addEventListener("click", (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+          editingIndex = origIndex;
+          renderSaved();
+          if (savedList.querySelector) {
+            const input = savedList.querySelector("#case-note-edit-input");
+            if (input && typeof input.focus === "function") input.focus();
+          }
+        });
+        li.appendChild(editBtn);
       }
       savedList.appendChild(li);
     }
+  }
+
+  function addSavedCase(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record)) return null;
+    const clean = {
+      ...record,
+      case_name: String(record.case_name ?? "").trim(),
+      saved_at: String(record.saved_at ?? "").trim(),
+      note: cleanSavedNote(record.note),
+    };
+    if (typeof record.case_text === "string") clean.case_text = record.case_text;
+    else delete clean.case_text;
+    const key = caseKey(clean);
+    const at = saved.findIndex((c) => caseKey(c) === key);
+    if (at >= 0 && saved[at].note === clean.note && saved[at].case_text === clean.case_text) {
+      saved = saved.map((c, i) => (i === at ? clean : c));
+    } else {
+      saved = saved.concat(clean).slice(-SAVED_CASES_MAX);
+    }
+    persistSaved();
+    renderSaved();
+    return clean;
+  }
+
+  function editSavedNote(index, raw) {
+    if (!Number.isInteger(index) || index < 0 || index >= saved.length) return null;
+    const value = cleanSavedNote(raw);
+    saved = saved.map((c, i) => (i === index ? { ...c, note: value } : c));
+    persistSaved();
+    renderSaved();
+    return saved[index];
+  }
+
+  function runEntries() {
+    if (!searchActive()) return null;
+    return filterSavedCases(saved, query).map((c) => ({
+      name: String(c?.case_name ?? ""),
+      text: String(c?.case_text ?? ""),
+    }));
+  }
+
+  function setQuery(next, { announceChange = true } = {}) {
+    query = String(next ?? "");
+    editingIndex = -1;
+    if (searchInput) searchInput.value = query;
+    renderSaved();
+    if (announceChange) announceList();
   }
 
   function showResult(result, errMsg) {
@@ -202,6 +404,18 @@ export function wireImportCases({
     return { saved: saved.slice(), result };
   }
 
+  if (searchInput) {
+    const onSearch = () => setQuery(String(searchInput.value ?? ""), { announceChange: true });
+    searchInput.addEventListener("input", onSearch);
+    searchInput.addEventListener("search", onSearch);
+  }
+  if (clearButton) {
+    clearButton.addEventListener("click", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      setQuery("", { announceChange: true });
+    });
+  }
+
   openButton.addEventListener("click", (e) => {
     if (e && typeof e.preventDefault === "function") e.preventDefault();
     try { fileInput.value = ""; } catch {}
@@ -240,5 +454,16 @@ export function wireImportCases({
   });
 
   renderSaved();
-  return { open: openDialog, close, importText: runImport, saved: () => saved.slice(), currentSummary: () => summary.textContent };
+  return {
+    open: openDialog, close, importText: runImport,
+    saved: () => saved.slice(),
+    query: () => query,
+    filtered: () => filterSavedCases(saved, query).slice(),
+    currentListLine,
+    addSavedCase,
+    editNote: editSavedNote,
+    runEntries,
+    setQuery,
+    currentSummary: () => summary.textContent,
+  };
 }

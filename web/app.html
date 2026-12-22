@@ -192,6 +192,9 @@
     <h3 id="case-save-h">Save case</h3>
     <label for="case-filename">File name</label>
     <input type="text" id="case-filename" name="filename" maxlength="80" spellcheck="false" autocomplete="off">
+    <label for="case-note-input">Note (optional)</label>
+    <input type="text" id="case-note-input" name="note" maxlength="120" spellcheck="false" autocomplete="off" aria-describedby="case-note-hint">
+    <p class="small" id="case-note-hint">Up to 120 characters. Shown in the saved cases list and exported with saved cases.</p>
     <p class="small">One plain text file. It holds the scenario, every input, every option that was on, the results, the version and the build ID. Send it to another lab; they use Open case.</p>
     <div class="case-dlg-row"><button type="button" class="btn" id="case-save-cancel">Cancel</button><button type="submit" class="btn primary" id="case-save-ok">Save file</button></div>
   </form>
@@ -289,7 +292,16 @@
       <ul class="import-list" id="cases-import-skipped"></ul>
     </div>
     <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
+    <div class="saved-search" role="search" aria-label="Search saved cases">
+      <label for="cases-search">Search saved cases</label>
+      <div class="saved-search-row">
+        <input type="search" id="cases-search" name="cases-search" maxlength="200" placeholder="Case name or note" autocomplete="off" spellcheck="false">
+        <button class="btn" id="cases-search-clear" type="button">Clear</button>
+      </div>
+      <p class="small saved-search-count" id="cases-search-count">Showing 0 of 0 cases</p>
+    </div>
     <p class="small import-note" id="cases-import-empty" hidden>No saved cases on this device yet.</p>
+    <p class="small import-note" id="cases-search-empty" hidden>No case matches that.</p>
     <ul class="import-list import-saved-list" id="cases-saved-list"></ul>
   </div>
 </dialog>
