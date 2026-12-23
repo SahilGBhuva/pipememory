@@ -177,6 +177,9 @@ function storePendingFieldCheck(name, check, parsed = null, error = null, column
     forecast_day: parsed && check && check.ok ? parsed.forecast_day : null,
     error, columns: columns || (S.field.file && S.field.file.columns) || null,
     limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L",
+    has_own_limits: parsed && parsed.has_own_limits === true,
+    own_limit_min: parsed ? parsed.own_limit_min : null,
+    own_limit_max: parsed ? parsed.own_limit_max : null,
   });
   if (record) writeDataCheck(lastRunStorage(), record);
   return record;
@@ -706,6 +709,14 @@ function fieldLimitProblem(n, raw, unit = S.field.limitUnit) {
   return "";
 }
 function fieldLimitsValueText() {
+  const file = S.field && S.field.file;
+  const hasOwn = !!(file && (file.has_own_limits || file.file_has_own_limits || (file.check && file.check.has_own_limits)));
+  if (hasOwn) {
+    const min = file.own_limit_min != null ? file.own_limit_min : (file.check && file.check.own_limit_min);
+    const max = file.own_limit_max != null ? file.own_limit_max : (file.check && file.check.own_limit_max);
+    if (min != null && max != null) return `This file has its own detection limits. ${fieldLimitDisplay(min, "ug/L")} to ${fieldLimitDisplay(max, "ug/L")} µg/L`;
+    return "This file has its own detection limits.";
+  }
   const obs = S.field.obs || [], u = fieldLimitUnitLabel(S.field.limitUnit);
   const groups = new Map();
   obs.forEach((o, i) => {
@@ -1198,6 +1209,9 @@ function renderCh2() {
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns, problems: [], problemRows: [] };
+      S.field.file.has_own_limits = !!(parsed.has_own_limits || check.has_own_limits);
+      S.field.file.own_limit_min = parsed.own_limit_min != null ? parsed.own_limit_min : check.own_limit_min;
+      S.field.file.own_limit_max = parsed.own_limit_max != null ? parsed.own_limit_max : check.own_limit_max;
       S.caseFileName = null;
       if (prevWasExample) clearFieldResultForDataChange();
       storePendingFieldCheck(f.name, check, { ...parsed, warnings }, null, columns);
@@ -1278,6 +1292,9 @@ function renderCh2() {
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns };
+      S.field.file.has_own_limits = !!(parsed.has_own_limits || check.has_own_limits);
+      S.field.file.own_limit_min = parsed.own_limit_min != null ? parsed.own_limit_min : check.own_limit_min;
+      S.field.file.own_limit_max = parsed.own_limit_max != null ? parsed.own_limit_max : check.own_limit_max;
       S.caseFileName = null;
       const mapped = assignProblemTableIndexes(scan.problems, scan.rows, S.field.obs, false);
       S.field.file.problems = mapped.problems;
@@ -2558,6 +2575,9 @@ function restorePendingDataCheck() {
   if (rec.forecast_day != null) S.field.forecastDay = String(rec.forecast_day);
   S.field.limitUnit = rec.limit_unit === "mg/L" ? "mg/L" : "ug/L";
   S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [], columns: rec.columns || { day: "day", value: "value" } };
+  S.field.file.has_own_limits = !!(rec.has_own_limits || check.has_own_limits);
+  S.field.file.own_limit_min = rec.own_limit_min != null ? rec.own_limit_min : check.own_limit_min;
+  S.field.file.own_limit_max = rec.own_limit_max != null ? rec.own_limit_max : check.own_limit_max;
   if (rec.error) S.field.file.error = rec.error;
   if (!rec.error) S.field.file.startLine = warningAnnouncement(rec.name, S.field.file.warnings);
   resetFieldRowUndo();

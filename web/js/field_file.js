@@ -369,6 +369,11 @@ function cleanCheck(check, name) {
     if (check.cut === true) out.cut = true;
     const total = Number(check.rows_in_file);
     if (check.rows_in_file != null && Number.isInteger(total) && total > n) out.rows_in_file = total;
+    if (check.has_own_limits === true) out.has_own_limits = true;
+    const ownMin = Number(check.own_limit_min);
+    if (check.own_limit_min != null && Number.isFinite(ownMin)) out.own_limit_min = ownMin;
+    const ownMax = Number(check.own_limit_max);
+    if (check.own_limit_max != null && Number.isFinite(ownMax)) out.own_limit_max = ownMax;
     return out;
   }
   if (check.ok === false) {
@@ -529,7 +534,8 @@ function cleanObservation(o) {
 
 // Pending schema for a chosen Field data file. It keeps only the preview and parsed
 // rows needed after a refresh; the raw uploaded file text is never stored.
-export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null, columns = null, limit_unit = null } = {}) {
+export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null, columns = null, limit_unit = null,
+  has_own_limits = null, own_limit_min = null, own_limit_max = null } = {}) {
   const c = cleanCheck(check, name);
   if (!c) return null;
   const cleanWarnings = Array.isArray(warnings)
@@ -545,7 +551,7 @@ export function pendingDataCheckRecord({ name, check, warnings = [], observation
   }
   const day = forecast_day == null || forecast_day === "" ? null : Number(forecast_day);
   const cleanDay = day != null && Number.isFinite(day) ? day : null;
-  return {
+  const rec = {
     tool: DATA_CHECK_TOOL,
     version: DATA_CHECK_VERSION,
     name: c.name,
@@ -557,6 +563,16 @@ export function pendingDataCheckRecord({ name, check, warnings = [], observation
     limit_unit: limit_unit === "mg/L" ? "mg/L" : "ug/L",
     error: typeof error === "string" && error.trim() ? error.trim().slice(0, 300) : null,
   };
+  const ownHas = has_own_limits === true || (check && check.has_own_limits === true);
+  // accept top-level own limits passed via has_own_limits param only; check top-level not available here
+  if (ownHas) {
+    rec.has_own_limits = true;
+    const mn = own_limit_min != null ? own_limit_min : null;
+    const mx = own_limit_max != null ? own_limit_max : null;
+    if (mn != null) rec.own_limit_min = Number(mn);
+    if (mx != null) rec.own_limit_max = Number(mx);
+  }
+  return rec;
 }
 
 export function writeDataCheck(storage, record) {

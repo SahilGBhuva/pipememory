@@ -229,6 +229,11 @@ class MethodsNoteReq(BaseModel):
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False
     limit_unit: str | None = Field(default=None, max_length=8)
+    limit_source: str | None = Field(default=None, max_length=8)
+    detection_limit_source: str | None = Field(default=None, max_length=8)
+    rows_with_own_limit: int | None = Field(default=None, ge=0, le=10_000_000)
+    own_limit_count: int | None = Field(default=None, ge=0, le=10_000_000)
+    has_own_limits: bool | None = None
 
 
 class CaseSaveReq(BaseModel):
@@ -603,7 +608,11 @@ def methods_note(req: MethodsNoteReq):
     return {"text": _guard(S.methods_note_text, req.state, data_file=req.data_file, sample=req.sample,
                                rows_read=req.rows_read, read_seconds=req.read_seconds,
                                rows_in_file=req.rows_in_file, truncated=req.truncated,
-                               limit_unit=req.limit_unit)}
+                               limit_unit=req.limit_unit, limit_source=req.limit_source,
+                               detection_limit_source=req.detection_limit_source,
+                               rows_with_own_limit=req.rows_with_own_limit,
+                               own_limit_count=req.own_limit_count,
+                               has_own_limits=req.has_own_limits)}
 
 
 @app.post("/api/compare")

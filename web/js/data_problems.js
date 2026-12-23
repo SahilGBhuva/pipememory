@@ -15,11 +15,12 @@ export const PROBLEM_VALUE_NOT_NUMBER = "Value is not a number.";
 export const PROBLEM_NEGATIVE_VALUE = "Negative value.";
 export const PROBLEM_TIME_ORDER = "Time is not later than the one above.";
 export const PROBLEM_FILE_TOO_SHORT = "File is too short to use.";
+export const PROBLEM_NO_DETECTION_LIMIT = "no detection limit. Using the field limit.";
 
 export const FIELD_DAY_ALIASES = ["day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start"];
 export const FIELD_VALUE_ALIASES = ["value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l"];
 const FIELD_HOURS_ALIASES = ["stagnation_hours", "hours", "stand_hours"];
-const FIELD_DL_ALIASES = ["detection_limit", "dl"];
+const FIELD_DL_ALIASES = ["detection_limit", "dl", "reporting_limit"];
 const FIELD_MAX_ROWS = 20000;
 const FIELD_DL_DEFAULT = 0.5;
 const FIELD_SOLUBILITY = 1790000;
@@ -91,9 +92,15 @@ export function problemsFromFieldRows(rows) {
     const rowNo = Number.isInteger(Number(row.row)) && Number(row.row) > 0 ? Math.trunc(Number(row.row)) : index + 1;
     const timeText = String(row.time ?? "").trim();
     const valueText = String(row.value ?? "").trim();
+    const rawDl = row.dl !== undefined ? row.dl : (row.detection_limit !== undefined ? row.detection_limit : row.dl_text);
+    const hasDlColumn = rawDl !== undefined;
+    const dlText = String(rawDl ?? "").trim();
     const info = inspectRowValues(timeText, valueText);
     if (info.timeNum !== null && prevTime !== null && info.timeNum <= prevTime + 1e-9) {
       info.issues.push(PROBLEM_TIME_ORDER);
+    }
+    if (hasDlColumn && (dlText === "" || decimalNumber(dlText) === 0)) {
+      info.issues.push(`Row ${rowNo}: no detection limit. Using the field limit.`);
     }
     prevTime = info.timeNum;
     const tableIndex = Number.isInteger(row.tableIndex) ? row.tableIndex : null;
@@ -142,14 +149,14 @@ export function scanFieldProblems(text) {
     const time = cell(dayIdx);
     const value = cell(valueIdx);
     const hoursText = cell(hoursIdx);
-    const dlText = cell(dlIdx);
+    const dlText = dlIdx >= 0 ? cell(dlIdx) : undefined;
     const info = inspectRowValues(time, value);
     let hours = decimalNumber(hoursText);
     if (hours === null || !(hours > 0 && hours <= 720)) hours = 72;
     let dl = decimalNumber(dlText);
     if (dl === null || !(dl > 0 && dl <= FIELD_SOLUBILITY)) dl = info.lt != null ? info.lt : FIELD_DL_DEFAULT;
     else if (info.lt != null) dl = info.lt;
-    rows.push({ row: index + 1, time, value, tableIndex: null });
+    rows.push({ row: index + 1, time, value, dl: dlText, tableIndex: null });
     drafts.push({
       t_start: info.timeNum === null ? time : info.timeNum,
       tau: Math.round((hours / 24) * 1e6) / 1e6,

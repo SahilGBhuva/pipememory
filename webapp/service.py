@@ -1876,7 +1876,8 @@ def _methods_limit_line(state: dict, limit_unit=None) -> str | None:
 
 def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False,
                       rows_read=None, read_seconds=None, rows_in_file=None, truncated: bool = False,
-                      limit_unit=None) -> str:
+                      limit_unit=None, limit_source=None, detection_limit_source=None,
+                      rows_with_own_limit=None, own_limit_count=None, has_own_limits=None) -> str:
     """One plain paragraph for a lab notebook, built from the result that ran.
 
     It names only the data source, file name and options that were actually used.
@@ -1947,6 +1948,16 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
         limit_line = _methods_limit_line(state, limit_unit)
         if limit_line:
             parts.append(limit_line)
+        src = detection_limit_source or limit_source
+        count_val = rows_with_own_limit if rows_with_own_limit is not None else own_limit_count
+        if src == "field" or has_own_limits is False:
+            parts.append("Detection limit: field limit on all sampled rows.")
+        elif src == "file" or has_own_limits is True or (count_val is not None and int(count_val) > 0):
+            try:
+                c = int(count_val) if count_val is not None else 0
+            except (TypeError, ValueError):
+                c = 0
+            parts.append(f"Detection limit: {c} of {points} sampled rows had their own limit.")
     day = _methods_day(state)
     if day is not None:
         parts.append(f"Forecast day: day {_field_data_num(day)}.")
@@ -2331,7 +2342,7 @@ def field_data_warnings(rows) -> list[str]:
 FIELD_FILE_DAY_COLUMNS = ("day", "sample_day", "sample_day_days", "flush_day", "t_start_days", "t_start")
 FIELD_FILE_VALUE_COLUMNS = ("value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l")
 FIELD_FILE_HOURS_COLUMNS = ("stagnation_hours", "hours", "stand_hours")
-FIELD_FILE_DL_COLUMNS = ("detection_limit", "dl")
+FIELD_FILE_DL_COLUMNS = ("detection_limit", "dl", "reporting_limit")
 
 
 def parse_field_csv(text: str) -> dict:
@@ -2426,7 +2437,8 @@ def parse_field_csv(text: str) -> dict:
                 raise ValueError(f"Line {line_no}: value {value:g} µg/L is above the solubility of benzene in water "
                                  f"(about {BENZENE_SOLUBILITY_UGL:g} µg/L). Check the units.")
         dl_text = cell(dl_col) if dl_col else ""
-        if dl_text == "":
+        own_limit = False
+        if dl_col is None or dl_text == "" or (dl_text.replace(".", "", 1).lstrip("-").isdigit() and float(dl_text) == 0):
             dl = lt if lt is not None else FIELD_DL_UGL
         else:
             try:
@@ -2437,11 +2449,17 @@ def parse_field_csv(text: str) -> dict:
                 raise ValueError(f"Line {line_no}: detection_limit must be a positive number within the benzene range.")
             if lt is not None and abs(lt - dl) > 1e-9 * max(1.0, dl):
                 raise ValueError(f"Line {line_no}: the non-detect {value_text!r} disagrees with detection_limit {dl:g}.")
+            own_limit = True
         raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no,
-                             day_text=day_text, value_text=value_text))
+                             day_text=day_text, value_text=value_text, own_limit=own_limit))
     if not raw_rows:
         raise ValueError("The field data file has a header but no measurements.")
 
+    own_limits = [float(r["dl"]) for r in raw_rows if r.get("own_limit")]
+    has_own_limits = dl_col is not None
+    own_limit_count = len(own_limits)
+    own_limit_min = min(own_limits) if own_limits else None
+    own_limit_max = max(own_limits) if own_limits else None
     preview_rows = [dict(day=_field_data_num(r["day"]), value=r["value_text"] or "ND")
                     for r in raw_rows[:5]]
     data_check = dict(ok=True, rows_read=len(raw_rows), first_day=_field_data_num(raw_rows[0]["day"]),
@@ -2466,7 +2484,12 @@ def parse_field_csv(text: str) -> dict:
     return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
                 n_used=len(observations), forecast_day=forecast_day, data_check=data_check,
                 rows_in_file=rows_in_file, truncated=truncated,
-                read_seconds=round(time.perf_counter() - t0, 6))
+                read_seconds=round(time.perf_counter() - t0, 6),
+                has_own_limits=has_own_limits, own_limit_count=own_limit_count,
+                own_limit_min=own_limit_min, own_limit_max=own_limit_max,
+                detection_limit_source="file" if has_own_limits else "field",
+                rows_with_own_limit=own_limit_count,
+                file_has_own_limits=has_own_limits)
 
 
 def parse_field_xlsx(data: bytes) -> dict:
