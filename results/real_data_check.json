@@ -657,6 +657,6 @@
     }
   ],
   "runtime_s": 6.06,
-  "test_result": ".venv/bin/python -m pytest -q -> 322 passed, 2 xfailed, 1 warning (87.32 s)",
-  "js_check": "node --check web/js/*.js -> passed (app.js and cinema.js)"
+  "test_result": ".venv/bin/python -m pytest -q -> 557 passed, 2 xfailed, 1 warning (226.90 s)",
+  "js_check": "node --check web/js/*.js -> passed (30 files: a11y.js, app.js, cases_all.js, cases_import.js, cases_run.js, check_copy.js, cinema.js, colormap.js, data_problems.js, display_options.js, example_data.js, field_file.js, first_run.js, glossary.js, history_filter.js, landing.js, last_run.js, limits.js, methods_note.js, pipe3d.js, report_file.js, result_chart.js, result_help.js, run_compare.js, run_status.js, sample_case.js, selfcheck.js, setup_store.js, wait_check.js, whats_new.js)"
 }

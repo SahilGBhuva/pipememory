@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
+import subprocess
 import sys
 import time
 from copy import copy
@@ -42,9 +45,75 @@ OUT_JSON = ROOT / "results" / "real_data_check.json"
 OUT_MD = ROOT / "results" / "real_data_check.md"
 WALL_RANGE = S.MEASURED_RANGE["wall_cm"]  # measured lab pipes behind the model: 0.160-0.337 cm
 
-# Full-suite / JS results are inserted after the checks run; updated by the final report generation.
-TEST_RESULT = ".venv/bin/python -m pytest -q -> 322 passed, 2 xfailed, 1 warning (87.32 s)"
-JS_RESULT = "node --check web/js/*.js -> passed (app.js and cinema.js)"
+PYTEST_TIMEOUT_S = 900
+JS_CHECK_TIMEOUT_S = 30
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _pytest_summary(text: str):
+    """Return (counts, seconds) from the last pytest summary line, or None."""
+    lines = [ANSI_RE.sub("", line).strip() for line in text.splitlines() if line.strip()]
+    for line in reversed(lines):
+        clean = line.strip("= ").strip()
+        match = re.search(r"^(?P<counts>.+?)\s+in\s+(?P<secs>\d+(?:\.\d+)?)s(?:\s+\([^)]*\))?$", clean)
+        if match and re.search(
+            r"\b(?:passed|failed|errors?|skipped|xfailed|xpassed|warnings?)\b", match.group("counts")
+        ):
+            return match.group("counts").strip(), float(match.group("secs"))
+    return None
+
+
+def run_test_check(root: Path = ROOT, python_exe: str | None = None) -> str:
+    """Run the full test suite and report its real counts, or Not run."""
+    root = Path(root)
+    venv = root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    exe = Path(python_exe) if python_exe else (venv if venv.exists() else Path(sys.executable))
+    if not exe.is_absolute():
+        exe = root / exe
+    try:
+        shown = exe.relative_to(root).as_posix()
+    except ValueError:
+        try:
+            shown = exe.resolve().relative_to(root.resolve()).as_posix()
+        except ValueError:
+            shown = str(exe)
+    label = f"{shown} -m pytest -q"
+    try:
+        proc = subprocess.run(
+            [str(exe), "-m", "pytest", "-q"], cwd=str(root), capture_output=True, text=True,
+            timeout=PYTEST_TIMEOUT_S,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "Not run"
+    parsed = _pytest_summary((proc.stdout or "") + "\n" + (proc.stderr or ""))
+    if not parsed:
+        return "Not run"
+    counts, secs = parsed
+    return f"{label} -> {counts} ({secs:.2f} s)"
+
+
+def run_js_check(root: Path = ROOT, node_exe: str = "node") -> str:
+    """Check every web/js file with node --check and report the real file scope, or Not run."""
+    root = Path(root)
+    files = sorted((root / "web" / "js").glob("*.js"))
+    label = "node --check web/js/*.js"
+    if not files:
+        return "Not run"
+    try:
+        for path in files:
+            rel = path.relative_to(root).as_posix()
+            proc = subprocess.run(
+                [node_exe, "--check", rel], cwd=str(root), capture_output=True, text=True,
+                timeout=JS_CHECK_TIMEOUT_S,
+            )
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+                first = detail[0] if detail else f"exit {proc.returncode}"
+                return f"{label} -> failed ({rel}: {first})"
+    except (OSError, subprocess.SubprocessError):
+        return "Not run"
+    names = ", ".join(path.name for path in files)
+    return f"{label} -> passed ({len(files)} files: {names})"
 
 BEFORE_FIX = dict(
     source="results/real_data_check.md at commit 0ea968e (before the three safety fixes)",
@@ -358,8 +427,8 @@ def run() -> dict:
     )
     res["cases"] = [case_a, case_b]
     res["runtime_s"] = _r(time.perf_counter() - t_all, 3)
-    res["test_result"] = TEST_RESULT
-    res["js_check"] = JS_RESULT
+    res["test_result"] = run_test_check()
+    res["js_check"] = run_js_check()
     return res
 
 

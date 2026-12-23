@@ -9,7 +9,7 @@ import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
-import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, CASE_FILE_NO_TEXT, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
+import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, CASE_FILE_NO_TEXT, SAVED_CASES_STORE_FAIL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { wireAllCases } from "./cases_all.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
@@ -341,7 +341,7 @@ function startFreshCustom() {
   pause();
   S.hist = 0; S.frames = null;
   resetCustomFields(C);
-  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null; S.caseFileName = null;
   caseNote("", false);
   renderCh2(); renderEmptyCustom();
   announce(SETUP_START_FRESH_TEXT);
@@ -1138,7 +1138,7 @@ function renderCh2() {
       return refresh(null, line ? { startLine: line } : {});
     };
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { resetFieldRowUndo(); S.field.dataChanged = false; S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.limitUnit = "ug/L"; S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
+    $("#reset-obs").onclick = () => { resetFieldRowUndo(); S.field.dataChanged = false; S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.limitUnit = "ug/L"; S.field.file = null; S.caseFileName = null; clearDataCheck(lastRunStorage()); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
@@ -1211,6 +1211,7 @@ function renderCh2() {
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns };
+      S.caseFileName = null;
       const mapped = assignProblemTableIndexes(scan.problems, scan.rows, S.field.obs, false);
       S.field.file.problems = mapped.problems;
       S.field.file.problemRows = mapped.rows;
@@ -1783,7 +1784,7 @@ async function trySampleCase() {
     switchToCustom: async () => {
       if (S.mode !== "custom") await setMode("custom");
       pause(); S.hist = 0; S.frames = null;
-      setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+      setupRestored = false; setupLoadedOnce = true; S.caseBuild = null; S.caseFileName = null;
       caseNote("", false);
     },
     showFilled: () => { renderCh2(); renderEmptyCustom(); },
@@ -1795,7 +1796,7 @@ function resetSampleCase() {
   ++viewSeq;
   pause(); S.hist = 0; S.frames = null;
   resetCustomFields(C);
-  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null;
+  setupRestored = false; setupLoadedOnce = true; S.caseBuild = null; S.caseFileName = null;
   caseNote("", false);
   renderCh2(); renderEmptyCustom();
   announce(SAMPLE_RESET_TEXT);
@@ -1829,7 +1830,7 @@ async function loadEpaFig2bExample() {
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false; C.example = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
-  C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false; C.dataFile = null;
+  C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false; C.dataFile = null; S.caseFileName = null;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); renderCh5(); }
   renderCh2(); toast("EPA Fig2b lab data loaded (real measurements). Tick the confirmation, then Run.");
   const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
@@ -1841,7 +1842,7 @@ async function importCsvText(text, fileName = "") {
   catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); resultChart?.refresh(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
-  C.flushLogOk = false; C.err = null; C.sample = false; C.example = false; C.dataFile = fileName || null; setupRestored = false;
+  C.flushLogOk = false; C.err = null; C.sample = false; C.example = false; C.dataFile = fileName || null; setupRestored = false; S.caseFileName = null;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
   return true;
@@ -2539,16 +2540,19 @@ async function downloadCase(payload, rawName, rawNote = "") {
       note,
       case_text: typeof res.text === "string" ? res.text : "",
     };
+    let stored = true;
     if (importCases && typeof importCases.addSavedCase === "function") {
-      importCases.addSavedCase(record);
+      stored = !!importCases.addSavedCase(record);
     } else {
       const list = readSavedCases(customSetupStorage());
       const at = list.findIndex((c) => String(c?.case_name ?? "").trim() === record.case_name
         && String(c?.saved_at ?? "").trim() === record.saved_at);
       if (at >= 0 && list[at].note === record.note && list[at].case_text === record.case_text) list[at] = record;
       else list.push(record);
-      writeSavedCases(customSetupStorage(), list.slice(-500));
+      stored = writeSavedCases(customSetupStorage(), list.slice(-500));
+      if (!stored) { toast(SAVED_CASES_STORE_FAIL, true); announce(SAVED_CASES_STORE_FAIL); }
     }
+    if (!stored) return false;
     S.caseFileName = name;
     toast(`Case saved: ${name}`);
     return true;

@@ -603,7 +603,8 @@ def app_page():
 
 @app.get("/selfcheck")
 def selfcheck_page():
-    return FileResponse(WEB / "selfcheck.html")
+    html = (WEB / "selfcheck.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("__APP_VERSION__", S.APP_VERSION))
 
 
 @app.get("/docs/Using PipeMemory.md")

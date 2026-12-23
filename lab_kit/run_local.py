@@ -29,8 +29,22 @@ def port_is_free(port: int) -> bool:
             return False
 
 
+def _requested_port(warn: bool = True) -> int:
+    raw = os.environ.get("PIPEMEMORY_PORT", "8000")
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        if warn:
+            print(
+                "PIPEMEMORY_PORT must be a whole number from 1024 to 65535. "
+                "Using the default port 8000.",
+                flush=True,
+            )
+        return 8000
+
+
 def choose_port() -> int:
-    first = int(os.environ.get("PIPEMEMORY_PORT", "8000"))
+    first = _requested_port()
     candidates = [first] + [8010 + i for i in range(90)] + [8000 + i for i in range(1, 10)]
     for port in dict.fromkeys(candidates):
         if 1024 <= port <= 65535 and port_is_free(port):
@@ -94,7 +108,7 @@ def main() -> int:
     if not _has_runtime():
         _bootstrap()
     import uvicorn
-    requested_port = int(os.environ.get("PIPEMEMORY_PORT", "8000"))
+    requested_port = _requested_port(warn=False)
     port = choose_port()
     url = f"http://127.0.0.1:{port}/app"
     print("=" * 60)

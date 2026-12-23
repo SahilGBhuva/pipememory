@@ -24,6 +24,7 @@ export const CASE_FILE_NOT_CASE = "This is not a PipeMemory case file.";
 export const CASE_FILE_SAVE_FAIL = "The case file could not be saved. Try again.";
 export const CASE_FILE_OPEN_FAIL = "The case file could not be opened. Try again.";
 export const CASE_FILE_ADD_FAIL = "The case could not be added to the saved list. Try again.";
+export const SAVED_CASES_STORE_FAIL = "Browser storage failed. The case is still in memory and can be saved as a case file. Try again.";
 export const CASE_FILE_NO_TEXT = "This saved case has no rows or settings.";
 export const CASE_FILE_READ_FAIL = "The case file could not be read. Try again.";
 
@@ -367,7 +368,7 @@ export function wireImportCases({
   }
 
   function persistSaved() {
-    writeSavedCases(storage, saved);
+    return writeSavedCases(storage, saved);
   }
 
   function hideFileMessage() {
@@ -435,10 +436,11 @@ export function wireImportCases({
       const current = saved[origIndex];
       if (!current) return;
       saved = saved.map((item, i) => (i === origIndex ? { ...item, note: value } : item));
-      persistSaved();
+      const stored = persistSaved();
       editingIndex = -1;
       renderSaved();
-      announceList();
+      if (!stored) showFileMessage(SAVED_CASES_STORE_FAIL, true);
+      else announceList();
     }
 
     function finishCancel() {
@@ -634,11 +636,15 @@ export function wireImportCases({
     } else {
       saved = saved.concat(clean).slice(-SAVED_CASES_MAX);
     }
-    persistSaved();
+    const stored = persistSaved();
     pendingDeleteIndex = -1;
     confirmNode = null;
     deleteError = "";
     renderSaved();
+    if (!stored) {
+      showFileMessage(SAVED_CASES_STORE_FAIL, true);
+      return false;
+    }
     return clean;
   }
 
@@ -646,11 +652,15 @@ export function wireImportCases({
     if (!Number.isInteger(index) || index < 0 || index >= saved.length) return null;
     const value = cleanSavedNote(raw);
     saved = saved.map((c, i) => (i === index ? { ...c, note: value } : c));
-    persistSaved();
+    const stored = persistSaved();
     pendingDeleteIndex = -1;
     confirmNode = null;
     deleteError = "";
     renderSaved();
+    if (!stored) {
+      showFileMessage(SAVED_CASES_STORE_FAIL, true);
+      return false;
+    }
     return saved[index];
   }
 
@@ -837,7 +847,11 @@ export function wireImportCases({
     }
     if (my !== seq) return null;
     saved = mergeImportedCases(saved, result.cases);
-    writeSavedCases(storage, saved);
+    const stored = persistSaved();
+    if (!stored) {
+      showResult(result, SAVED_CASES_STORE_FAIL);
+      return { saved: saved.slice(), result };
+    }
     showResult(result, "");
     return { saved: saved.slice(), result };
   }

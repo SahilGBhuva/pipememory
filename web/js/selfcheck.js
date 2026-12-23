@@ -2,6 +2,8 @@ const $ = (s) => document.querySelector(s);
 
 async function runCheck() {
   const list = $("#sc-results"), fail = $("#sc-fail"), version = $("#sc-version");
+  const rawVersion = version?.dataset ? String(version.dataset.version || "").trim() : "";
+  const versionNo = rawVersion && !rawVersion.includes("__") ? rawVersion : "";
   try {
     const res = await fetch("/api/selfcheck", { cache: "no-store", headers: { Accept: "application/json" } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -27,8 +29,10 @@ async function runCheck() {
     li.textContent = "The check could not run. The answer could not be computed from this copy.";
     list.appendChild(li);
     fail.hidden = false;
-    fail.textContent = "This copy may be broken. Send back the app version and a screenshot of this page.";
-    version.textContent = "PIPEMEMORY";
+    fail.textContent = versionNo
+      ? `This copy may be broken. Send back the app version ${versionNo} and a screenshot of this page.`
+      : "This copy may be broken. Send back the app version and a screenshot of this page.";
+    version.textContent = versionNo ? `PIPEMEMORY version ${versionNo}` : "PIPEMEMORY";
   }
 }
 
