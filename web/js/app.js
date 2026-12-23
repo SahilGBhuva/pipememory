@@ -20,6 +20,7 @@ import { wireResultChart } from "./result_chart.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
+import { wireFirstRun } from "./first_run.js";
 import { wireRunStatus } from "./run_status.js";
 
 const $ = (s) => document.querySelector(s);
@@ -55,6 +56,7 @@ let lastRunBar = null;
 let resultChart = null;
 let reportFile = null;
 let displayOptions = null;
+let firstRun = null;
 let importCases = null;
 let allCases = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
@@ -119,6 +121,7 @@ function beginRun(mode) {
       run.cancelled = true;
       if (activeRun === run) activeRun = null;
       if (mode === "field") S.field.pending = false;
+      syncFirstRun();
       controller.abort();
     },
   });
@@ -139,6 +142,7 @@ function abortActiveRunSilently() {
   try { run.controller.abort(); } catch {}
   try { run.status.finish(); } catch {}
   if (run.mode === "field") S.field.pending = false;
+  syncFirstRun();
 }
 async function copyPlainText(text) {
   if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("Copy is not allowed in this browser.");
@@ -163,6 +167,67 @@ function storePendingFieldCheck(name, check, parsed = null, error = null, column
 }
 function resultChartStorage() { try { return window.localStorage; } catch { return null; } }
 function displayStorage() { try { return window.localStorage; } catch { return null; } }
+function firstRunStorage() { return displayStorage(); }
+function normalizeFieldRunObs(obs) {
+  return (Array.isArray(obs) ? obs : []).map((o) => ({
+    t_start: +(o && o.t_start), tau: +(o && o.tau),
+    value: o && o.value !== "" && o.value != null ? +o.value : null,
+    dl: o && o.dl !== "" && o.dl != null ? +o.dl : null,
+    sampled: !o || o.sampled !== false,
+    source: (o && o.source) || "user",
+  }));
+}
+function fieldRunInputs(inputs) {
+  return {
+    observations: normalizeFieldRunObs(inputs && inputs.observations),
+    geometry: inputs && inputs.geometry,
+    budget: +(inputs && inputs.budget),
+    objective: inputs && inputs.objective,
+    threshold: +(inputs && inputs.threshold),
+    forecast_stagnation_hours: +(inputs && inputs.forecast_stagnation_hours),
+    forecast_day: +(inputs && inputs.forecast_day),
+  };
+}
+function fieldRunMatchesCurrent() {
+  const f = S.field;
+  if (!f.res || f.pending || f.dataChanged) return false;
+  const snap = WAIT_CASES.get(f.res);
+  if (!snap || !snap.inputs) return true;
+  const now = fieldRunInputs({ observations: f.obs, geometry: f.geometry, budget: f.budget, objective: f.objective, threshold: f.threshold, forecast_stagnation_hours: f.waitHours, forecast_day: f.forecastDay });
+  try { return JSON.stringify(fieldRunInputs(snap.inputs)) === JSON.stringify(now); } catch { return true; }
+}
+function firstRunFieldState() {
+  return {
+    file: S.field.file, obs: S.field.obs, limitUnit: S.field.limitUnit,
+    dlRange: S.meta?.custom?.dl_range_ugL, res: S.field.res, pending: S.field.pending,
+    runCurrent: fieldRunMatchesCurrent(),
+  };
+}
+function syncFirstRun() { try { firstRun?.sync?.(); } catch {} }
+function focusFirstRunTarget(el) {
+  if (!el) return;
+  try { el.scrollIntoView?.({ block: "center" }); } catch {}
+  if (typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} } }
+}
+function goToFirstRunStep(stepId) {
+  if (S.mode !== "field") return;
+  if (stepId === "load") { focusFirstRunTarget($("#field-file-load")); return; }
+  if (stepId === "check") {
+    const el = $("#data-check") || $("#field-file-host");
+    if (!el) return;
+    if (!el.matches?.("button, a[href], input, select, textarea, [tabindex]")) el.setAttribute("tabindex", "-1");
+    focusFirstRunTarget(el);
+    return;
+  }
+  if (stepId === "limit") {
+    const el = $("#obs-tbody input[data-k='dl']") || $("#field-dl-unit");
+    if (!el) return;
+    focusFirstRunTarget(el);
+    if (el.tagName === "INPUT" && typeof el.select === "function") el.select();
+    return;
+  }
+  if (stepId === "run") focusFirstRunTarget($("#rerun"));
+}
 function customSetupLimits() { return S.meta?.custom?.limits || {}; }
 function customSetupMaterials() { return Object.keys(S.meta?.custom?.materials || {}); }
 function maybeSaveCustomSetup() {
@@ -598,6 +663,7 @@ function commitFieldDlEdit(row, idx, input) {
   if (note) { note.textContent = ""; note.hidden = true; }
   const val = document.getElementById("field-limits-value");
   if (val) val.textContent = fieldLimitsValueText();
+  syncFirstRun();
 }
 function clearFieldRowUndoTimer() {
   if (fieldRowUndoTimer != null) { try { clearTimeout(fieldRowUndoTimer); } catch {} fieldRowUndoTimer = null; }
@@ -701,6 +767,7 @@ function clearFieldResultForDataChange() {
   clearLastRun(lastRunStorage());
   lastRunBar?.hide?.();
   renderFieldDataChangedState();
+  syncFirstRun();
 }
 function undoFieldAddedRow() {
   const entry = fieldRowUndo;
@@ -1127,6 +1194,7 @@ function renderCh2() {
     });
     body.querySelector("#field-add-cancel")?.addEventListener("click", () => closeAddForm(true));
   }
+  syncFirstRun();
 }
 
 // ------------------------------------------------------------------ custom investigation (user data)
@@ -2507,6 +2575,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
   $("#mode-custom").setAttribute("aria-pressed", S.mode === "custom");
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = S.mode;
+  syncFirstRun();
   try { const u = new URL(location.href); if (S.mode === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (fromLastRun) caseNote("", false);
   else {
@@ -2751,6 +2820,29 @@ reportFile = wireReportFile({
   notify: (line, isError) => toast(line, isError),
 });
 
+// Your first run: local self-ticking Field guide, hidden on request and separate from display options.
+firstRun = wireFirstRun({
+  section: $("#first-run"),
+  countLine: $("#first-run-count"),
+  doneLine: $("#first-run-done"),
+  hideButton: $("#first-run-hide"),
+  toggleButton: $("#first-run-toggle"),
+  showLink: $("#first-run-show"),
+  dialog: $("#help-dlg"),
+  storage: firstRunStorage(),
+  hasSavedCases: readSavedCases(firstRunStorage()).length > 0,
+  getState: firstRunFieldState,
+  getMode: () => S.mode,
+  onGo: goToFirstRunStep,
+  onReveal: async () => { if (S.mode !== "field") await setMode("field"); },
+  closeHelp: () => closeHelp(),
+  onHide: () => {
+    const el = $("#field-file-load") || $("#ch-2");
+    try { el?.focus?.({ preventScroll: true }); } catch {}
+  },
+  announce,
+});
+
 // Display options: screen-only larger text and high contrast, remembered locally.
 displayOptions = wireDisplayOptions({
   root: $("#display-prefs"),
@@ -2811,6 +2903,7 @@ async function refresh(seq = null, opts = {}) {
       res = await api("/api/epa/analyze", { sheet: S.epa.sheet, observed_days: S.epa.observed, budget: S.epa.budget, reveal_target: S.epa.revealTarget, slow_path: !!S.slowPath });
     } else {
       S.field.pending = true;
+      syncFirstRun();
       res = await api("/api/field/analyze", { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath }, { signal: run.controller.signal });
       if (run.cancelled) return false;
     }
@@ -2822,6 +2915,7 @@ async function refresh(seq = null, opts = {}) {
     if (run) finishRun(run);
     if (seq === viewSeq && S.mode === m) {
       if (m === "epa") S.epa.pending = false; else S.field.pending = false;
+      if (m === "field") syncFirstRun();
       announce(e.message);
       toast(e.message, true);
     }
@@ -2857,6 +2951,7 @@ async function setMode(m) {
   methodsNote?.refresh();
   resultChart?.refresh();
   document.body.dataset.mode = m;
+  syncFirstRun();
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) {
     const restored = restoreSavedSetupOnce();

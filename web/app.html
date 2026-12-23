@@ -119,6 +119,45 @@
     <article class="chapter" id="ch-2" data-ch="2" tabindex="-1">
       <div class="num">02 · THE EVIDENCE</div>
       <h2 id="ch2-title">Real EPA measurements, deliberately sparse.</h2>
+      <section class="first-run" id="first-run" aria-labelledby="first-run-h" hidden>
+        <div class="first-run-head">
+          <div class="first-run-heading">
+            <h3 id="first-run-h" tabindex="-1">Your first run</h3>
+            <p class="small first-run-count" id="first-run-count">0 of 4 done</p>
+          </div>
+          <div class="first-run-actions">
+            <button class="btn first-run-hide" id="first-run-hide" type="button" hidden>HIDE THIS</button>
+            <button class="btn first-run-toggle" id="first-run-toggle" type="button" aria-expanded="false" aria-controls="first-run-steps">SHOW STEPS</button>
+          </div>
+        </div>
+        <p class="first-run-done" id="first-run-done" hidden>Your first run is done.</p>
+        <ol class="first-run-steps" id="first-run-steps">
+          <li class="first-run-step" data-first-step="load">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">1.</span> Load a data file</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="load">LOAD A FILE</button>
+          </li>
+          <li class="first-run-step" data-first-step="check">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">2.</span> Check the data</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="check">CHECK THE DATA</button>
+          </li>
+          <li class="first-run-step" data-first-step="limit">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">3.</span> Set the detection limit</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="limit">SET THE LIMIT</button>
+          </li>
+          <li class="first-run-step" data-first-step="run">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">4.</span> Run the check</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="run">RUN THE CHECK</button>
+          </li>
+        </ol>
+      </section>
       <div id="ch2-body"></div>
     </article>
 
@@ -226,6 +265,7 @@
       <button class="btn" id="btn-check-copy" type="button" aria-haspopup="dialog" aria-controls="check-copy-dlg">Check this copy</button>
       <button class="btn" id="btn-whats-new" type="button" aria-haspopup="dialog" aria-controls="whats-new-dlg">What is new</button>
       <a class="btn" id="limits-link-help" href="#limits-dlg" aria-haspopup="dialog" aria-controls="limits-dlg">Limits</a>
+      <a class="btn" id="first-run-show" href="#first-run">SHOW YOUR FIRST RUN</a>
       <button class="btn" id="help-close" type="button">Close</button>
     </div>
   </div>

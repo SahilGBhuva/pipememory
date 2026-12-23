@@ -1137,6 +1137,7 @@ html.display-large-text .chapter dt,
 html.display-large-text .rests-on,
 html.display-large-text .methods-note,
 html.display-large-text .data-check,
+html.display-large-text .first-run,
 html.display-large-text .display-prefs,
 html.display-large-text .wait-check,
 html.display-large-text .result-chart { overflow-wrap: anywhere; }
@@ -1197,6 +1198,44 @@ html.display-high-contrast .g-flow li::before { background: #000000; color: #FFF
 @media print {
   #display-prefs { display: none !important; }
   html.display-large-text { --display-text-scale: 1 !important; }
+}
+
+/* Your first run: local self-ticking Field guide above the Field table. */
+.first-run { margin: 4px 0 18px; padding: 12px 14px; border: 1px solid var(--rule-2); border-left: 3px solid var(--teal); border-radius: 10px; background: var(--bg-2); min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; scroll-margin-top: calc(var(--top) + 10px); }
+.first-run[hidden], .first-run-done[hidden], .first-run-hide[hidden] { display: none !important; }
+.first-run-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.first-run-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.first-run h3 { font-family: var(--serif); font-weight: 500; font-size: calc(22px * var(--display-text-scale, 1)); line-height: 1.2; margin: 0; color: var(--ink); letter-spacing: -.005em; }
+.first-run h3:focus { outline: none; }
+.first-run h3:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.first-run p.first-run-count { margin: 0; font-family: var(--mono); font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--ink-2); max-width: none; }
+.first-run p.first-run-count.is-complete { color: var(--teal); font-weight: 600; }
+.first-run p.first-run-done { margin: 6px 0 0; font-family: var(--sans); font-weight: 600; font-size: calc(14px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--teal); max-width: none; }
+.first-run-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.first-run .first-run-hide, .first-run .first-run-toggle { padding: 5px 10px; font-family: var(--sans); font-size: calc(11.5px * var(--display-text-scale, 1)); line-height: 1.3; letter-spacing: .03em; white-space: normal; text-align: center; }
+.first-run .first-run-toggle { display: none; }
+.first-run-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
+.first-run-step { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; padding: 7px 0; border-top: 1px solid var(--rule); min-width: 0; }
+.first-run-step:first-child { border-top: 0; padding-top: 3px; }
+.first-run-step:last-child { padding-bottom: 1px; }
+.first-run-tick { flex: none; display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; border: 1px solid var(--rule-2); border-radius: 50%; font-family: var(--sans); font-size: calc(12px * var(--display-text-scale, 1)); font-weight: 700; line-height: 1; color: transparent; background: transparent; box-sizing: border-box; }
+.first-run-step.is-done .first-run-tick { color: #FFFFFF; background: var(--teal); border-color: var(--teal); }
+.first-run-step-label { flex: 1 1 160px; min-width: 0; font-family: var(--sans); font-size: calc(14px * var(--display-text-scale, 1)); line-height: 1.35; font-weight: 560; color: var(--ink); overflow-wrap: anywhere; }
+.first-run-step.is-done .first-run-step-label { color: var(--ink-2); }
+.first-run-step-num { font-family: var(--mono); font-weight: 400; color: var(--ink-3); }
+.first-run-step .first-run-go { flex: none; padding: 5px 10px; font-family: var(--sans); font-size: calc(11.5px * var(--display-text-scale, 1)); line-height: 1.3; letter-spacing: .03em; white-space: normal; text-align: center; }
+@media (max-width: 760px) {
+  .first-run { padding: 10px 11px; margin: 4px 0 14px; }
+  .first-run h3 { font-size: calc(19px * var(--display-text-scale, 1)); }
+  .first-run .first-run-toggle { display: inline-block; padding: 6px 9px; font-size: calc(11px * var(--display-text-scale, 1)); }
+  .first-run:not(.steps-open) .first-run-steps { display: none; }
+  .first-run-steps { margin-top: 8px; }
+  .first-run-step { padding: 7px 0; gap: 6px 7px; }
+  .first-run-step-label { flex-basis: 110px; font-size: calc(13.5px * var(--display-text-scale, 1)); }
+  .first-run-step .first-run-go { padding: 6px 8px; font-size: calc(10.5px * var(--display-text-scale, 1)); }
+}
+@media print {
+  #first-run { display: none !important; }
 }
 
 /* Debug stage timing line: shown only when the server setting PIPEMEMORY_DEBUG_TIMING is on. */
