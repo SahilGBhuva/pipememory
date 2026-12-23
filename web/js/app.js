@@ -802,15 +802,25 @@ function renderFieldRows(tbody, obs, token) {
     tbody.innerHTML = obs.map((o, i) => fieldObsRowHtml(o, i) + (fieldRowUndo && fieldRowUndo.row === o ? fieldUndoRowHtml() : "")).join("");
     return;
   }
-  // Long records: let the Data check paint first, then fill one read-only row list.
+  // Long records: let the Data check paint first, then fill one read-only row list in small
+  // chunks so the page keeps responding while 20,000 rows arrive.
+  const chunk = 2000;
+  let next = 0;
+  const appendChunk = () => {
+    if (!tbody.isConnected || token !== fieldRowsToken) return;
+    const undoIndex = fieldRowUndo ? obs.indexOf(fieldRowUndo.row) : -1;
+    const end = Math.min(next + chunk, obs.length);
+    let html = "";
+    for (let i = next; i < end; i++) {
+      html += fieldObsPlainRowHtml(obs[i]);
+      if (i === undoIndex) html += fieldUndoRowHtml();
+    }
+    tbody.insertAdjacentHTML("beforeend", html);
+    next = end;
+    if (next < obs.length) fieldRowsTimer = setTimeout(appendChunk, 0);
+  };
   requestAnimationFrame(() => {
-    fieldRowsTimer = setTimeout(() => {
-      if (!tbody.isConnected || token !== fieldRowsToken) return;
-      const undoIndex = fieldRowUndo ? obs.indexOf(fieldRowUndo.row) : -1;
-      let html = "";
-      obs.forEach((o, i) => { html += fieldObsPlainRowHtml(o); if (i === undoIndex) html += fieldUndoRowHtml(); });
-      tbody.insertAdjacentHTML("beforeend", html);
-    }, 0);
+    fieldRowsTimer = setTimeout(appendChunk, 0);
   });
 }
 

@@ -199,7 +199,7 @@ def _obs_fit_bands(Uobs, conc, w):
     """Weighted quantile bands for each observation column, one column at a time.
 
     Same numbers as _bands_from(Uobs[:, None, :] * conc[None, :, None], w) but it never
-    builds the (P, C, J) tensor (which for 5,000 rows is about 1 GB) and reuses the flat
+    builds the (P, C, J) tensor (which for 20,000 rows would be about 4 GB) and reuses the flat
     weights and buffers for every column. Long records split the independent columns
     across a few standard-library worker threads (NumPy releases the GIL in these calls);
     every column still gets exactly the same arithmetic.
@@ -210,13 +210,20 @@ def _obs_fit_bands(Uobs, conc, w):
     total = wf.sum()
     n = wf.size
 
+    very_long = J > 5000  # 20,000-row long records use the faster stable radix sort
+
     def fill(cols):
         ws = np.empty(n)
         cw = np.empty(n)
         vo = np.empty(n)
         for j in cols:
             v = (Uobs[:, j][:, None] * conc[None, :]).ravel()
-            o = np.argsort(v)
+            if very_long:
+                # Positive float64 values sort in the same order as their uint64 bits;
+                # stable radix sort on those bits is faster than quicksort over 27,000 rows.
+                o = np.argsort(v.view(np.uint64), kind="stable")
+            else:
+                o = np.argsort(v)
             np.take(wf, o, out=ws)
             np.cumsum(ws, out=cw)
             cw -= 0.5 * ws
@@ -669,7 +676,7 @@ FIELD_DEFAULT_TESTS = [(0.0, 3.0)]  # same initial 72-h test at day 0 as the ben
 FIELD_FILE_DEFAULT_HOURS = 72.0
 FIELD_FILE_MIN_POINTS = 6
 FIELD_FILE_GAP_DAYS = 60.0
-FIELD_FILE_MAX_ROWS = 5000
+FIELD_FILE_MAX_ROWS = 20000
 FIELD_FILE_MAX_CHARS = 900_000
 FIELD_FILE_MAX_BYTES = 900_000
 

@@ -1,4 +1,4 @@
-"""Sample wait check on long files: 5,000 rows, cut at 5,000, sparse rows and unchanged small answers."""
+"""Sample wait check on long files: up to 20,000 rows, cut at 20,000, sparse rows and unchanged small answers."""
 from __future__ import annotations
 
 import copy
@@ -24,9 +24,12 @@ BEFORE_40 = json.loads(r'''{"title":"Sample wait check","base_wait_hours":72,"un
 
 def make_csv(rows: int, extra_invalid: bool = False) -> str:
     lines = ["day,value,stagnation_hours"]
+    big = rows > 6000
     for i in range(rows):
-        if extra_invalid and i == 5001:
+        if extra_invalid and i == 20001:
             lines.append("999.9,not-a-number,1")
+        elif big:
+            lines.append(f"{i * 0.015:.4f},{2.0 + (i % 17) * 0.03:.3f},0.2")
         else:
             lines.append(f"{i * 0.05:.4f},{2.0 + (i % 17) * 0.03:.3f},1")
     return "\n".join(lines) + "\n"
@@ -56,7 +59,7 @@ def test_small_wait_check_answers_match_before_word_for_word():
     for key in ("rows_used", "rows_in_file", "rows_line", "samples_line"):
         assert key not in got7 and key not in got40
 
-    # Saved-case opening keeps its 40-row limit; only the wait check widens Field to 5,000.
+    # Saved-case opening keeps its 40-row limit; only the wait check widens Field to 20,000.
     inp41, opt41 = make_case(41, 0)
     try:
         CF.validate_parts("field", inp41, opt41)
@@ -66,7 +69,7 @@ def test_small_wait_check_answers_match_before_word_for_word():
         raise AssertionError("saved Field cases must keep the 40-row limit")
 
 
-def test_wait_check_5000_and_6000_rows_use_5000_rows_and_say_so():
+def test_wait_check_5000_20000_and_20001_rows_use_the_limit_and_say_so():
     d5 = _parse(make_csv(5000))
     assert d5["n_used"] == 5000 and d5["rows_in_file"] == 5000 and d5["truncated"] is False
     inputs = dict(observations=d5["observations"], geometry="HDPE A 3/4in", budget=0, objective="qoi_var",
@@ -86,62 +89,81 @@ def test_wait_check_5000_and_6000_rows_use_5000_rows_and_say_so():
     assert a5["rows"][0]["day_forecast_range"] == "Day 256: 45.5–45.7 µg/L"
     assert len(a5["csv"].splitlines()) == 6 and "limit" not in a5["csv"].lower()
 
-    d6 = _parse(make_csv(6000, extra_invalid=True))
-    assert d6["n_used"] == 5000 and d6["rows_in_file"] == 6000 and d6["truncated"] is True
-    assert d6["observations"] == d5["observations"]
-    inputs6 = dict(inputs, observations=d6["observations"], forecast_day=d6["forecast_day"])
+    d20 = _parse(make_csv(20000))
+    assert d20["n_used"] == 20000 and d20["rows_in_file"] == 20000 and d20["truncated"] is False
+    inputs20 = dict(observations=d20["observations"], geometry="HDPE A 3/4in", budget=0, objective="qoi_var",
+                    threshold=5, forecast_stagnation_hours=72, forecast_day=d20["forecast_day"])
+    r20 = client.post("/api/sample-wait-check", json={
+        "scenario": "field", "inputs": inputs20, "options": opts,
+        "rows_read": 20000, "rows_in_file": 20000, "truncated": False,
+    })
+    assert r20.status_code == 200, r20.text
+    a20 = r20.json()
+    assert a20["rows_used"] == 20000 and a20["rows_in_file"] == 20000 and a20["truncated"] is False
+    assert a20["rows_line"] == "Sample wait check: 20,000 rows used."
+    assert a20["samples_line"] == "Enough samples are already in hand."
+    assert [r["wait_hours"] for r in a20["rows"]] == ["72", "96", "144", "240", "2000"]
+    assert a20["rows"][0]["is_own_wait"] is True
+    assert a20["rows"][0]["day_forecast_range"].startswith("Day 306:")
+
+    d6 = _parse(make_csv(20001, extra_invalid=True))
+    assert d6["n_used"] == 20000 and d6["rows_in_file"] == 20001 and d6["truncated"] is True
+    assert d6["observations"] == d20["observations"]
+    inputs6 = dict(inputs20, observations=d6["observations"], forecast_day=d6["forecast_day"])
     r6 = client.post("/api/sample-wait-check", json={
         "scenario": "field", "inputs": inputs6, "options": opts,
-        "rows_read": 5000, "rows_in_file": 6000, "truncated": True,
+        "rows_read": 20000, "rows_in_file": 20001, "truncated": True,
     })
     assert r6.status_code == 200, r6.text
     a6 = r6.json()
-    assert a6["rows_used"] == 5000 and a6["rows_in_file"] == 6000 and a6["truncated"] is True
-    assert a6["rows_line"] == "Sample wait check: the first 5,000 rows used; the file has 6,000 rows."
-    assert "first 5,000 rows" in a6["rows_line"] and "6,000" in a6["rows_line"]
+    assert a6["rows_used"] == 20000 and a6["rows_in_file"] == 20001 and a6["truncated"] is True
+    assert a6["rows_line"] == "Sample wait check: the first 20,000 rows used; the file has 20,001 rows."
+    assert "first 20,000 rows" in a6["rows_line"] and "20,001" in a6["rows_line"]
     assert a6["samples_line"] == "Enough samples are already in hand."
-    assert a6["rows"] == a5["rows"] and a6["csv"] == a5["csv"]
+    assert a6["rows"] == a20["rows"] and a6["csv"] == a20["csv"]
 
-    # 5,001 rows are refused before any row past the 5,000-row cut is read.
-    too_many = list(d5["observations"]) + [dict(t_start=249.99, tau=1 / 24, value=2.0, dl=0.5, sampled=True)]
+    # 20,001 rows are refused before any row past the 20,000-row cut is read.
+    too_many = list(d20["observations"]) + [dict(t_start=300.0, tau=1 / 24, value=2.0, dl=0.5, sampled=True)]
     bad = client.post("/api/sample-wait-check", json={
-        "scenario": "field", "inputs": dict(inputs, observations=too_many), "options": opts,
+        "scenario": "field", "inputs": dict(inputs20, observations=too_many), "options": opts,
     })
     assert bad.status_code == 422
-    assert "5001" in bad.json()["detail"] and "5,000" in bad.json()["detail"]
+    assert "20001" in bad.json()["detail"] and "20,000" in bad.json()["detail"]
 
     # Methods note and print report both state how many rows the wait check used.
     state = dict(
-        mode="field", units="ug/L", observations=d5["observations"], forecast_day=256.0,
+        mode="field", units="ug/L", observations=d20["observations"], forecast_day=306.0,
         forecast_stagnation_hours=72, geometry=dict(name="HDPE A 3/4in", inner_radius_cm=1.028, wall_cm=0.308),
-        qoi=dict(t_start=256.0, tau=3.0, stagnation_hours=72, threshold=5.0, p_exceed=0.0,
+        qoi=dict(t_start=306.0, tau=3.0, stagnation_hours=72, threshold=5.0, p_exceed=0.0,
                  quantiles=dict(q05=45.5, q25=45.5, q50=45.6, q75=45.6, q95=45.7),
                  prior_quantiles=dict(q05=1.0, q25=1.0, q50=1.0, q75=1.0, q95=1.0)),
-        diagnostics=dict(n_obs=5000, n_scenarios=27000, n_phys=300, n_conc=90, ensemble="300x90",
+        diagnostics=dict(n_obs=20000, n_scenarios=27000, n_phys=300, n_conc=90, ensemble="300x90",
                          ess=1, ess_grid=1, best_chi2=1, chi2_threshold=1, mismatch=False, warnings=[],
                          sigma=0.15, plan_sigma=0.15, dl=0.5),
         plan=[], budget=0, strategies=[], objective="qoi_var", current_objective=0,
         answer_rests_on=dict(
             title="What this answer rests on",
-            forecast_line="Median 45.6 µg/L, 90% range 45.5–45.7 µg/L (day-256 forecast; simulated).",
+            forecast_line="Median 45.6 µg/L, 90% range 45.5–45.7 µg/L (day-306 forecast; simulated).",
             options_used_line="Options on: none (this mode has no option switches).",
             options_blocked_line="", warnings_line="Warnings that matter most: none.",
             sensitivity=dict(status="done", line="Option check: ok.")),
     )
-    note5 = S.methods_note_text(state, data_file="lab-5000.csv", rows_read=5000, read_seconds=0.8,
-                                rows_in_file=5000, truncated=False)
-    assert "Sample wait check: 5,000 rows used." in note5
-    note6 = S.methods_note_text(state, data_file="lab-6000.csv", rows_read=5000, read_seconds=0.8,
-                                rows_in_file=6000, truncated=True)
-    assert "Sample wait check: the first 5,000 rows used; the file has 6,000 rows." in note6
+    note20 = S.methods_note_text(state, data_file="lab-20000.csv", rows_read=20000, read_seconds=0.8,
+                                 rows_in_file=20000, truncated=False)
+    assert "Sample wait check: 20,000 rows used." in note20
+    assert "File check: 20,000 rows read in 0.8 s; 20,000 rows used." in note20
+    note6 = S.methods_note_text(state, data_file="lab-20001.csv", rows_read=20000, read_seconds=0.8,
+                                rows_in_file=20001, truncated=True)
+    assert "Sample wait check: the first 20,000 rows used; the file has 20,001 rows." in note6
+    assert "File check: file has 20,001 rows; the tool reads the first 20,000 rows in 0.8 s; 20,000 rows used." in note6
     page = RPT.print_report_html(state, generated="2026-12-22", build="abc1234",
-                                 data_file="lab-6000.csv", rows_read=5000, read_seconds=0.8,
-                                 rows_in_file=6000, truncated=True)
-    assert "Sample wait check: the first 5,000 rows used; the file has 6,000 rows." in page
-    page5 = RPT.print_report_html(state, generated="2026-12-22", build="abc1234",
-                                  data_file="lab-5000.csv", rows_read=5000, read_seconds=0.8,
-                                  rows_in_file=5000, truncated=False)
-    assert "Sample wait check: 5,000 rows used." in page5
+                                 data_file="lab-20001.csv", rows_read=20000, read_seconds=0.8,
+                                 rows_in_file=20001, truncated=True)
+    assert "Sample wait check: the first 20,000 rows used; the file has 20,001 rows." in page
+    page20 = RPT.print_report_html(state, generated="2026-12-22", build="abc1234",
+                                   data_file="lab-20000.csv", rows_read=20000, read_seconds=0.8,
+                                   rows_in_file=20000, truncated=False)
+    assert "Sample wait check: 20,000 rows used." in page20
 
 
 def test_wait_check_sparse_rows_say_cannot_say_yet_and_count_needed_samples():
@@ -213,7 +235,7 @@ const replyA = {{ summary: "Sample wait check: 5 waits checked.", help: "Help A.
   rows: [{{ wait_hours: "72", day_forecast_range: "Day 57: 1.15–1.47 µg/L", change: "0.00 / 0.00 µg/L", is_own_wait: true }}],
   csv: "Sample wait (hours),Day forecast range,Change from own wait (low / high)\\n72,Day 57: 1.15–1.47 µg/L,0.00 / 0.00 µg/L\\n" }};
 const replyB = {{ summary: "Sample wait check: 5 waits checked.", help: "Help B.",
-  rows_line: "Sample wait check: 5,000 rows used.", samples_line: "Enough samples are already in hand.",
+  rows_line: "Sample wait check: 20,000 rows used.", samples_line: "Enough samples are already in hand.",
   rows: [{{ wait_hours: "72", day_forecast_range: "Day 256: 45.5–45.7 µg/L", change: "0.00 / 0.00 µg/L", is_own_wait: true }}],
   csv: "Sample wait (hours),Day forecast range,Change from own wait (low / high)\\n72,Day 256: 45.5–45.7 µg/L,0.00 / 0.00 µg/L\\n" }};
 const calls = []; const announced = []; const saved = [];
@@ -282,10 +304,10 @@ check(calls.length === 3, "retry request started");
 check(!!pendingResolve, "retry pending");
 pendingResolve(replyB);
 const b = await retry;
-check(b && b.rows_line === "Sample wait check: 5,000 rows used.", "long answer returned");
-check(host.innerHTML.includes("5,000 rows used") && host.innerHTML.includes("Enough samples are already in hand."), "long lines rendered");
+check(b && b.rows_line === "Sample wait check: 20,000 rows used.", "long answer returned");
+check(host.innerHTML.includes("20,000 rows used") && host.innerHTML.includes("Enough samples are already in hand."), "long lines rendered");
 check(host.innerHTML.includes("id=\\"wait-check-rows\\"") && host.innerHTML.includes("id=\\"wait-check-samples\\""), "long lines have ids");
-check(announced.length === 3 && announced[2].includes("5,000 rows used") &&
+check(announced.length === 3 && announced[2].includes("20,000 rows used") &&
   announced[2].includes("Enough samples are already in hand."), "long announcement includes row and samples lines");
 check(intervals.size === 0, "timer cleared after finish");
 

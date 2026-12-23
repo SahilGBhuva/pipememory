@@ -259,6 +259,16 @@ class Ensemble:
     def _propagate_tests(self, order, z, t, gap_i, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws):
         """Advance eigen-coordinate state through ordered tests; same arithmetic as unit_predict."""
         out = {}
+        exp_cache = {}
+
+        def exp_lam(span):
+            arr = exp_cache.get(span)
+            if arr is None:
+                arr = np.exp(lam * span)
+                if len(exp_cache) < 32:
+                    exp_cache[span] = arr
+            return arr
+
         for x in order:
             if x.t_start > t:
                 dt = x.t_start - t
@@ -301,11 +311,11 @@ class Ensemble:
                     if fl is not None:
                         idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
                         zf = self._flow_gap(idx, z[fl], dt)
-                    z = z * np.exp(lam * dt)
+                    z *= exp_lam(dt)
                     if zf is not None:
                         z[fl] = zf
-            z = z - c0 * np.einsum("pn,pn->p", W0, z)[:, None]
-            z = z * np.exp(lam * x.tau)
+            z -= c0 * np.einsum("pn,pn->p", W0, z)[:, None]
+            z *= exp_lam(x.tau)
             out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
             t = x.t_sample
         return out, z, t, gap_i
@@ -767,21 +777,38 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
             else:
                 U = ens.unit_predict(sched)
             log_norm = np.log(sigma * np.sqrt(2 * np.pi))
-            for k, (t, v, dl) in enumerate(obs):
-                p = U[:, k][:, None] * ens.conc[None, :]
-                lp = np.log(np.maximum(p, PRED_FLOOR))
-                if likelihood == "student_t":
-                    lw += obs_loglik(p, v, dl, sigma, likelihood, df)
-                elif v is not None:
-                    z = (np.log(v) - lp) / sigma
-                    lw += -0.5 * z ** 2 - log_norm - np.log(v)
-                else:
-                    lw += log_ndtr((np.log(dl) - lp) / sigma)
-                if v is not None:
-                    chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
-                else:
-                    z = (lp - np.log(dl)) / mismatch_sigma
-                    chi += np.where(z > 0, z ** 2, 0.0)
+            use_logs = likelihood == "normal"
+            if use_logs:
+                log_conc = np.log(ens.conc)
+                log_floor = np.log(PRED_FLOOR)
+            for block_start in range(0, len(obs), 512):
+                block_end = min(len(obs), block_start + 512)
+                log_u = np.log(U[:, block_start:block_end]) if use_logs else None
+                for k in range(block_start, block_end):
+                    t, v, dl = obs[k]
+                    if use_logs:
+                        lp = np.maximum(log_u[:, k - block_start][:, None] + log_conc[None, :], log_floor)
+                    else:
+                        p = U[:, k][:, None] * ens.conc[None, :]
+                        lp = np.log(np.maximum(p, PRED_FLOOR))
+                    if likelihood == "student_t":
+                        lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                        if v is not None:
+                            chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
+                        else:
+                            z = (lp - np.log(dl)) / mismatch_sigma
+                            chi += np.where(z > 0, z ** 2, 0.0)
+                    elif v is not None:
+                        lv = np.log(v)
+                        z = (lv - lp) / sigma
+                        z2 = z ** 2
+                        lw += -0.5 * z2 - log_norm - lv
+                        chi += z2 if mismatch_sigma == sigma else ((lv - lp) / mismatch_sigma) ** 2
+                    else:
+                        ldl = np.log(dl)
+                        lw += log_ndtr((ldl - lp) / sigma)
+                        z = (lp - ldl) / mismatch_sigma
+                        chi += np.where(z > 0, z ** 2, 0.0)
         else:
             P = ens.predict(sched)
             if adaptive_sigma:

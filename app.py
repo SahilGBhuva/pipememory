@@ -43,7 +43,7 @@ async def revalidate_static(request, call_next):
     return resp
 
 
-MAX_BODY = 1_000_000  # bytes; the largest real request (an export of a full state) is far smaller
+MAX_BODY = 16_000_000  # bytes; a 20,000-row Field case save or analyze request is a few MB
 
 
 @app.middleware("http")
@@ -213,7 +213,7 @@ class ReportReq(BaseModel):
     case_note: str | None = Field(default=None, max_length=800)
     data_file: str | None = Field(default=None, max_length=200)
     sample: bool = False
-    rows_read: int | None = Field(default=None, ge=1, le=5000)
+    rows_read: int | None = Field(default=None, ge=1, le=FIELD_MAX_OBS)
     read_seconds: float | None = Field(default=None, ge=0, le=3600, **Fin)
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False
@@ -224,7 +224,7 @@ class MethodsNoteReq(BaseModel):
     state: dict[str, Any]
     data_file: str | None = Field(default=None, max_length=200)
     sample: bool = False
-    rows_read: int | None = Field(default=None, ge=1, le=5000)
+    rows_read: int | None = Field(default=None, ge=1, le=FIELD_MAX_OBS)
     read_seconds: float | None = Field(default=None, ge=0, le=3600, **Fin)
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False

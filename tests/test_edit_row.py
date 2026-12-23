@@ -127,10 +127,10 @@ check(nextCheck.rows_read === checkData.rows_read && nextCheck.seconds === check
 check(nextCheck.rows.length === 5 && nextCheck.rows[0].day === "0" && nextCheck.rows[0].value === "1.2", "other preview rows stay");
 check(nextCheck.rows[2].day === "8" && nextCheck.rows[2].value === "9.4", "preview row re-ran with new value");
 check(m.dataCheckAfterValueChange(null, edited, 2) === null, "no check made from nothing");
-const cutCheck = { ...checkData, rows_read: 5000, cut: true, rows_in_file: 6000, seconds: 0.8 };
-const bigObs = Array.from({ length: 5000 }, (_, i) => ({ t_start: i, tau: 3, value: 1, dl: 0.5, sampled: true, source: "user" }));
+const cutCheck = { ...checkData, rows_read: 20000, cut: true, rows_in_file: 20001, seconds: 0.8 };
+const bigObs = Array.from({ length: 20000 }, (_, i) => ({ t_start: i, tau: 3, value: 1, dl: 0.5, sampled: true, source: "user" }));
 const cutNext = m.dataCheckAfterValueChange(cutCheck, bigObs, 1, "2.4");
-check(cutNext.rows_read === 5000 && cutNext.seconds === 0.8 && cutNext.cut === true && cutNext.rows_in_file === 6000, "cut and read time stay");
+check(cutNext.rows_read === 20000 && cutNext.seconds === 0.8 && cutNext.cut === true && cutNext.rows_in_file === 20001, "cut and read time stay");
 
 // Warnings re-run in the backend's words.
 const zeroObs = edited.map((o) => ({ ...o }));
@@ -146,8 +146,8 @@ check(longHtml.split(m.FIELD_READONLY_LINE).length - 1 === 1, "read-only line on
 check(longHtml.includes('id="data-check-readonly"'), "read-only line id");
 check(longHtml.indexOf('id="data-check-readonly"') < longHtml.indexOf('id="data-check-table"'), "read-only line in data check area");
 check(longHtml.includes('id="data-check-time"'), "read line stays");
-const cutLong = m.fieldFileHtml({ name: "lab-6000.csv", check: { ...longCheck, rows_read: 5000, first_day: "0", cut: true, rows_in_file: 6000 }, warnings: [] });
-check(cutLong.split(m.FIELD_READONLY_LINE).length - 1 === 1 && cutLong.includes("This file is long. The tool reads the first 5,000 rows."), "cut long file has both lines");
+const cutLong = m.fieldFileHtml({ name: "lab-20001.csv", check: { ...longCheck, rows_read: 20000, first_day: "0", cut: true, rows_in_file: 20001 }, warnings: [] });
+check(cutLong.split(m.FIELD_READONLY_LINE).length - 1 === 1 && cutLong.includes("This file is long. The tool reads the first 20,000 rows."), "cut long file has both lines");
 for (const n of [1, 6, 200]) {
   const html = m.fieldFileHtml({ name: "small.csv", check: { ...checkData, rows_read: n }, warnings: [] });
   check(!html.includes(m.FIELD_READONLY_LINE) && !html.includes('id="data-check-readonly"'), "small file has no read-only line: " + n);

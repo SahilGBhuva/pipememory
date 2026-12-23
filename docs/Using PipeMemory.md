@@ -34,7 +34,7 @@ The methods note, print report and saved report file say `Example data`. Loading
 
 ## Run speed
 
-A normal forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds. A 5,000-row Field run takes about 2.7–3.0 seconds direct, down from 7.9–9.7 seconds before the speed fix. A 5,000-row sample wait check takes about 1.6–2.0 seconds direct. The browser check measured 2.7–6.1 seconds for the 5,000-row Field run at 1280 px, under the 8 s target on that machine.
+A normal forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds. A 5,000-row Field run takes about 2.7–3.0 seconds direct, down from 7.9–9.7 seconds before the speed fix. A 20,000-row Field run takes about 9–10 seconds direct on this machine (target: about 12 s or less). A 5,000-row sample wait check takes about 1.6–2.0 seconds direct. The browser check measured 2.7–6.1 seconds for the 5,000-row Field run at 1280 px, under the 8 s target on that machine.
 When a run or a wait check takes more than 1 second, a working line counts real seconds (`Working. 3 s.`) with a **CANCEL** button. **CANCEL** stops that run, hides the working line and leaves the old result, chart, methods note and last run as they were.
 Set `PIPEMEMORY_DEBUG_TIMING=1` (or `true`, `yes`, `on`) before starting the server to add one result line: `Stage times (s): data check ...; fit ...; forecasts ...; strategies ...; chart data ...; writing the answer ...; total ...`. It is off by default.
 
@@ -64,7 +64,7 @@ Files with more than 200 rows show every row read-only. The line says `Long reco
 Optional columns are `stagnation_hours` (default 72) and `detection_limit` (default 0.5 µg/L). `#` comment lines are ignored.
 For `.xlsx`, the tool uses the Python standard library only (`zipfile` and `xml.etree`), reads the first sheet only, takes its first row as the header row, accepts the same header names as CSV, and shows which sheet was read.
 A bad `.xlsx` gets one plain line saying what to do: a file that is not a real `.xlsx`, a sheet with no rows, a header without a day or value column, or a formula or text in a numeric column.
-A Field file can be up to 900 kB and the tool reads the first 5,000 rows. A longer file or sheet is still accepted and shows `This file is long. The tool reads the first 5,000 rows.`
+A Field file can be up to 900 kB and the tool reads the first 20,000 rows. A longer file or sheet is still accepted and shows `This file is long. The tool reads the first 20,000 rows.`
 
 **Data check** is a read-only block above the table. It shows the file name, `Rows read: N · First day: X · Last day: Y`, the read time (`Read N rows in X s.`), and `Data looks ready.` or `This file cannot be used.` with the reason. For an `.xlsx` file it also shows `Sheet read: <sheet name>`. A table shows the first 5 rows under `day` and `value (µg/L)`. **ADD A ROW** and **CLEAR FILE** sit in the Data check header for accepted files.
 
@@ -104,7 +104,7 @@ Data problems never block a run. A clean valid file closes the panel.
 | Sample wait | Whole hours from 1 to 2000. Default: 72. Waits above 168 hours warn and offer **Use a larger history ensemble**. |
 | Lab budget | Whole number from 0 to 10 additional tests. Default: 3. |
 | Custom rows | At most 40 rows and 50 kB; at least one row must be sampled; every sample must finish by the forecast day. |
-| Field rows | The tool reads the first 5,000 rows from a CSV, TXT or first `.xlsx` sheet up to 900 kB; all read rows are used by **Recompute**. |
+| Field rows | The tool reads the first 20,000 rows from a CSV, TXT or first `.xlsx` sheet up to 900 kB; all read rows are used by **Recompute**. |
 | Detection limit | `1e-6` to `1.79e6 µg/L` (equivalently `1e-9` to `1790 mg/L`). |
 | Result | A number from 0 to `1.79e6 µg/L`, `ND`, or `<DL`. |
 | Flow / wait limits | Stagnation per row must be more than 0 and at most 720 hours in Custom CSV. Field rows use 8 h, 1 d, 2 d or 3 d. |
@@ -135,7 +135,7 @@ The help line says the change column shows how far the low and high ends move fr
 **Download table (CSV)** saves `pipememory_sample_wait_check.csv` with the same rows and columns.
 
 The check does not change the main forecast, the plan, the report or the saved case.
-For a long Field record the check uses the first 5,000 rows and says `Sample wait check: 5,000 rows used.` or `Sample wait check: the first 5,000 rows used; the file has 6,000 rows.`
+For a long Field record the check uses the first 20,000 rows and says `Sample wait check: 20,000 rows used.` or `Sample wait check: the first 20,000 rows used; the file has 20,001 rows.`
 The working line appears after 1 second with **CANCEL**. **CANCEL** stops that check and leaves the last good wait answer in place.
 EPA lab evidence has no Sample wait check section.
 

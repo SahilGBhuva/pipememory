@@ -1,4 +1,4 @@
-"""Excel .xlsx Field files: first sheet, CSV parity, refusals, 5,000-row cut, example sheet."""
+"""Excel .xlsx Field files: first sheet, CSV parity, refusals, 20,000-row cut, example sheet."""
 from __future__ import annotations
 
 import copy
@@ -247,8 +247,8 @@ def test_xlsx_refusals_each_give_one_line_with_what_to_do():
         assert "try again" in detail, detail
 
 
-def test_xlsx_long_sheet_has_same_5000_row_limit_and_message_as_csv():
-    count = 5001
+def test_xlsx_long_sheet_has_same_20000_row_limit_and_message_as_csv():
+    count = 20001
     csv_text = "day,value\n" + "".join(f"{i % 366},{1 + (i % 5)}\n" for i in range(count))
     rows = [["day", "value"]] + [[i % 366, 1 + (i % 5)] for i in range(count)]
     csv_resp = _post_csv(csv_text)
@@ -256,8 +256,8 @@ def test_xlsx_long_sheet_has_same_5000_row_limit_and_message_as_csv():
     xlsx_resp = _post_xlsx(_xlsx_bytes(rows, sheet_name="Long sheet"))
     assert xlsx_resp.status_code == 200, xlsx_resp.text
     csv_data, xlsx_data = csv_resp.json(), xlsx_resp.json()
-    assert xlsx_data["n_points"] == 5000 and xlsx_data["rows_in_file"] == count
-    assert xlsx_data["truncated"] is True and xlsx_data["data_check"]["rows_read"] == 5000
+    assert xlsx_data["n_points"] == 20000 and xlsx_data["rows_in_file"] == count
+    assert xlsx_data["truncated"] is True and xlsx_data["data_check"]["rows_read"] == 20000
     assert xlsx_data["data_check"]["sheet"] == "Long sheet"
     assert xlsx_data["observations"] == csv_data["observations"]
     assert xlsx_data["warnings"] == csv_data["warnings"]
@@ -274,7 +274,7 @@ check(m.dataCheckCutAnnouncement(x) === m.dataCheckCutAnnouncement(c), "same lon
 console.log(m.dataCheckCutAnnouncement(x));
 """
     line = _node(script, {"xlsx": xlsx_data, "csv": csv_data}).strip()
-    assert line == "This file is long. The tool reads the first 5,000 rows."
+    assert line == "This file is long. The tool reads the first 20,000 rows."
 
 
 def test_example_xlsx_endpoint_matches_csv_and_analysis_exactly():

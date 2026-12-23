@@ -197,7 +197,7 @@ def test_data_problems_ui_wiring_css_changelog_and_unchanged_data_check():
     for old in ('DATA_CHECK_TITLE = "Data check"', 'DATA_CHECK_READY = "Data looks ready."',
                 'DATA_CHECK_BAD = "This file cannot be used."', 'DATA_CHECK_CLEAR_TEXT = "CLEAR FILE"',
                 'FIELD_READONLY_LINE = "Long files are read-only. To fix a value, use a smaller file."',
-                'FIELD_FILE_LONG_LINE = "This file is long. The tool reads the first 5,000 rows."'):
+                'FIELD_FILE_LONG_LINE = "This file is long. The tool reads the first 20,000 rows."'):
         assert old in field, old
 
     # App: scan the file once, rebuild problems per file, and show the panel under the Field table.

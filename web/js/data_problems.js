@@ -20,7 +20,7 @@ export const FIELD_DAY_ALIASES = ["day", "sample_day", "sample_day_days", "flush
 export const FIELD_VALUE_ALIASES = ["value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l"];
 const FIELD_HOURS_ALIASES = ["stagnation_hours", "hours", "stand_hours"];
 const FIELD_DL_ALIASES = ["detection_limit", "dl"];
-const FIELD_MAX_ROWS = 5000;
+const FIELD_MAX_ROWS = 20000;
 const FIELD_DL_DEFAULT = 0.5;
 const FIELD_SOLUBILITY = 1790000;
 

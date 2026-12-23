@@ -137,13 +137,13 @@ const preview100 = m.dataCheckAfterAdd(checkData, warnObs);
 check(preview100.rows_read === 7 && preview100.last_day === "100", "check after warning row");
 
 // Full file and cut file refuse with plain reasons.
-const fullCheck = { ...checkData, rows_read: 5000 };
-check(m.addRowRefusal(fullCheck, 5000) === "This file is full at 5,000 rows.", "full file line");
-check(m.addRowRefusal({ ...checkData, rows_read: 4 }, 4999) === "", "below full is allowed");
-const cutCheck = { ...checkData, cut: true, rows_read: 5000 };
-const cutLine = m.addRowRefusal(cutCheck, 5000);
-check(cutLine === "A row cannot be added because this file was cut at 5,000 rows.", "cut file reason");
-check(/cut at 5,000 rows/.test(cutLine), "cut reason is plain");
+const fullCheck = { ...checkData, rows_read: 20000 };
+check(m.addRowRefusal(fullCheck, 20000) === "This file is full at 20,000 rows.", "full file line");
+check(m.addRowRefusal({ ...checkData, rows_read: 4 }, 19999) === "", "below full is allowed");
+const cutCheck = { ...checkData, cut: true, rows_read: 20000 };
+const cutLine = m.addRowRefusal(cutCheck, 20000);
+check(cutLine === "A row cannot be added because this file was cut at 20,000 rows.", "cut file reason");
+check(/cut at 20,000 rows/.test(cutLine), "cut reason is plain");
 check(m.addRowRefusal({ ...checkData, cut: true, rows_read: 10 }, 10) === cutLine, "cut refused even with a small preview");
 
 // Undo removes that one row and puts the count back.
