@@ -256,7 +256,13 @@ check(rowsOf().every((tr) => tr.children.length === 6), "six data cells per row"
 const pickOf = (tr) => tr.children[0].children[0].children[0];
 const buttonOf = (tr) => tr.children[0].children[0].children[1];
 const nameOf = (tr) => buttonOf(tr).textContent;
-const expectedTable = rowsOf().map((tr) => tr.children.map((td) => td.textContent));
+const cellText = (td) => {
+  const wrap = td.children && td.children[0];
+  const nameBtn = wrap && wrap.children && wrap.children[1];
+  if (nameBtn && nameBtn.className === "all-cases-open") return nameBtn.textContent;
+  return td.textContent;
+};
+const expectedTable = rowsOf().map((tr) => tr.children.map(cellText));
 for (const tr of rowsOf()) {
   check(pickOf(tr).getAttribute("aria-label") === "Select case " + nameOf(tr), "tick box label: " + pickOf(tr).getAttribute("aria-label"));
 }

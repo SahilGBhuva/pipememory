@@ -2895,12 +2895,23 @@ allCases = wireAllCases({
   selectAll: $("#all-cases-select-all"), packButton: $("#all-cases-pack"),
   filterInput: $("#all-cases-filter-name"), onlyNeed: $("#all-cases-filter-need"),
   countLine: $("#all-cases-count"),
+  renameLine: $("#all-cases-rename-line"), renameUndoButton: $("#all-cases-rename-undo"),
   sortButtons: Array.from(document.querySelectorAll("#all-cases-table thead .all-cases-sort")),
   getCases: () => (importCases ? importCases.saved() : readSavedCases(customSetupStorage())),
   onOpen: (record) => openStoredCase(record),
   buildCaseReport: (record) => savedCaseReportHtml(record),
   saveHtml: (html, filename) => downloadReportFile(html, filename),
   getPackBlockReason: () => (exampleBlocksCaseFiles() ? EXAMPLE_PACK_REASON : ""),
+  renameCase: (index, newName) => {
+    if (importCases && typeof importCases.renameCase === "function") return importCases.renameCase(index, newName);
+    const list = readSavedCases(customSetupStorage());
+    const current = list[index];
+    if (!current) return { ok: false, error: "The case could not be renamed." };
+    const next = list.slice();
+    next[index] = { ...current, case_name: newName };
+    if (!writeSavedCases(customSetupStorage(), next)) return { ok: false, error: "The case could not be renamed." };
+    return { ok: true, record: next[index] };
+  },
   announce,
   notify: (line, isError) => toast(line, isError),
   saveCsv: (csv, filename) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename),

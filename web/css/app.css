@@ -894,6 +894,18 @@ dialog.all-cases-dlg { width: min(920px, calc(100vw - 28px)); }
 .all-cases-pick .all-cases-open { flex: 1 1 auto; width: auto; min-width: 0; }
 .all-cases-open:hover { text-decoration: underline; text-underline-offset: 2px; }
 .all-cases-open:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.all-cases-rename { display: inline-flex; align-items: center; max-width: 100%; margin: 4px 0 0; padding: 3px 6px; border: 1px solid var(--rule-2); border-radius: 5px; background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: calc(10px * var(--display-text-scale, 1)); line-height: 1.2; letter-spacing: .03em; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.all-cases-rename:hover { border-color: var(--teal); }
+.all-cases-rename:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.all-cases-dlg .all-cases-table td.all-cases-rename-cell { padding: 8px 6px; background: var(--bg-2); color: var(--ink); font-family: var(--sans); }
+.all-cases-rename-form { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; min-width: 0; max-width: 100%; margin: 0; }
+.all-cases-rename-label { flex: 1 0 100%; font-family: var(--sans); font-size: calc(12px * var(--display-text-scale, 1)); font-weight: 600; color: var(--ink); }
+.all-cases-rename-input { flex: 1 1 180px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); }
+.all-cases-rename-input:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.all-cases-rename-input[aria-invalid="true"] { border-color: var(--coral); }
+.all-cases-rename-form .btn { padding: 4px 9px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .03em; white-space: normal; }
+.all-cases-rename-error { flex: 1 0 100%; margin: 0; color: var(--coral); font-weight: 600; font-family: var(--sans); font-size: calc(12px * var(--display-text-scale, 1)); line-height: 1.35; overflow-wrap: anywhere; }
+.all-cases-rename-line { margin: 0 0 8px; }
 .all-cases-row { cursor: pointer; }
 .all-cases-row:hover td { background: var(--bg-2); }
 .all-cases-dlg .all-cases-table td.all-cases-pass { color: var(--teal); font-weight: 600; }
@@ -916,6 +928,12 @@ dialog.all-cases-dlg { width: min(920px, calc(100vw - 28px)); }
   .all-cases-dlg .all-cases-table th:nth-child(6), .all-cases-dlg .all-cases-table td:nth-child(6) { width: 15%; }
   .all-cases-dlg .all-cases-table td.all-cases-date-saved { font-size: calc(9.5px * var(--display-text-scale, 1)); overflow-wrap: break-word; word-break: normal; }
   .all-cases-dlg .all-cases-table caption { font-size: calc(11.5px * var(--display-text-scale, 1)); }
+  .all-cases-rename { padding: 3px 5px; font-size: calc(9px * var(--display-text-scale, 1)); }
+  .all-cases-rename-form { gap: 5px 6px; }
+  .all-cases-rename-label, .all-cases-rename-input, .all-cases-rename-error { font-size: calc(11px * var(--display-text-scale, 1)); }
+  .all-cases-rename-input { flex-basis: 130px; padding: 4px 6px; }
+  .all-cases-rename-form .btn { padding: 4px 7px; font-size: calc(10px * var(--display-text-scale, 1)); }
+  .all-cases-dlg .all-cases-table td.all-cases-rename-cell { padding: 6px 3px; }
 }
 @media print {
   #all-cases-dlg { display: none !important; }

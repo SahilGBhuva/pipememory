@@ -12,6 +12,8 @@ export const DELETE_CANCEL_TEXT = "CANCEL";
 export const DELETE_UNDO_TEXT = "UNDO";
 export const CASE_DELETED_LINE = "Case deleted.";
 export const CASE_DELETED_FAIL = "The case could not be deleted.";
+export const CASE_RENAME_FAIL = "The case could not be renamed.";
+export const CASE_NAME_MAX = 240;
 export const CASE_RESTORED_ANNOUNCE = "Case restored.";
 export const CASE_UNDO_MS = 10000;
 export const CASE_FILE_SAVE_URL = "/api/case-file/save";
@@ -652,6 +654,33 @@ export function wireImportCases({
     return saved[index];
   }
 
+  function renameSavedCase(index, raw) {
+    if (!Number.isInteger(index) || index < 0 || index >= saved.length) {
+      return { ok: false, error: CASE_RENAME_FAIL };
+    }
+    const name = String(raw ?? "").replace(/[\x00-\x1f]/g, "").trim();
+    if (!name) return { ok: false, error: "A case needs a name." };
+    if (name.length > CASE_NAME_MAX) {
+      return { ok: false, error: `A case name can have at most ${CASE_NAME_MAX} characters.` };
+    }
+    const used = saved.some((c, i) => i !== index
+      && String(c?.case_name ?? "").replace(/[\x00-\x1f]/g, "").trim() === name);
+    if (used) return { ok: false, error: "That name is already used." };
+    const record = saved[index];
+    const oldName = String(record?.case_name ?? "");
+    const next = saved.slice();
+    next[index] = { ...record, case_name: name };
+    if (!writeSavedCases(storage, next)) {
+      return { ok: false, error: CASE_RENAME_FAIL };
+    }
+    saved = next;
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
+    renderSaved();
+    return { ok: true, record: saved[index], old_name: oldName };
+  }
+
   async function saveCaseFileAt(index) {
     if (!Number.isInteger(index) || index < 0 || index >= saved.length) return null;
     const rec = saved[index];
@@ -914,6 +943,7 @@ export function wireImportCases({
     currentListLine,
     addSavedCase,
     editNote: editSavedNote,
+    renameCase: renameSavedCase,
     saveCaseFileAt,
     openCaseFileText,
     fileMessage: () => fileLine,

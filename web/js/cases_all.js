@@ -23,6 +23,18 @@ export const ALL_CASES_DATA_PASS = "Pass";
 export const ALL_CASES_DATA_WARNING = "Warning";
 export const ALL_CASES_NO_MATCH = "No case matches that.";
 export const ALL_CASES_FILTER_NEED_LABEL = "Only cases that need more samples";
+export const ALL_CASES_RENAME_TEXT = "RENAME";
+export const ALL_CASES_RENAME_SAVE_TEXT = "SAVE NAME";
+export const ALL_CASES_RENAME_CANCEL_TEXT = "CANCEL";
+export const ALL_CASES_RENAMED_LINE = "Case renamed.";
+export const ALL_CASES_RESTORED_ANNOUNCE = "Case restored.";
+export const ALL_CASES_RENAME_BLANK = "A case needs a name.";
+export const ALL_CASES_RENAME_USED = "That name is already used.";
+export const ALL_CASES_RENAME_FAIL = "The case could not be renamed.";
+export const ALL_CASES_RENAME_MAX_LINE = "A case name can have at most 240 characters.";
+export const ALL_CASES_RENAME_MAX = 240;
+export const ALL_CASES_UNDO_TEXT = "UNDO";
+export const ALL_CASES_RENAME_UNDO_MS = 10000;
 
 // Pack button state: a block reason keeps the button off and names why for screen readers.
 export function allCasesPackButtonState(tickedShown = 0, blockReason = "") {
@@ -46,6 +58,28 @@ function textValue(value) {
   if (value === null || value === undefined) return "";
   const text = typeof value === "number" && !Number.isFinite(value) ? "" : String(value);
   return text.trim() === "" ? "" : text.trim();
+}
+
+// Case names follow the same cleanup as saved case files: no control characters,
+// spaces trimmed at both ends, at most 240 characters.
+export function cleanCaseName(raw) {
+  return String(raw ?? "").replace(/[\x00-\x1f]/g, "").trim();
+}
+
+function rowDisplayName(row) {
+  const savedName = cleanCaseName(row?.record?.case_name);
+  if (savedName) return savedName;
+  const name = cleanCaseName(row?.case_name);
+  return name === ALL_CASES_MISSING ? "" : name;
+}
+
+export function allCasesRenameError(rawName, rows, sourceIndex) {
+  const name = cleanCaseName(rawName);
+  if (!name) return ALL_CASES_RENAME_BLANK;
+  if (name.length > ALL_CASES_RENAME_MAX) return ALL_CASES_RENAME_MAX_LINE;
+  const list = Array.isArray(rows) ? rows : [];
+  const used = list.some((row) => row?.source_index !== sourceIndex && rowDisplayName(row) === name);
+  return used ? ALL_CASES_RENAME_USED : "";
 }
 
 function escapeHtml(value) {
@@ -474,7 +508,8 @@ export function allCasesCountLine(shown, total, ticked = 0, tickedShown = 0) {
 export function wireAllCases({
   dialog, tbody, emptyNote, exportButton, openButton, closeButton,
   selectAll, packButton, filterInput, onlyNeed, countLine, sortButtons,
-  getCases, onOpen, buildCaseReport, saveHtml, saveFile,
+  renameLine, renameUndoButton,
+  getCases, onOpen, buildCaseReport, saveHtml, saveFile, renameCase,
   announce, notify, saveCsv, today, getPackBlockReason,
 }) {
   if (!dialog || !tbody || !exportButton || !openButton) return null;
@@ -488,6 +523,13 @@ export function wireAllCases({
   let sortDir = "asc";
   let filterText = "";
   let onlyNeedOn = false;
+  let renameIndex = -1;
+  let renameError = "";
+  let renameInputEl = null;
+  let renameErrorEl = null;
+  let renameUndo = null;
+  let renameUndoTimer = null;
+  let renameUndoSeq = 0;
 
   function dialogOpen() {
     if (typeof dialog.open === "boolean") return dialog.open;
@@ -549,7 +591,10 @@ export function wireAllCases({
     if (tag === "input") return true;
     if (typeof target.closest === "function") {
       try {
-        return !!target.closest("input.all-cases-check") || !!target.closest(".all-cases-open");
+        return !!target.closest("input.all-cases-check")
+          || !!target.closest(".all-cases-open")
+          || !!target.closest(".all-cases-rename")
+          || !!target.closest(".all-cases-rename-row");
       } catch {}
     }
     return false;
@@ -704,6 +749,178 @@ export function wireAllCases({
     onlyNeedOn = false;
     if (filterInput) filterInput.value = "";
     if (onlyNeed) onlyNeed.checked = false;
+    renameIndex = -1;
+    renameError = "";
+    renameInputEl = null;
+    renameErrorEl = null;
+  }
+
+  function showRenameLine(on) {
+    if (renameLine) renameLine.hidden = !on;
+  }
+
+  function focusRenameInput() {
+    if (!renameInputEl) return;
+    if (typeof renameInputEl.focus === "function") renameInputEl.focus();
+    if (typeof renameInputEl.select === "function") {
+      try { renameInputEl.select(); } catch {}
+    }
+  }
+
+  function focusRenameButton(index) {
+    const item = controls.find((entry) => entry.row?.source_index === index);
+    if (item && item.rename && typeof item.rename.focus === "function") item.rename.focus();
+  }
+
+  function clearRenameUndoTimer() {
+    if (renameUndoTimer != null && typeof clearTimeout === "function") clearTimeout(renameUndoTimer);
+    renameUndoTimer = null;
+  }
+
+  function clearRenameUndo() {
+    clearRenameUndoTimer();
+    renameUndoSeq += 1;
+    renameUndo = null;
+    showRenameLine(false);
+  }
+
+  function startRenameUndo(entry) {
+    clearRenameUndoTimer();
+    renameUndoSeq += 1;
+    const mine = renameUndoSeq;
+    renameUndo = entry;
+    showRenameLine(true);
+    if (typeof setTimeout === "function") {
+      renameUndoTimer = setTimeout(() => {
+        if (mine !== renameUndoSeq) return;
+        renameUndo = null;
+        renameUndoTimer = null;
+        showRenameLine(false);
+      }, ALL_CASES_RENAME_UNDO_MS);
+      if (renameUndoTimer && typeof renameUndoTimer.unref === "function") renameUndoTimer.unref();
+    }
+  }
+
+  function showRenameError(message) {
+    renameError = String(message ?? "");
+    if (renameErrorEl) {
+      renameErrorEl.textContent = renameError;
+      renameErrorEl.hidden = !renameError;
+    }
+    if (renameInputEl) {
+      if (renameError) setAttr(renameInputEl, "aria-invalid", "true");
+      else removeAttr(renameInputEl, "aria-invalid");
+    }
+  }
+
+  function applyRenameToRow(row, name, record) {
+    const oldKey = rowKey(row);
+    const wasSelected = selectedKeys.has(oldKey);
+    row.case_name = name;
+    if (record && typeof record === "object" && !Array.isArray(record)) row.record = record;
+    else if (row.record && typeof row.record === "object") row.record = { ...row.record, case_name: name };
+    const newKey = rowKey(row);
+    if (wasSelected) {
+      selectedKeys.delete(oldKey);
+      selectedKeys.add(newKey);
+    }
+  }
+
+  function startRename(row) {
+    if (!row) return;
+    if (renameIndex === row.source_index) {
+      focusRenameInput();
+      return;
+    }
+    renameIndex = row.source_index;
+    renameError = "";
+    renderRows();
+    focusRenameInput();
+  }
+
+  function cancelRename({ focus = true } = {}) {
+    const index = renameIndex;
+    renameIndex = -1;
+    renameError = "";
+    renderRows();
+    if (focus && index >= 0) focusRenameButton(index);
+  }
+
+  function saveRename(row) {
+    if (!row || renameIndex !== row.source_index) return false;
+    const raw = renameInputEl ? renameInputEl.value : "";
+    const problem = allCasesRenameError(raw, rows, row.source_index);
+    if (problem) {
+      showRenameError(problem);
+      if (typeof announce === "function") announce(problem);
+      focusRenameInput();
+      return false;
+    }
+    const name = cleanCaseName(raw);
+    let result;
+    if (typeof renameCase === "function") {
+      try {
+        result = renameCase(row.source_index, name);
+      } catch (error) {
+        result = { ok: false, error: (error && error.message) || ALL_CASES_RENAME_FAIL };
+      }
+    } else {
+      result = { ok: false, error: ALL_CASES_RENAME_FAIL };
+    }
+    if (result === null || result === false || !result || result.ok === false) {
+      const message = result && typeof result === "object" && typeof result.error === "string" && result.error.trim()
+        ? result.error.trim() : ALL_CASES_RENAME_FAIL;
+      showRenameError(message);
+      if (typeof announce === "function") announce(message);
+      if (typeof notify === "function") notify(message, true);
+      focusRenameInput();
+      return false;
+    }
+    const oldName = row.case_name;
+    applyRenameToRow(row, name, result.record);
+    renameIndex = -1;
+    renameError = "";
+    startRenameUndo({ sourceIndex: row.source_index, oldName });
+    renderRows();
+    focusRenameButton(row.source_index);
+    if (typeof announce === "function") announce(ALL_CASES_RENAMED_LINE);
+    return true;
+  }
+
+  function undoRename() {
+    if (!renameUndo) return false;
+    const entry = renameUndo;
+    const row = rows.find((item) => item.source_index === entry.sourceIndex)
+      || shownRows.find((item) => item.source_index === entry.sourceIndex);
+    if (!row) {
+      clearRenameUndo();
+      return false;
+    }
+    let result;
+    if (typeof renameCase === "function") {
+      try {
+        result = renameCase(entry.sourceIndex, entry.oldName);
+      } catch (error) {
+        result = { ok: false, error: (error && error.message) || ALL_CASES_RENAME_FAIL };
+      }
+    } else {
+      result = { ok: false, error: ALL_CASES_RENAME_FAIL };
+    }
+    if (result === null || result === false || !result || result.ok === false) {
+      const message = result && typeof result === "object" && typeof result.error === "string" && result.error.trim()
+        ? result.error.trim() : ALL_CASES_RENAME_FAIL;
+      if (typeof announce === "function") announce(message);
+      if (typeof notify === "function") notify(message, true);
+      return false;
+    }
+    applyRenameToRow(row, entry.oldName, result.record);
+    clearRenameUndo();
+    renameIndex = -1;
+    renameError = "";
+    renderRows();
+    focusRenameButton(entry.sourceIndex);
+    if (typeof announce === "function") announce(ALL_CASES_RESTORED_ANNOUNCE);
+    return true;
   }
 
   function syncViewInputs() {
@@ -716,9 +933,101 @@ export function wireAllCases({
     shownRows = sortKey ? allCasesSortedRows(filtered, sortKey, sortDir) : filtered;
   }
 
+  function buildRenameRow(doc, row) {
+    const tr = doc.createElement("tr");
+    tr.className = "all-cases-rename-row";
+    const cell = doc.createElement("td");
+    cell.className = "all-cases-rename-cell";
+    setAttr(cell, "colspan", String(ALL_CASES_KEYS.length));
+
+    const form = doc.createElement("form");
+    form.className = "all-cases-rename-form";
+    setAttr(form, "novalidate", "");
+
+    const suffix = String(row.source_index);
+    const inputId = `all-cases-rename-input-${suffix}`;
+    const errorId = `all-cases-rename-error-${suffix}`;
+    const label = doc.createElement("label");
+    label.className = "all-cases-rename-label";
+    label.textContent = "New case name";
+    setAttr(label, "for", inputId);
+
+    const input = doc.createElement("input");
+    input.type = "text";
+    setAttr(input, "type", "text");
+    setAttr(input, "id", inputId);
+    input.className = "all-cases-rename-input";
+    setAttr(input, "name", "case-name");
+    setAttr(input, "maxlength", String(ALL_CASES_RENAME_MAX));
+    setAttr(input, "autocomplete", "off");
+    setAttr(input, "spellcheck", "false");
+    input.value = row.case_name;
+    setAttr(input, "aria-label", `New name for case ${row.case_name}`);
+    setAttr(input, "aria-describedby", errorId);
+    if (renameError) setAttr(input, "aria-invalid", "true");
+
+    const saveButton = doc.createElement("button");
+    saveButton.type = "button";
+    saveButton.className = "btn primary all-cases-rename-save";
+    saveButton.textContent = ALL_CASES_RENAME_SAVE_TEXT;
+    setAttr(saveButton, "aria-label", ALL_CASES_RENAME_SAVE_TEXT);
+
+    const cancelButton = doc.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "btn all-cases-rename-cancel";
+    cancelButton.textContent = ALL_CASES_RENAME_CANCEL_TEXT;
+    setAttr(cancelButton, "aria-label", ALL_CASES_RENAME_CANCEL_TEXT);
+
+    const errorLine = doc.createElement("p");
+    errorLine.className = "all-cases-rename-error";
+    setAttr(errorLine, "id", errorId);
+    errorLine.textContent = renameError;
+    errorLine.hidden = !renameError;
+
+    input.addEventListener("keydown", (event) => {
+      if (!event) return;
+      if (event.key === "Enter") {
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        saveRename(row);
+      } else if (event.key === "Escape") {
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        if (typeof event.stopPropagation === "function") event.stopPropagation();
+        cancelRename({ focus: true });
+      }
+    });
+    form.addEventListener("submit", (event) => {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      saveRename(row);
+    });
+    saveButton.addEventListener("click", (event) => {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      saveRename(row);
+    });
+    cancelButton.addEventListener("click", (event) => {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      cancelRename({ focus: true });
+    });
+
+    form.appendChild(label);
+    form.appendChild(input);
+    form.appendChild(saveButton);
+    form.appendChild(cancelButton);
+    form.appendChild(errorLine);
+    cell.appendChild(form);
+    tr.appendChild(cell);
+    renameInputEl = input;
+    renameErrorEl = errorLine;
+    return tr;
+  }
+
   function renderRows() {
     clearRows();
     controls = [];
+    renameInputEl = null;
+    renameErrorEl = null;
     const doc = tbody.ownerDocument || dialog.ownerDocument;
     if (doc && typeof doc.createElement === "function" && typeof tbody.appendChild === "function") {
       for (const row of shownRows) {
@@ -763,8 +1072,21 @@ export function wireAllCases({
         });
         pickWrap.appendChild(nameButton);
         nameCell.appendChild(pickWrap);
+
+        const renameButton = doc.createElement("button");
+        renameButton.type = "button";
+        renameButton.className = "all-cases-rename";
+        renameButton.textContent = ALL_CASES_RENAME_TEXT;
+        setAttr(renameButton, "title", `Rename case ${row.case_name}`);
+        setAttr(renameButton, "aria-label", `Rename case ${row.case_name}`);
+        renameButton.addEventListener("click", (event) => {
+          if (event && typeof event.preventDefault === "function") event.preventDefault();
+          if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+          startRename(row);
+        });
+        nameCell.appendChild(renameButton);
         tr.appendChild(nameCell);
-        controls.push({ row, key, pick });
+        controls.push({ row, key, pick, rename: renameButton });
 
         for (const keyName of ALL_CASES_KEYS.slice(1)) {
           const cell = doc.createElement("td");
@@ -782,6 +1104,7 @@ export function wireAllCases({
           openRecord(row);
         });
         tbody.appendChild(tr);
+        if (renameIndex === row.source_index) tbody.appendChild(buildRenameRow(doc, row));
       }
     }
     if (emptyNote) {
@@ -801,6 +1124,7 @@ export function wireAllCases({
     setExportEnabled(shownRows.length > 0);
     updateSortHeaders();
     updatePackState();
+    showRenameLine(!!renameUndo);
   }
 
   function render(resetSelection = false) {
@@ -822,6 +1146,10 @@ export function wireAllCases({
   }
 
   function renderView() {
+    if (renameIndex >= 0) {
+      renameIndex = -1;
+      renameError = "";
+    }
     syncViewInputs();
     computeShownRows();
     renderRows();
@@ -969,6 +1297,13 @@ export function wireAllCases({
       return savePack();
     });
   }
+  if (renameUndoButton) {
+    renameUndoButton.addEventListener("click", (event) => {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      undoRename();
+    });
+  }
   dialog.addEventListener("close", returnFocus);
   dialog.addEventListener("cancel", (event) => {
     if (event && typeof event.preventDefault === "function") event.preventDefault();
@@ -977,6 +1312,10 @@ export function wireAllCases({
   dialog.addEventListener("keydown", (event) => {
     if (event && event.key === "Escape") {
       if (typeof event.preventDefault === "function") event.preventDefault();
+      if (renameIndex >= 0) {
+        cancelRename({ focus: true });
+        return;
+      }
       close();
     }
   });
@@ -1020,5 +1359,7 @@ export function wireAllCases({
     csvName: currentCsvName,
     packName: currentPackName,
     pack: savePack,
+    undoRename,
+    renameUndoAvailable: () => !!renameUndo,
   };
 }

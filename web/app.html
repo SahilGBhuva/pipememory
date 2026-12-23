@@ -276,6 +276,7 @@
       <span>Fills the Custom form with a built-in sample case and runs it now. Nothing is saved unless you press Save case.</span>
     </div>
     <p class="small help-more" id="help-more">First run and TRY AN EXAMPLE, run speed, Field table, limit units, case files, All cases, report pack, Data problems, display options and limits: <a id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md" target="_blank" rel="noopener">Using PipeMemory</a>.</p>
+    <p class="small help-more" id="help-all-cases-rename">In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
     <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
     <ol class="help-steps">
       <li>Open PIPEMEMORY in your browser. Ask your lab lead for the address if you do not have it.</li>
@@ -481,6 +482,10 @@
       <label class="all-cases-filter-need" for="all-cases-filter-need"><input type="checkbox" id="all-cases-filter-need" class="all-cases-check all-cases-filter-check"> Only cases that need more samples</label>
     </div>
     <p class="small all-cases-count" id="all-cases-count"></p>
+    <div class="case-delete-line all-cases-rename-line" id="all-cases-rename-line" hidden>
+      <span class="case-delete-msg">Case renamed.</span>
+      <button class="btn all-cases-rename-undo" id="all-cases-rename-undo" type="button" aria-label="UNDO">UNDO</button>
+    </div>
     <p class="small import-note" id="all-cases-empty" hidden>No saved cases yet.</p>
     <table class="data all-cases-table" id="all-cases-table">
       <caption>All saved cases: one row per case</caption>

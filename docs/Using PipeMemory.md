@@ -178,7 +178,9 @@ The count line reads `Showing X of Y cases.` and adds hidden ticks, for example 
 With no saved cases it says `No saved cases yet.` When a filter keeps nothing it says `No case matches that.` and keeps the export and pack buttons off.
 
 Click a row or the case name button to open that case and rerun it.
-**EXPORT ALL CASES** saves `pipememory-all-cases-<date>.csv` with the same six columns plus the full **Note**, using the rows as shown, in their sorted and filtered order.
+
+Each row has a **RENAME** button. It opens one field filled with the current name, with **SAVE NAME** and **CANCEL**; Enter saves and Escape cancels. A blank name says `A case needs a name.`; a name already used by another saved case says `That name is already used.` Spaces at both ends are trimmed. A case name can have at most 240 characters and no control characters. A rename changes only the name and keeps the data, the note, the saved result and the date. It shows `Case renamed.` with **UNDO** for 10 s. The list order and any sort or filter stay as they are after a rename; the renamed case stays where it was until the list is sorted again.
+**EXPORT ALL CASES** saves `pipememory-all-cases-<date>.csv` with the same six columns plus the full **Note**, using the rows as shown, in their sorted and filtered order. The CSV and the report pack show the new name after a rename.
 
 ## Report pack
 
