@@ -23,15 +23,16 @@ client = TestClient(A.app)
 
 HEADINGS = ("What the tool does", "What it assumes", "What it cannot tell you", "When to look again")
 PHRASES = (
-    "It fits the sampled values and gives a day when the forecast reaches the limit, with the range it reports.",
-    "The samples are from the same water and the same method.",
-    "The flow and mixing do not change in a way the samples do not show.",
-    "The second and third samples are honest repeats.",
-    "It cannot tell you anything about a sample taken from another place or by another method.",
+    "It reads the Field rows and shows the day forecast range in µg/L for the chosen forecast day and sample wait. It also ranks the next test to run and explains why.",
+    "The rows are from the same water and use the same lab method.",
+    "Flow and mixing do not change in a way the Field rows do not show.",
+    "The detection limit on each row is correct. A result below the detection limit is a non-detect, not zero.",
+    "The Field table is complete and the flush log is confirmed when you tick the flush log box.",
+    "It cannot tell you about a sample from another place or another lab method.",
     "It cannot tell you anything when there are fewer than 6 points.",
-    "It cannot tell you anything about the cause of a change.",
-    "It cannot tell you anything outside the range it reports.",
-    "A day or value that sits near a limit needs more samples before a decision. The data warnings under the results say when the data is thin.",
+    "It cannot tell you the cause of a change in the day forecast range.",
+    "It cannot tell you the true benzene level outside the day forecast range in µg/L.",
+    "A day forecast range, a sample wait or a value near the detection limit needs more samples before a decision. The Data warnings under the Field table say when the data is thin.",
 )
 
 

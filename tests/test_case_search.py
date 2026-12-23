@@ -107,6 +107,13 @@ class El {{
   replaceChildren(...kids) {{ this.children = []; for (const k of kids) this.appendChild(k); }}
   click() {{ this.clicked = (this.clicked || 0) + 1; }}
   async text() {{ return this._text || ""; }}
+  querySelector(sel) {{
+    const m = /^\\.import-case\\[data-case-index="(\\d+)"\\] \\.([\\w-]+)$/.exec(sel);
+    if (!m) return null;
+    const card = this.children.find((c) => c.attrs && c.attrs["data-case-index"] === m[1]);
+    if (!card) return null;
+    return all(card).find((n) => String(n.className).split(/\\s+/).includes(m[2])) || null;
+  }}
 }}
 const doc = {{ activeElement: null, createElement(tag) {{ return new El(tag, {{}}, doc); }} }};
 const el = (tag, attrs = {{}}) => new El(tag, attrs, doc);
@@ -187,6 +194,10 @@ before = announced.length;
 editInput.value = "edited beta note";
 byId(editing, "case-note-edit-save").fire("click", {{ preventDefault() {{}} }});
 check(announced.length === before + 1, "one announcement after saving a note edit");
+const focusedNote = byClass(savedList.children[1], "import-case-note");
+check(doc.activeElement === focusedNote && focusedNote.textContent === "edited beta note",
+      "saving a note moves focus to the saved note, not the body");
+check(focusedNote.attrs.tabindex === "-1", "saved note can receive focus");
 const stored = JSON.parse(store.get(imp.SAVED_CASES_KEY));
 check(stored.find((c) => c.case_name === "beta-line.json").note === "edited beta note", "edited note stored in pm-saved-cases");
 check(byClass(savedList.children[1], "import-case-note").textContent === "edited beta note", "edited note shown in list");

@@ -280,7 +280,7 @@
     </div>
     <p class="small help-more" id="help-more">First run and TRY AN EXAMPLE, run speed, Field table, limit units, case files, All cases, report pack, Data problems, display options and limits: <a id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md" target="_blank" rel="noopener">Using PipeMemory</a>.</p>
     <p class="small help-more" id="help-xlsx">Field files can be CSV, TXT or Excel <code>.xlsx</code>. For an <code>.xlsx</code> file the tool reads the first sheet only, uses its first row as the header, and shows which sheet was read. <strong>MAKE A SHEET FROM THE EXAMPLE</strong> beside <strong>TRY AN EXAMPLE</strong> saves <code>pipememory-example.xlsx</code> (sheet <code>Example data</code>) to practise. The same 5,000-row and 900 kB limits apply.</p>
-    <p class="small help-more" id="help-all-cases-rename">Press <strong>Saved cases</strong> in the header to see saved cases on this device and open <strong>All cases</strong>. In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
+    <p class="small help-more" id="help-all-cases-rename">Press <strong>Saved cases</strong> in the header to open the <strong>Saved cases</strong> panel, see saved cases on this device and open <strong>All cases</strong>. The <strong>Import cases</strong> button in the header is only the CSV picker for an Export all cases file. In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
     <p class="small help-more" id="help-run-compare">When a run finishes and a saved case with the same name is on this device, one plain line under the answer compares the shown 90% range with the latest saved run of that case: <code>Last saved on &lt;date&gt;: &lt;range&gt; µg/L. This run is higher, lower, wider or narrower by &lt;amount&gt;.</code> If the shown ranges match, it says <code>This run is the same as the last saved one.</code> No line shows when there is no same-name saved case or with example data. The line is screen only and does not change CSV export, the report pack or the print report.</p>
     <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
     <ol class="help-steps">
@@ -389,28 +389,29 @@
     <div class="limits-text" id="limits-text">
       <section class="limits-section" aria-labelledby="limits-does-h">
         <h3 id="limits-does-h">What the tool does</h3>
-        <p>It fits the sampled values and gives a day when the forecast reaches the limit, with the range it reports.</p>
+        <p>It reads the Field rows and shows the day forecast range in µg/L for the chosen forecast day and sample wait. It also ranks the next test to run and explains why.</p>
       </section>
       <section class="limits-section" aria-labelledby="limits-assumes-h">
         <h3 id="limits-assumes-h">What it assumes</h3>
         <ul>
-          <li>The samples are from the same water and the same method.</li>
-          <li>The flow and mixing do not change in a way the samples do not show.</li>
-          <li>The second and third samples are honest repeats.</li>
+          <li>The rows are from the same water and use the same lab method.</li>
+          <li>Flow and mixing do not change in a way the Field rows do not show.</li>
+          <li>The detection limit on each row is correct. A result below the detection limit is a non-detect, not zero.</li>
+          <li>The Field table is complete and the flush log is confirmed when you tick the flush log box.</li>
         </ul>
       </section>
       <section class="limits-section" aria-labelledby="limits-cannot-h">
         <h3 id="limits-cannot-h">What it cannot tell you</h3>
         <ul>
-          <li>It cannot tell you anything about a sample taken from another place or by another method.</li>
+          <li>It cannot tell you about a sample from another place or another lab method.</li>
           <li>It cannot tell you anything when there are fewer than 6 points.</li>
-          <li>It cannot tell you anything about the cause of a change.</li>
-          <li>It cannot tell you anything outside the range it reports.</li>
+          <li>It cannot tell you the cause of a change in the day forecast range.</li>
+          <li>It cannot tell you the true benzene level outside the day forecast range in µg/L.</li>
         </ul>
       </section>
       <section class="limits-section" aria-labelledby="limits-again-h">
         <h3 id="limits-again-h">When to look again</h3>
-        <p>A day or value that sits near a limit needs more samples before a decision. The data warnings under the results say when the data is thin.</p>
+        <p>A day forecast range, a sample wait or a value near the detection limit needs more samples before a decision. The Data warnings under the Field table say when the data is thin.</p>
       </section>
     </div>
     <div class="limits-fallback" id="limits-fallback" hidden>
@@ -421,7 +422,7 @@
 </dialog>
 <dialog id="cases-import-dlg" class="help-dlg import-dlg" aria-labelledby="cases-import-h" tabindex="-1">
   <div class="help-head">
-    <h2 id="cases-import-h">Import cases</h2>
+    <h2 id="cases-import-h">Saved cases</h2>
     <button class="btn" id="cases-import-close" type="button">Close</button>
   </div>
   <div class="help-body">

@@ -417,9 +417,10 @@ def test_enter_submits_the_form_and_escape_closes_all_three_panels_to_their_open
     assert "function closeHelp()" in js
     assert '$("#help-dlg").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeHelp(); } });' in js
     assert '$("#help-dlg").addEventListener("cancel", (e) => { e.preventDefault(); closeHelp(); });' in js
-    help_close = js[js.index("function closeHelp()"):js.index("function openHelp()")]
-    assert '$("#btn-help")?.focus();' in help_close
-    assert '$("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());' in js
+    help_focus = js[js.index("function helpReturnFocus()"):js.index("function openHelp(")]
+    assert "const target = helpOpener;" in help_focus and "target.focus()" in help_focus
+    assert '$("#btn-help")?.focus();' in help_focus
+    assert '$("#help-dlg").addEventListener("close", helpReturnFocus);' in js
     assert 'e.key === "Escape"' in whats_new and "returnFocus" in whats_new
     assert 'e.key === "Escape"' in check_copy and "returnFocus" in check_copy
     for module in (whats_new, check_copy):

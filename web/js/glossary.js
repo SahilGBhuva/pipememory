@@ -96,7 +96,7 @@ export function wireGlossary({ doc, openAt } = {}) {
     if (!link) return;
     if (e && typeof e.preventDefault === "function") e.preventDefault();
     const key = typeof link.getAttribute === "function" ? link.getAttribute("data-glossary-target") : "";
-    if (key && typeof openAt === "function") openAt(key);
+    if (key && typeof openAt === "function") openAt(key, link);
   });
-  return { open: (key) => { if (key && typeof openAt === "function") openAt(key); } };
+  return { open: (key, link = null) => { if (key && typeof openAt === "function") openAt(key, link); } };
 }

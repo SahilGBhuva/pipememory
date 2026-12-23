@@ -49,7 +49,7 @@ const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, example: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -206,7 +206,7 @@ function fieldRunInputs(inputs) {
 }
 function fieldRunMatchesCurrent() {
   const f = S.field;
-  if (!f.res || f.pending || f.dataChanged) return false;
+  if (!f.userRan || !f.res || f.pending || f.dataChanged) return false;
   const snap = WAIT_CASES.get(f.res);
   if (!snap || !snap.inputs) return true;
   const now = fieldRunInputs({ observations: f.obs, geometry: f.geometry, budget: f.budget, objective: f.objective, threshold: f.threshold, forecast_stagnation_hours: f.waitHours, forecast_day: f.forecastDay });
@@ -842,6 +842,7 @@ function clearFieldResultForDataChange() {
   S.field.res = null;
   S.field.pending = false;
   S.field.dataChanged = true;
+  S.field.userRan = false;
   S.caseBuild = null;
   S.caseFileName = null;
   caseNote("", false);
@@ -2550,7 +2551,7 @@ function restorePendingDataCheck() {
   if (rec.error) S.field.file.error = rec.error;
   if (!rec.error) S.field.file.startLine = warningAnnouncement(rec.name, S.field.file.warnings);
   resetFieldRowUndo();
-  S.field.res = null; S.field.pending = false; S.field.dataChanged = false;
+  S.field.res = null; S.field.pending = false; S.field.dataChanged = false; S.field.userRan = false;
   renderCh2();
   const ld = $("#pipe-loading");
   if (ld) { ld.style.display = ""; ld.textContent = "Check the data file below, then press Recompute to run the analysis."; }
@@ -2632,6 +2633,7 @@ async function downloadCase(payload, rawName, rawNote = "") {
     return false;
   }
 }
+let saveOpener = null;
 function openSaveDialog() {
   if (exampleBlocksCaseFiles()) {
     toast(EXAMPLE_SAVE_REASON, true);
@@ -2642,6 +2644,7 @@ function openSaveDialog() {
   if (!payload) { toast(`Run the ${S.mode === "custom" ? "analysis" : "forecast"} first: there is no case to save yet.`, true); return; }
   if (S.mode === "custom" && S.custom.stale) { toast("Your inputs changed since the last analysis. Run the analysis again before saving.", true); return; }
   const dlg = $("#case-save-dlg"), inp = $("#case-filename"), noteInp = $("#case-note-input");
+  saveOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : $("#btn-save-case");
   dlg._payload = payload;
   inp.value = `pipememory-${S.mode}-case.json`;
   if (noteInp) noteInp.value = "";
@@ -2660,18 +2663,22 @@ $("#case-save-cancel").onclick = () => $("#case-save-dlg").close();
 $("#case-save-dlg").addEventListener("close", () => {
   $("#case-save-dlg")._payload = null;
   const noteInp = $("#case-note-input"); if (noteInp) noteInp.value = "";
+  const target = saveOpener || $("#btn-save-case"); saveOpener = null;
+  if (target && typeof target.focus === "function") target.focus();
 });
 
+let compareOpener = null;
 function openCompareDialog() {
   const dlg = $("#compare-dlg");
   if (!dlg || typeof dlg.showModal !== "function") { toast("Compare needs a modern browser.", true); return; }
   $("#compare-form").reset();
   const msg = $("#compare-msg"); if (msg) msg.textContent = "";
+  compareOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : $("#btn-compare");
   dlg.showModal();
 }
 $("#btn-compare").onclick = openCompareDialog;
 $("#compare-cancel").onclick = () => $("#compare-dlg").close();
-$("#compare-dlg").addEventListener("close", () => { $("#compare-form").reset(); const m = $("#compare-msg"); if (m) m.textContent = ""; });
+$("#compare-dlg").addEventListener("close", () => { $("#compare-form").reset(); const m = $("#compare-msg"); if (m) m.textContent = ""; const target = compareOpener || $("#btn-compare"); compareOpener = null; if (target && typeof target.focus === "function") target.focus(); });
 $("#compare-form").onsubmit = async (e) => {
   e.preventDefault();
   const fa = $("#compare-file-a").files[0], fb = $("#compare-file-b").files[0];
@@ -2706,21 +2713,33 @@ $("#compare-form").onsubmit = async (e) => {
   } finally { busy(false); }
 };
 
+let helpOpener = null;
+function helpOpenerTarget(trigger = null) {
+  return trigger || (document.activeElement && document.activeElement !== document.body ? document.activeElement : $("#btn-help"));
+}
+function helpReturnFocus() {
+  const target = helpOpener;
+  helpOpener = null;
+  if (target && (typeof document.contains !== "function" || document.contains(target)) && typeof target.focus === "function") target.focus();
+  else $("#btn-help")?.focus();
+}
 function closeHelp() {
   const dlg = $("#help-dlg"); if (!dlg) return;
-  if (typeof dlg.close === "function") { if (dlg.open) dlg.close(); }
-  else dlg.removeAttribute("open");
-  $("#btn-help")?.focus();
+  if (typeof dlg.close === "function") {
+    if (dlg.open) { dlg.close(); return; }
+  } else { dlg.removeAttribute("open"); }
+  helpReturnFocus();
 }
-function openHelp() {
+function openHelp(trigger = null) {
   const dlg = $("#help-dlg"); if (!dlg) return;
+  if (!dlg.open) helpOpener = helpOpenerTarget(trigger);
   if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); }
   else dlg.setAttribute("open", "");
   $("#help-close")?.focus();
 }
-$("#btn-help").onclick = (e) => { e.preventDefault(); openHelp(); };
+$("#btn-help").onclick = (e) => { e.preventDefault(); openHelp(e.currentTarget || $("#btn-help")); };
 $("#help-close").onclick = closeHelp;
-$("#help-dlg").addEventListener("close", () => $("#btn-help")?.focus());
+$("#help-dlg").addEventListener("close", helpReturnFocus);
 $("#help-dlg").addEventListener("cancel", (e) => { e.preventDefault(); closeHelp(); });
 $("#help-dlg").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeHelp(); } });
 $("#help-dlg").addEventListener("click", (e) => { if (e.target === $("#help-dlg")) closeHelp(); });
@@ -2731,7 +2750,9 @@ $("#help-sample")?.addEventListener("click", () => {
 
 // Words used here: open Help at the glossary word for a Field label question mark.
 function openGlossaryTerm(targetId) {
+  const trigger = arguments[1] || null;
   const dlg = $("#help-dlg"); if (!dlg) return;
+  if (!dlg.open) helpOpener = helpOpenerTarget(trigger);
   if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); }
   else dlg.setAttribute("open", "");
   const put = () => {
@@ -2806,7 +2827,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
     S.field.forecastDay = String(inp.forecast_day ?? c.results?.qoi?.t_start ?? FIELD_FORECAST_DEFAULT);
     S.field.limitUnit = inp.limit_unit === "mg/L" ? "mg/L" : "ug/L";
-    S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false;
+    S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false; S.field.userRan = true;
     resetFieldRowUndo();
   } else {
     const C = S.custom;
@@ -3189,7 +3210,7 @@ async function refresh(seq = null, opts = {}) {
     }
     if (seq !== viewSeq || S.mode !== m) { if (run) finishRun(run); return false; }
     if (run) finishRun(run);
-    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; S.field.dataChanged = false; clearDataCheck(lastRunStorage()); }
+    if (m === "epa") { S.epa.res = res; S.epa.pending = false; } else { S.field.res = res; S.field.pending = false; S.field.dataChanged = false; if (!(opts && opts.auto)) S.field.userRan = true; clearDataCheck(lastRunStorage()); }
   } catch (e) {
     if (run && run.cancelled) return false;
     if (run) finishRun(run);
@@ -3252,7 +3273,7 @@ async function setMode(m) {
       announce(ROW_CHANGED_LINE);
       return;
     }
-    if (!(await refresh(seq)) || seq !== viewSeq || S.mode !== m) return;
+    if (!(await refresh(seq, m === "field" ? { auto: true } : {})) || seq !== viewSeq || S.mode !== m) return;
     await loadFrames(false, seq);
   }
 }

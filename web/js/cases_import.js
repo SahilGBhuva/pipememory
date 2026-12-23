@@ -408,6 +408,16 @@ export function wireImportCases({
     return saved.map((c) => String(c?.case_name ?? "").trim()).filter(Boolean);
   }
 
+  function focusSavedNote(index) {
+    let target = null;
+    if (savedList && typeof savedList.querySelector === "function") {
+      target = savedList.querySelector(`.import-case[data-case-index="${index}"] .import-case-note`)
+        || savedList.querySelector(`.import-case[data-case-index="${index}"] .import-case-edit`);
+    }
+    if (!target) target = savedList;
+    if (target && typeof target.focus === "function") target.focus();
+  }
+
   function renderEditor(doc, c, origIndex) {
     const form = doc.createElement("form");
     form.className = "case-note-edit";
@@ -441,6 +451,7 @@ export function wireImportCases({
       const stored = persistSaved();
       editingIndex = -1;
       renderSaved();
+      focusSavedNote(origIndex);
       if (!stored) showFileMessage(SAVED_CASES_STORE_FAIL, true);
       else announceList();
     }
@@ -527,7 +538,9 @@ export function wireImportCases({
       li.appendChild(makeItem(doc, "strong", "import-case-name", lines[0]));
       const caseNote = savedCaseNote(c);
       if (caseNote) {
-        li.appendChild(makeItem(doc, "span", "import-case-note", caseNote));
+        const noteEl = makeItem(doc, "span", "import-case-note", caseNote);
+        setAttr(noteEl, "tabindex", "-1");
+        li.appendChild(noteEl);
       }
       for (let i = 1; i < lines.length; i++) {
         li.appendChild(makeItem(doc, "span", "import-case-line", lines[i]));
@@ -659,6 +672,7 @@ export function wireImportCases({
     confirmNode = null;
     deleteError = "";
     renderSaved();
+    if (dialogOpen()) focusSavedNote(index);
     if (!stored) {
       showFileMessage(SAVED_CASES_STORE_FAIL, true);
       return false;

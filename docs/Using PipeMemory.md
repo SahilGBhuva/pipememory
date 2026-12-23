@@ -20,7 +20,7 @@ The app opens in **EPA lab evidence** mode. Choose **Field scenario** for the Fi
 
 The four buttons only move focus. They never tick a step and never start a run.
 Each step ticks from real state: a loaded file with rows, a passing Data check, valid positive limits in range, and a finished run that is not pending or stale.
-A count line shows `N of 4 done`. When all four are done the panel says `Your first run is done.` and shows **HIDE THIS**.
+A count line shows `N of 4 done`. After you choose **Field scenario** it starts at `1 of 4 done`, because only the valid default detection limit is done. The first automatic preview run does not tick step 4; press **Recompute** or change a Field control to finish a run. When all four are done the panel says `Your first run is done.` and shows **HIDE THIS**.
 **HIDE THIS** stores the hide choice in local storage under `pm-first-run`. **RESET DISPLAY**, larger text and high contrast do not change it.
 **SHOW YOUR FIRST RUN** in **Help** closes Help and shows the panel again, switching to Field scenario first if needed. A user with saved cases sees the panel hidden at first.
 At 390 px the panel collapses to **SHOW STEPS** and **HIDE STEPS**.
@@ -144,11 +144,11 @@ EPA lab evidence has no Sample wait check section.
 **Save case** in the header asks for a file name and an optional note (up to 120 characters). It downloads one plain-text `.json` file and adds the case to **Saved cases on this device** in local storage. The case holds the scenario, inputs, options, results, version, build and note. It is plain text, with no outside request.
 **Open case** in the header picks a saved case file, restores the inputs and options, and reruns the forecast. A matching rerun opens with no build line when every quantile, `p_exceed` and every plan row match inside 0.1%. If a saved number differs by more than 0.1%, one line names both builds and the largest difference. A damaged or out-of-range file is refused before the page changes, with the bad field and allowed range, and shows no build line.
 
-Press **Saved cases** in the header to open the saved cases list without a CSV file. The **Import cases** panel also shows the same list after you choose a CSV written by **Export all cases**.
+Press **Saved cases** in the header to open the **Saved cases** panel without a CSV file. The **Import cases** button in the header picks a CSV file written by **Export all cases**; after the import, the same **Saved cases** panel lists the cases.
 There you can:
 
 - search by case name or note, with a **Clear** button;
-- edit a note on a card;
+- edit a note on a card; saving it returns focus to the saved note;
 - delete a card with **Delete this case?**, **YES, DELETE** and **CANCEL**, then **UNDO**;
 - **SAVE CASE FILE** to download `pipememory-case-<case name or date>.json`;
 - **OPEN CASE FILE** to add a `.json` case file to the saved list without changing the current result;
@@ -160,7 +160,7 @@ A saved CSV summary row with no stored case rows refuses with `This saved case h
 When a run finishes and a saved case with the same name is in the saved list, one plain line sits under the answer: `Last saved on <date>: <range> µg/L. This run is higher, lower, wider or narrower by <amount>.` It compares the shown 90% range, using the same low and high figures and unit as the answer, with the latest saved run of that case. Equal shown ranges say `This run is the same as the last saved one.`, and with no same-name saved case or with example data no line shows. The line is screen only and does not change CSV export, the report pack or the print report.
 
 **Run all saved cases** in the header checks and reruns up to 20 saved `.json` files with the normal calculation, one after another, and shows one row per case: case name, day forecast range, test plan count, sample wait and result.
-**Import cases** reads the CSV written by **Export all cases** back into the saved list and skips invalid rows with the reason.
+**Import cases** in the header picks the CSV written by **Export all cases** and adds valid rows to the saved list in the **Saved cases** panel; invalid rows are skipped with the reason.
 
 ## All cases table
 
@@ -205,7 +205,7 @@ An opened case prints the same report and adds the build that made the case file
 
 **Methods note** sits below step 3 on a finished EPA, Field or Custom run. It builds one plain paragraph from the case as it ran. It starts with `PIPEMEMORY version 0.2.` and gives the data source and file name (if any), number of points, Field file check rows and read time, rows used by the sample wait check, sample wait, Field detection limit (including the picked unit when mg/L), forecast day, options on or blocked, warnings that matter most, and the simulated forecast range. It makes no claim about water, health or safety. **Copy note** copies the paragraph and changes to **COPIED**. If the browser blocks copy, a read-only box holds the text selected. The same paragraph appears under **Methods note** in the print report and saved report file.
 
-The **Limits** link in the footer and Help opens a fixed-text panel with short sections: **What the tool does**, **What it assumes**, **What it cannot tell you** and **When to look again**. It reads no case and makes no outside request. Its printable version is at `/api/limits/print`.
+The **Limits** link in the footer and Help opens a fixed-text panel with short sections: **What the tool does**, **What it assumes**, **What it cannot tell you** and **When to look again**. It uses the Field words: day forecast range, sample wait, detection limit and µg/L. It reads no case and makes no outside request. Its printable version is at `/api/limits/print`.
 
 ## Data check, warnings and problems at a glance
 
@@ -231,7 +231,7 @@ The options are screen only. The print report, saved report file, report pack, m
 **Help** in the header opens **PIPEMEMORY quick guide**. It has the 10-step Custom investigation walkthrough and four local pictures.
 The Help header has **Check this copy**, **What is new**, **Limits**, **SHOW YOUR FIRST RUN** and **Close**. The body has **Try a sample case**, a link to this page, and the **Words used here** glossary.
 The glossary has nine terms: detection limit, budget, sample wait check, sigma, stagnation, forecast day, ensemble, case and data check.
-The `?` links beside the Field table labels (`flush day`, `stagnation`, `sampled`, `µg/L`, `DL`, `source`) and beside **Detection limits** and **Unit** open Help at the matching glossary word. Each link has the screen-reader name `What is <term>?`.
+The `?` links beside the Field table labels (`flush day`, `stagnation`, `sampled`, `µg/L`, `DL`, `source`) and beside **Detection limits** and **Unit** open Help at the matching glossary word. Each link has the screen-reader name `What is <term>?`. Closing Help from a `?` link returns focus to that `?` link; closing it from **Help** returns focus to **Help**. Every panel returns focus to the control that opened it.
 **What is new** shows the first section of the local `CHANGELOG.md`. **Check this copy** opens `/selfcheck` in a new tab and runs four fixed reference cases.
 Help, its pictures and this guide work offline with no outside request.
 
