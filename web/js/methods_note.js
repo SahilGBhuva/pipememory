@@ -94,7 +94,8 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
       try {
         key = JSON.stringify({ state: src.state, data_file: src.data_file || null, sample: !!src.sample,
           rows_read: src.rows_read ?? null, read_seconds: src.read_seconds ?? null,
-          rows_in_file: src.rows_in_file ?? null, truncated: !!src.truncated });
+          rows_in_file: src.rows_in_file ?? null, truncated: !!src.truncated,
+          limit_unit: src.limit_unit || null });
       }
       catch { key = ""; }
     }
@@ -122,7 +123,7 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
     pendingPromise = Promise.resolve()
       .then(() => {
         const payload = { state: src.state, data_file: src.data_file || null, sample: !!src.sample,
-          note: typeof src.note === "string" ? src.note : null };
+          note: typeof src.note === "string" ? src.note : null, limit_unit: src.limit_unit || null };
         if (src.rows_read != null) payload.rows_read = src.rows_read;
         if (src.read_seconds != null) payload.read_seconds = src.read_seconds;
         if (src.rows_in_file != null) payload.rows_in_file = src.rows_in_file;

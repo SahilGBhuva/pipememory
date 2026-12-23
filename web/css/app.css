@@ -896,6 +896,19 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 .field-add-undo-row .case-delete-line { margin: 0; }
 .data-check-readonly { margin: 0 0 8px; font-size: calc(13px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
 .field-value-cell { min-width: 72px; }
+.field-limits { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 8px 0 6px; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 8px; background: var(--bg); min-width: 0; max-width: 100%; box-sizing: border-box; }
+.field-limits-title { font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.35; font-weight: 600; color: var(--ink); }
+.field-limits-title::after { content: ":"; }
+.field-limits-value { font-family: var(--mono); font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.field-limits-unit { display: inline-flex; align-items: center; gap: 4px; font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); color: var(--ink-2); }
+.field-limits-unit select { font-size: calc(12.5px * var(--display-text-scale, 1)); }
+.field-dl-cell { min-width: 82px; }
+.field-dl-edit { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.field-dl-edit input { width: 68px; max-width: 100%; box-sizing: border-box; padding: 0 2px; border: 1px solid var(--rule-2); border-radius: 4px; background: transparent; color: var(--ink); font: inherit; }
+.field-dl-edit input:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.field-dl-edit input[aria-invalid="true"] { border-color: var(--coral); background: rgba(184,73,42,.06); }
+.field-dl-unit { white-space: nowrap; font-size: calc(12px * var(--display-text-scale, 1)); color: var(--ink-3); }
+.field-dl-note { max-width: 170px; }
 .field-cell-display { display: inline-block; max-width: 100%; padding: 0 1px; border: 0; border-bottom: 1px dashed var(--rule-2); border-radius: 0; background: transparent; color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .field-cell-display:hover { border-bottom-color: var(--teal); color: var(--ink); }
 .field-cell-display:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; border-radius: 2px; }

@@ -215,10 +215,13 @@ def _validate_field(inputs, options, max_rows: int = 40):
     forecast_day = S.FIELD_QOI.t_start if "forecast_day" not in inputs else _number(
         inputs, "forecast_day", "inputs.forecast_day", "a whole number of days from 1 to 365",
         integer=True, lo=1, hi=365)
+    limit_unit = (_choice(inputs, "limit_unit", "inputs.limit_unit", S.FIELD_LIMIT_UNITS)
+                  if "limit_unit" in inputs else "ug/L")
     rows = _validate_observations(inputs.get("observations"), custom=False, qday=forecast_day, factor=1.0,
                                   max_rows=max_rows)
     clean_inputs = dict(observations=rows, geometry=geometry, budget=budget, objective=objective,
-                        threshold=threshold, forecast_stagnation_hours=hours, forecast_day=forecast_day)
+                        threshold=threshold, forecast_stagnation_hours=hours, forecast_day=forecast_day,
+                        limit_unit=limit_unit)
     clean_options = dict(
         flush_log_ok=_boolean(options, "flush_log_ok", "options.flush_log_ok"),
         slow_path=_boolean(options, "slow_path", "options.slow_path"),

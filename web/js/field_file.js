@@ -518,7 +518,7 @@ function cleanObservation(o) {
 
 // Pending schema for a chosen Field data file. It keeps only the preview and parsed
 // rows needed after a refresh; the raw uploaded file text is never stored.
-export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null, columns = null } = {}) {
+export function pendingDataCheckRecord({ name, check, warnings = [], observations = null, forecast_day = null, error = null, columns = null, limit_unit = null } = {}) {
   const c = cleanCheck(check, name);
   if (!c) return null;
   const cleanWarnings = Array.isArray(warnings)
@@ -543,6 +543,7 @@ export function pendingDataCheckRecord({ name, check, warnings = [], observation
     observations: obs,
     forecast_day: cleanDay,
     columns: cleanColumns(columns) || { day: "day", value: "value" },
+    limit_unit: limit_unit === "mg/L" ? "mg/L" : "ug/L",
     error: typeof error === "string" && error.trim() ? error.trim().slice(0, 300) : null,
   };
 }
@@ -552,7 +553,7 @@ export function writeDataCheck(storage, record) {
   const clean = pendingDataCheckRecord(record && {
     name: record.name, check: record.check, warnings: record.warnings,
     observations: record.observations, forecast_day: record.forecast_day, error: record.error,
-    columns: record.columns,
+    columns: record.columns, limit_unit: record.limit_unit,
   });
   if (!clean) return null;
   try {

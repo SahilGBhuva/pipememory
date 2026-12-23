@@ -14,7 +14,7 @@ import time
 from webapp import casefile as CF
 from webapp.service import (APP_VERSION, FIG2_CSV, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
                             SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _methods_data_file,
-                            _plain_num, _plain_range, methods_note_text)
+                            _plain_num, _plain_range, field_limit_unit, methods_note_text)
 
 P_EXCEED_MISSING_REASON = (
     "EPA lab evidence has no drinking-water threshold and uses the lab-soak mg/L scale, "
@@ -170,8 +170,9 @@ def _report_warnings(state: dict) -> list[str]:
     return [_report_warning_full(w) for w in ((state.get("diagnostics") or {}).get("warnings") or [])]
 
 
-def _report_rows_html(state: dict) -> tuple[str, str]:
+def _report_rows_html(state: dict, limit_unit=None) -> tuple[str, str]:
     mode = state.get("mode")
+    field_mg = field_limit_unit(limit_unit) == "mg/L"
     if mode == "custom":
         iu = _report_units(state.get("input_units", "ug/L"))
         factor = float(state.get("unit_factor") or (1000.0 if state.get("input_units") == "mg/L" else 1.0))
@@ -216,21 +217,31 @@ def _report_rows_html(state: dict) -> tuple[str, str]:
         sampled = o.get("sampled", True) is not False
         if sampled:
             result = "ND" if o.get("value") is None else _report_num(o.get("value"))
-            dl = _report_num(o.get("dl")) if o.get("dl") is not None else "–"
+            if o.get("dl") is None:
+                dl = "–"
+            elif field_mg:
+                dl = _report_num(float(o.get("dl")) / 1000.0)
+            else:
+                dl = _report_num(o.get("dl"))
         else:
             result, dl = "flush only", "–"
         rows.append(f"<tr><td>{_report_num(o['t_start'])}</td><td>{_report_num(o['tau'] * 24)}</td>"
                     f"<td>{'yes' if sampled else 'no'}</td><td>{result}</td><td>{dl}</td></tr>")
+    dl_unit = "mg/L" if field_mg else "µg/L"
     table = ('<table class="data cols-field"><colgroup><col class="c-day"><col class="c-stag">'
              '<col class="c-sampled"><col class="c-result"><col class="c-dl"></colgroup>'
              '<thead><tr><th>Flush day</th><th>Stagnation (h)</th><th>Sampled</th><th>Result (µg/L)</th>'
-             '<th>Detection limit (µg/L)</th></tr></thead>'
+             f'<th>Detection limit ({dl_unit})</th></tr></thead>'
              f'<tbody>{"".join(rows)}</tbody></table>')
-    note = "Values are in µg/L, the model unit. Default rows are simulated unless you entered them."
+    if field_mg:
+        note = ("Values are in µg/L, the model unit. Detection limits are shown in mg/L, the unit you entered "
+                "(1 mg/L = 1000 µg/L). Default rows are simulated unless you entered them.")
+    else:
+        note = "Values are in µg/L, the model unit. Default rows are simulated unless you entered them."
     return table, note
 
 
-def _report_detection_limit(state: dict) -> str:
+def _report_detection_limit(state: dict, limit_unit=None) -> str:
     raw = (state.get("diagnostics") or {}).get("dl")
     if raw is None:
         return "–"
@@ -244,10 +255,15 @@ def _report_detection_limit(state: dict) -> str:
                 text += f" ({_report_num(float(raw) / factor)} {_report_units(iu)})"
             except (TypeError, ValueError, ZeroDivisionError):
                 pass
+    elif state.get("mode") == "field" and field_limit_unit(limit_unit) == "mg/L":
+        try:
+            text += f" ({_report_num(float(raw) / 1000.0)} mg/L)"
+        except (TypeError, ValueError, ZeroDivisionError):
+            pass
     return text
 
 
-def _report_facts_html(state: dict) -> str:
+def _report_facts_html(state: dict, limit_unit=None) -> str:
     mode = state.get("mode")
     geom = state.get("geometry") or {}
     facts = []
@@ -280,8 +296,10 @@ def _report_facts_html(state: dict) -> str:
         facts += [("Pipe", _html.escape(str(geom.get("name", "polyethylene pipe")))),
                   ("Inner radius", f"{_report_num(geom.get('inner_radius_cm'))} cm"),
                   ("Wall thickness", f"{_report_num(geom.get('wall_cm'))} cm"),
-                  ("Units", "µg/L"),
-                  ("Forecast day", f"day {_report_num((state.get('qoi') or {}).get('t_start'))}"),
+                  ("Units", "µg/L")]
+        if field_limit_unit(limit_unit) == "mg/L":
+            facts.append(("Detection limit unit", "mg/L (1 mg/L = 1000 µg/L)"))
+        facts += [("Forecast day", f"day {_report_num((state.get('qoi') or {}).get('t_start'))}"),
                   (SAMPLE_WAIT_LABEL, f"{_report_num(wait_hours)} hours"),
                   ("Lab budget", f"{_report_num(state.get('budget'))} additional tests"),
                   ("Threshold", f"{_report_num((state.get('qoi') or {}).get('threshold', MCL_FED_UGL))} µg/L")]
@@ -664,7 +682,8 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
                       build: str | None = None, case_build: str | None = None,
                       case_note: str | None = None, data_file: str | None = None,
                       sample: bool = False, rows_read=None, read_seconds=None,
-                      rows_in_file=None, truncated: bool = False, report_file: bool = False) -> str:
+                      rows_in_file=None, truncated: bool = False, report_file: bool = False,
+                      limit_unit: str | None = None) -> str:
     """Build a self-contained one-page report (black on white, no app menus) for a finished result."""
     if not isinstance(state, dict) or not state.get("mode") or "qoi" not in state or "diagnostics" not in state:
         raise ValueError("The report needs a finished analysis result.")
@@ -703,7 +722,7 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
         pe_label = f"Chance of exceeding {_report_num(threshold)} {unit} (p_exceed)"
         pe_text = _report_prob(pe_raw)
         pe_note = _report_prob_note(pe_raw)
-    dl_text = _report_detection_limit(state)
+    dl_text = _report_detection_limit(state, limit_unit=limit_unit)
     source = {
         "custom": "Custom investigation. Measurements were entered by the user (not verified). "
                   "Forecast and option check are simulated model output.",
@@ -714,8 +733,8 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
     }.get(mode, "Research prototype. The forecast is simulated model output.")
     methods_note = methods_note_text(state, version=version, data_file=data_file, sample=sample,
                                      rows_read=rows_read, read_seconds=read_seconds,
-                                     rows_in_file=rows_in_file, truncated=truncated)
-    rows_html, table_note = _report_rows_html(state)
+                                     rows_in_file=rows_in_file, truncated=truncated, limit_unit=limit_unit)
+    rows_html, table_note = _report_rows_html(state, limit_unit=limit_unit)
     plan_html = _report_plan_html(state)
     warnings = _report_warnings(state)
     if warnings:
@@ -821,7 +840,7 @@ table.data thead { display: table-header-group; }
   </header>
   <section id="entered" aria-labelledby="entered-heading">
     <h2 id="entered-heading">What was entered</h2>
-    {_report_facts_html(state)}
+    {_report_facts_html(state, limit_unit=limit_unit)}
     {rows_html}
     <p class="note">{table_note}</p>
   </section>

@@ -107,6 +107,7 @@ export function wireReportFile({ root, getSource, requestFile, downloadFile, ann
           case_build: src.case_build || null,
           case_note: src.case_note || null,
         };
+        if (src.limit_unit === "mg/L") payload.limit_unit = src.limit_unit;
         if (src.rows_read != null) payload.rows_read = src.rows_read;
         if (src.read_seconds != null) payload.read_seconds = src.read_seconds;
         if (src.rows_in_file != null) payload.rows_in_file = src.rows_in_file;

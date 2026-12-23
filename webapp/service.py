@@ -1714,8 +1714,65 @@ def _methods_seconds(value) -> str | None:
     return f"{seconds:.3f}"
 
 
+FIELD_LIMIT_UNITS = ("ug/L", "mg/L")
+FIELD_LIMIT_FACTORS = {"ug/L": 1.0, "mg/L": 1000.0}
+
+
+def field_limit_unit(value) -> str:
+    """Unit picked for the Field detection limit: 'ug/L' (default) or 'mg/L'."""
+    return "mg/L" if str(value or "").strip() == "mg/L" else "ug/L"
+
+
+def field_limit_num(value) -> str:
+    """Plain number for a detection limit with no trailing zeros."""
+    return f"{float(value):.10g}"
+
+
+def field_limit_text(ug, limit_unit="ug/L") -> str:
+    """A detection limit in the picked unit, always a number with its unit (µg/L or mg/L)."""
+    if ug is None:
+        return "–"
+    try:
+        x = float(ug)
+    except (TypeError, ValueError):
+        return "–"
+    if not math.isfinite(x):
+        return "–"
+    unit = field_limit_unit(limit_unit)
+    label = "mg/L" if unit == "mg/L" else "µg/L"
+    return f"{field_limit_num(x / FIELD_LIMIT_FACTORS[unit])} {label}"
+
+
+def _methods_limit_line(state: dict, limit_unit=None) -> str | None:
+    """One methods-note sentence for Field cases entered in mg/L; None keeps the note unchanged."""
+    if state.get("mode") != "field" or field_limit_unit(limit_unit) != "mg/L":
+        return None
+    rows = []
+    for i, o in enumerate(state.get("observations") or [], 1):
+        if not isinstance(o, dict) or o.get("sampled", True) is False:
+            continue
+        try:
+            dl = float(o.get("dl"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(dl) and dl > 0:
+            rows.append((i, dl))
+    if not rows:
+        return None
+    values = sorted({round(dl, 12) for _, dl in rows})
+    if len(values) == 1:
+        ug = values[0]
+        n = len(rows)
+        return (f"Detection limit: {field_limit_text(ug, 'mg/L')} on all {n} sampled row{'s' if n != 1 else ''} "
+                f"({field_limit_text(ug, 'ug/L')} in the model unit).")
+    parts = "; ".join(f"row {i}: {field_limit_text(dl, 'mg/L')}" for i, dl in rows)
+    models = "; ".join(f"row {i}: {field_limit_text(dl, 'ug/L')}" for i, dl in rows)
+    return f"Detection limits (entered in mg/L): {parts}. In the model unit (µg/L): {models}."
+
+
 def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False,
-                      rows_read=None, read_seconds=None, rows_in_file=None, truncated: bool = False) -> str:
+                      rows_read=None, read_seconds=None, rows_in_file=None, truncated: bool = False,
+                      limit_unit=None) -> str:
     """One plain paragraph for a lab notebook, built from the result that ran.
 
     It names only the data source, file name and options that were actually used.
@@ -1782,6 +1839,10 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
     hours = _methods_wait_hours(state)
     if hours is not None:
         parts.append(f"Sample wait: {hours} hours.")
+    if mode == "field":
+        limit_line = _methods_limit_line(state, limit_unit)
+        if limit_line:
+            parts.append(limit_line)
     day = _methods_day(state)
     if day is not None:
         parts.append(f"Forecast day: day {_field_data_num(day)}.")

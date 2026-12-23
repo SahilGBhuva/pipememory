@@ -35,7 +35,7 @@ const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
   field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), res: null, pending: false, dataChanged: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -154,6 +154,7 @@ function storePendingFieldCheck(name, check, parsed = null, error = null, column
     observations: parsed && check && check.ok ? parsed.observations : null,
     forecast_day: parsed && check && check.ok ? parsed.forecast_day : null,
     error, columns: columns || (S.field.file && S.field.file.columns) || null,
+    limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L",
   });
   if (record) writeDataCheck(lastRunStorage(), record);
   return record;
@@ -529,7 +530,73 @@ let fieldRowUndo = null;
 let fieldRowUndoTimer = null;
 let fieldValueEdit = null;
 let fieldValueError = null;
+let fieldLimitError = null;
 const FIELD_EDITABLE_LIMIT = 200;
+const fieldLimitUnitLabel = (unit) => (unit === "mg/L" ? "mg/L" : "µg/L");
+const fieldLimitFactor = (unit) => (unit === "mg/L" ? 1000 : 1);
+function fieldLimitNum(v) {
+  const x = Number(v);
+  return isFinite(x) ? String(Number(x.toPrecision(12))) : "";
+}
+function fieldLimitDisplay(ug, unit = S.field.limitUnit) {
+  return fieldLimitNum(Number(ug) / fieldLimitFactor(unit));
+}
+function fieldLimitToUg(raw, unit = S.field.limitUnit) {
+  const s = String(raw ?? "").trim();
+  if (s === "") return NaN;
+  const x = Number(s);
+  return isFinite(x) ? Number((x * fieldLimitFactor(unit)).toPrecision(12)) : NaN;
+}
+// Same bad-input rules and words as the Custom detection limit, in whichever unit is picked.
+function fieldLimitProblem(n, raw, unit = S.field.limitUnit) {
+  const s = String(raw ?? "").trim(), x = s === "" ? NaN : Number(s);
+  if (s === "" || !isFinite(x) || !(x > 0)) return `Row ${n}: the detection limit must be a positive number (for example 0.5).`;
+  const range = S.meta?.custom?.dl_range_ugL || [1e-6, S.meta?.custom?.solubility_ugL || 1.79e6];
+  const fac = fieldLimitFactor(unit), u = fieldLimitUnitLabel(unit);
+  const lo = range[0] / fac, hi = range[1] / fac;
+  if (x < lo || x > hi) return `Row ${n}: the detection limit must be between ${fmt(lo, 3)} and ${fmt(hi, 3)} ${u}. Check the units.`;
+  return "";
+}
+function fieldLimitsValueText() {
+  const obs = S.field.obs || [], u = fieldLimitUnitLabel(S.field.limitUnit);
+  const groups = new Map();
+  obs.forEach((o, i) => {
+    const dl = Number(o && o.dl);
+    if (!isFinite(dl) || dl <= 0) return;
+    const key = String(Number(dl.toPrecision(12)));
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(i + 1);
+  });
+  if (!groups.size) return "";
+  const one = (key) => `${fieldLimitDisplay(key, S.field.limitUnit)} ${u}`;
+  if (groups.size === 1) {
+    const [key, rows] = [...groups.entries()][0];
+    return rows.length === 1 ? `${one(key)} on row ${rows[0]}` : `${one(key)} on all ${rows.length} rows`;
+  }
+  return [...groups.entries()].map(([key, rows]) => `${one(key)} (row${rows.length === 1 ? "" : "s"} ${rows.join(", ")})`).join("; ");
+}
+function commitFieldDlEdit(row, idx, input) {
+  const unit = S.field.limitUnit, problem = fieldLimitProblem(idx + 1, input.value, unit);
+  const note = document.getElementById(`fi-dl-note-${idx + 1}`);
+  if (problem) {
+    fieldLimitError = { row, text: problem };
+    input.value = fieldLimitDisplay(row.dl, unit);
+    input.setAttribute("aria-invalid", "true");
+    if (note) { note.textContent = problem; note.hidden = false; }
+    announce(problem);
+    toast(problem, true);
+    return;
+  }
+  const ug = fieldLimitToUg(input.value, unit);
+  fieldLimitError = null;
+  row.dl = ug;
+  row.source = "user";
+  input.value = fieldLimitDisplay(ug, unit);
+  input.removeAttribute("aria-invalid");
+  if (note) { note.textContent = ""; note.hidden = true; }
+  const val = document.getElementById("field-limits-value");
+  if (val) val.textContent = fieldLimitsValueText();
+}
 function clearFieldRowUndoTimer() {
   if (fieldRowUndoTimer != null) { try { clearTimeout(fieldRowUndoTimer); } catch {} fieldRowUndoTimer = null; }
 }
@@ -538,6 +605,7 @@ function resetFieldRowUndo() {
   fieldRowUndo = null;
   fieldValueEdit = null;
   fieldValueError = null;
+  fieldLimitError = null;
 }
 function fieldUndoRowHtml() {
   const entry = fieldRowUndo;
@@ -561,11 +629,13 @@ function startFieldRowUndoTimer(entry) {
 function fieldCountText(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
 function fieldObsPlainRowHtml(o) {
   const val = o.sampled === false ? "" : (o.value == null ? "ND" : esc(o.value));
-  return `<tr class="is-obs"><td>${esc(o.t_start)}</td><td>${esc(TAU_LABEL(o.tau))}</td><td>${o.sampled === false ? "no" : "yes"}</td><td>${val}</td><td>${esc(o.dl)}</td><td class="txt">${esc(o.source || "user")}</td><td></td></tr>`;
+  return `<tr class="is-obs"><td>${esc(o.t_start)}</td><td>${esc(TAU_LABEL(o.tau))}</td><td>${o.sampled === false ? "no" : "yes"}</td><td>${val}</td><td>${esc(fieldLimitDisplay(o.dl, S.field.limitUnit))} ${esc(fieldLimitUnitLabel(S.field.limitUnit))}</td><td class="txt">${esc(o.source || "user")}</td><td></td></tr>`;
 }
 function fieldObsRowHtml(o, i) {
   const editing = fieldValueEdit && fieldValueEdit.row === o;
   const valueErr = fieldValueError && fieldValueError.row === o ? fieldValueError.text : "";
+  const dlUnit = fieldLimitUnitLabel(S.field.limitUnit);
+  const dlErr = fieldLimitError && fieldLimitError.row === o ? fieldLimitError.text : "";
   const valueCell = o.sampled === false
     ? `<span class="field-value-plain">flush only</span>`
     : editing
@@ -574,7 +644,7 @@ function fieldObsRowHtml(o, i) {
   return `<tr class="is-obs"><td><span class="sr-only" id="fi-row-${i + 1}">Row ${i + 1}</span><button type="button" class="field-cell-display field-time-display" data-time-try="${i}" aria-labelledby="fi-row-${i + 1} fi-h-start" aria-describedby="fi-time-note-${i + 1}">${esc(o.t_start)}</button><p class="field-cell-note field-time-note" id="fi-time-note-${i + 1}" hidden>${esc(ROW_TIME_READONLY_LINE)}</p></td>
         <td><select data-i="${i}" data-k="tau" aria-labelledby="fi-row-${i + 1} fi-h-tau">${[1 / 3, 1, 2, 3].map((t) => `<option value="${t}" ${Math.abs(t - o.tau) < 1e-6 ? "selected" : ""}>${TAU_LABEL(t)}</option>`).join("")}</select></td>
         <td><input type="checkbox" ${o.sampled === false ? "" : "checked"} data-i="${i}" data-k="sampled" aria-labelledby="fi-row-${i + 1} fi-h-sampled"></td>
-        <td class="field-value-cell">${valueCell}<p class="field-cell-note field-value-note" id="fi-value-note-${i + 1}" ${valueErr ? "" : "hidden"}>${esc(valueErr)}</p></td><td><input type="number" step="0.1" min="0.01" value="${o.dl}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl"></td>
+        <td class="field-value-cell">${valueCell}<p class="field-cell-note field-value-note" id="fi-value-note-${i + 1}" ${valueErr ? "" : "hidden"}>${esc(valueErr)}</p></td><td class="field-dl-cell"><div class="field-dl-edit"><input type="text" inputmode="decimal" value="${esc(fieldLimitDisplay(o.dl, S.field.limitUnit))}" data-i="${i}" data-k="dl" aria-labelledby="fi-row-${i + 1} fi-h-dl" aria-describedby="fi-dl-note-${i + 1}" ${dlErr ? 'aria-invalid="true"' : ""} autocomplete="off"><span class="unit field-dl-unit">${dlUnit}</span></div><p class="field-cell-note field-dl-note" id="fi-dl-note-${i + 1}" ${dlErr ? "" : "hidden"}>${esc(dlErr)}</p></td>
         <td class="txt">${o.source || "user"}</td><td><button class="x" data-del="${i}" aria-label="remove row ${i + 1}">×</button></td></tr>`;
 }
 function renderFieldRows(tbody, obs, token) {
@@ -809,6 +879,12 @@ function renderCh2() {
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
+      <div class="field-limits" id="field-limits" role="group" aria-labelledby="field-limits-h">
+        <span class="field-limits-title" id="field-limits-h">Detection limits</span>
+        <span class="field-limits-value" id="field-limits-value">${esc(fieldLimitsValueText())}</span>
+        <label class="field-limits-unit" for="field-dl-unit">Unit <select id="field-dl-unit" aria-describedby="field-dl-note"><option value="ug/L" ${S.field.limitUnit === "ug/L" ? "selected" : ""}>µg/L</option><option value="mg/L" ${S.field.limitUnit === "mg/L" ? "selected" : ""}>mg/L</option></select></label>
+        <span class="small field-dl-note" id="field-dl-note">Data is in µg/L. The limit can be entered in mg/L.</span>
+      </div>
       <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
@@ -824,6 +900,19 @@ function renderCh2() {
     const fieldToken = ++fieldRowsToken;
     const obsBody = body.querySelector("#obs-tbody");
     renderFieldRows(obsBody, S.field.obs, fieldToken);
+    const dlUnitSelect = body.querySelector("#field-dl-unit");
+    if (dlUnitSelect) dlUnitSelect.onchange = (e) => {
+      S.field.limitUnit = e.target.value === "mg/L" ? "mg/L" : "ug/L";
+      fieldLimitError = null;
+      if (S.field.file && S.field.file.check) {
+        storePendingFieldCheck(S.field.file.name, S.field.file.check,
+          { observations: S.field.obs, warnings: S.field.file.warnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+      }
+      renderCh2();
+      methodsNote?.refresh();
+      const sel = $("#field-dl-unit"); if (sel) sel.focus({ preventScroll: true });
+      announce(`Detection limit unit: ${fieldLimitUnitLabel(S.field.limitUnit)}. Data stays in µg/L.`);
+    };
     const obsTable = body.querySelector("#obs-table");
     if (obsTable) {
       obsTable.onchange = (ev) => {
@@ -832,6 +921,7 @@ function renderCh2() {
         const o = S.field.obs[+el.dataset.i], k = el.dataset.k;
         if (!o) return;
         if (k === "sampled") { o.sampled = el.checked; o.source = "user"; renderCh2(); return; }
+        if (k === "dl") { commitFieldDlEdit(o, +el.dataset.i, el); return; }
         o[k] = +el.value;
         o.source = "user";
       };
@@ -870,7 +960,7 @@ function renderCh2() {
       return refresh(null, line ? { startLine: line } : {});
     };
     $("#flushlog").onchange = (e) => { S.field.flushLogOk = e.target.checked; renderCh2(); };
-    $("#reset-obs").onclick = () => { resetFieldRowUndo(); S.field.dataChanged = false; S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
+    $("#reset-obs").onclick = () => { resetFieldRowUndo(); S.field.dataChanged = false; S.field.obs = structuredClone(S.meta.field_default_observations); S.field.waitHours = String(SAMPLE_WAIT_DEFAULT); S.field.forecastDay = String(FIELD_FORECAST_DEFAULT); S.field.limitUnit = "ug/L"; S.field.file = null; clearDataCheck(lastRunStorage()); refresh(); };
     $("#objective").onchange = (e) => { S.field.objective = e.target.value; refresh(); };
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
@@ -1911,6 +2001,7 @@ async function printReport() {
   if (noteSrc) {
     if (noteSrc.data_file) payload.data_file = noteSrc.data_file;
     if (noteSrc.sample) payload.sample = true;
+    if (noteSrc.limit_unit) payload.limit_unit = noteSrc.limit_unit;
     if (noteSrc.rows_read != null) payload.rows_read = noteSrc.rows_read;
     if (noteSrc.read_seconds != null) payload.read_seconds = noteSrc.read_seconds;
     if (noteSrc.rows_in_file != null) payload.rows_in_file = noteSrc.rows_in_file;
@@ -2004,7 +2095,7 @@ function casePayload() {
     return { scenario: "field",
       inputs: { observations, geometry: S.field.geometry, budget: +S.field.budget, objective: S.field.objective,
         threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours,
-        forecast_day: +S.field.forecastDay },
+        forecast_day: +S.field.forecastDay, limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L" },
       options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r };
   }
   const C = S.custom;
@@ -2064,9 +2155,10 @@ function methodsNoteSource() {
   if (S.mode === "custom" && (S.custom.stale || S.custom.err)) return null;
   const ctx = noteContextFor(r);
   const restored = RESTORED_RESULTS.has(r);
+  const limitUnit = S.mode === "field" ? (S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L") : null;
   return {
-    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}`,
-    state: r, data_file: ctx.data_file, sample: ctx.sample,
+    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}|${limitUnit || ""}`,
+    state: r, data_file: ctx.data_file, sample: ctx.sample, limit_unit: limitUnit,
     rows_read: ctx.rows_read ?? null, read_seconds: ctx.read_seconds ?? null,
     rows_in_file: ctx.rows_in_file ?? null, truncated: !!ctx.truncated,
     note: restored ? ctx.note || null : null,
@@ -2082,7 +2174,7 @@ function reportFileSource() {
   const noteSrc = methodsNoteSource();
   if (!noteSrc) return null;
   return {
-    state: noteSrc.state, data_file: noteSrc.data_file, sample: noteSrc.sample,
+    state: noteSrc.state, data_file: noteSrc.data_file, sample: noteSrc.sample, limit_unit: noteSrc.limit_unit || null,
     rows_read: noteSrc.rows_read ?? null, read_seconds: noteSrc.read_seconds ?? null,
     rows_in_file: noteSrc.rows_in_file ?? null, truncated: !!noteSrc.truncated,
     caseName: reportFileCaseName(noteSrc),
@@ -2147,6 +2239,7 @@ function restorePendingDataCheck() {
   document.body.dataset.mode = "field";
   if (Array.isArray(rec.observations) && rec.observations.length) S.field.obs = structuredClone(rec.observations);
   if (rec.forecast_day != null) S.field.forecastDay = String(rec.forecast_day);
+  S.field.limitUnit = rec.limit_unit === "mg/L" ? "mg/L" : "ug/L";
   S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [], columns: rec.columns || { day: "day", value: "value" } };
   if (rec.error) S.field.file.error = rec.error;
   if (!rec.error) S.field.file.startLine = warningAnnouncement(rec.name, S.field.file.warnings);
@@ -2376,6 +2469,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     S.field.geometry = inp.geometry; S.field.budget = inp.budget; S.field.objective = inp.objective;
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
     S.field.forecastDay = String(inp.forecast_day ?? c.results?.qoi?.t_start ?? FIELD_FORECAST_DEFAULT);
+    S.field.limitUnit = inp.limit_unit === "mg/L" ? "mg/L" : "ug/L";
     S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false;
     resetFieldRowUndo();
   } else {
@@ -2560,6 +2654,7 @@ methodsNote = wireMethodsNote({
   requestNote: async (payload) => {
     if (payload.note) return { text: payload.note };
     const body = { state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample };
+    if (payload.limit_unit) body.limit_unit = payload.limit_unit;
     if (payload.rows_read != null) body.rows_read = payload.rows_read;
     if (payload.read_seconds != null) body.read_seconds = payload.read_seconds;
     if (payload.rows_in_file != null) body.rows_in_file = payload.rows_in_file;
