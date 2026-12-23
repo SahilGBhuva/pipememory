@@ -20,8 +20,10 @@ from __future__ import annotations
 import html as _html
 import json
 import math
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from functools import lru_cache
 from pathlib import Path
@@ -108,6 +110,20 @@ STRATEGIES = [
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+DEBUG_TIMING_ENV = "PIPEMEMORY_DEBUG_TIMING"
+DEBUG_TIMING_STAGES = ("data check", "fit", "forecasts", "strategies", "chart data", "writing the answer")
+
+
+def debug_timing_on() -> bool:
+    """True only when the server setting PIPEMEMORY_DEBUG_TIMING is 1, true, yes or on."""
+    return os.environ.get(DEBUG_TIMING_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _debug_timing_line(timing: dict, total: float) -> str:
+    parts = [f"{name} {float(timing.get(name, 0.0)):.3f}" for name in DEBUG_TIMING_STAGES]
+    return "Stage times (s): " + "; ".join(parts) + f"; total {total:.3f}."
+
+
 def _r(x, n=4):
     if x is None:
         return None
@@ -177,6 +193,50 @@ def _bands_from(P, w):
     for j in range(P.shape[2]):
         for k, v in zip(QKEYS, weighted_quantiles(P[:, :, j], w, QUANTS)):
             out[k].append(_r(v))
+    return out
+
+
+def _obs_fit_bands(Uobs, conc, w):
+    """Weighted quantile bands for each observation column, one column at a time.
+
+    Same numbers as _bands_from(Uobs[:, None, :] * conc[None, :, None], w) but it never
+    builds the (P, C, J) tensor (which for 5,000 rows is about 1 GB) and reuses the flat
+    weights and buffers for every column. Long records split the independent columns
+    across a few standard-library worker threads (NumPy releases the GIL in these calls);
+    every column still gets exactly the same arithmetic.
+    """
+    J = Uobs.shape[1]
+    out = {k: [0.0] * J for k in QKEYS}
+    wf = np.asarray(w).ravel()
+    total = wf.sum()
+    n = wf.size
+
+    def fill(cols):
+        ws = np.empty(n)
+        cw = np.empty(n)
+        vo = np.empty(n)
+        for j in cols:
+            v = (Uobs[:, j][:, None] * conc[None, :]).ravel()
+            o = np.argsort(v)
+            np.take(wf, o, out=ws)
+            np.cumsum(ws, out=cw)
+            cw -= 0.5 * ws
+            cw /= total
+            np.take(v, o, out=vo)
+            q = np.interp(QUANTS, cw, vo)
+            for k, val in zip(QKEYS, q):
+                out[k][j] = _r(val)
+
+    workers = min(4, os.cpu_count() or 1) if J >= 256 else 1
+    if workers > 1:
+        n_chunks = min(J, workers * 4)
+        edges = [(J * k) // n_chunks for k in range(n_chunks + 1)]
+        chunks = [range(edges[k], edges[k + 1]) for k in range(n_chunks)]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for _ in pool.map(fill, chunks):
+                pass
+    else:
+        fill(range(J))
     return out
 
 
@@ -732,6 +792,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
                   forecast_day: float = FIELD_QOI.t_start,
                   n_phys: int = 300, seed: int = 0, slow_path: bool = False) -> dict:
     t0 = time.perf_counter()
+    timing = {} if debug_timing_on() else None
     geom = geometry or FIELD_GEOMETRY
     if geom not in GEOMETRY_PRESETS:
         raise ValueError(f"Unknown pipe geometry {geom!r}.")
@@ -745,8 +806,10 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     window_end = qday - 3.0
     starts = FIELD_STARTS if abs(qday - FIELD_QOI.t_start) < 1e-9 else tuple(range(3, int(math.floor(window_end)), 3))
     ens = _copy_ens(_field_ensemble(geom, n_phys, seed))
+    if timing is not None:
+        timing["data check"] = time.perf_counter() - t0
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end,
-                        starts, FIELD_DL_UGL, seed, t0, slow_path=slow_path)
+                        starts, FIELD_DL_UGL, seed, t0, slow_path=slow_path, timing=timing)
     if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
         out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
@@ -754,6 +817,12 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
                kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
                geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
     out["answer_rests_on"] = _build_answer_rests_on(out)
+    if timing is not None:
+        total = time.perf_counter() - t0
+        timing["writing the answer"] = time.perf_counter() - timing.pop("_answer_start", time.perf_counter())
+        line = _debug_timing_line(timing, total)
+        out["debug_timing"] = line
+        print(line, flush=True)
     return out
 
 
@@ -855,24 +924,34 @@ def _check_design_inputs(obs, objective, budget, threshold):
 
 
 def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future, seed, t0,
-                  adaptive_sigma: bool = False, slow_path: bool = False):
+                  adaptive_sigma: bool = False, slow_path: bool = False, timing: dict | None = None):
     """Shared core of the field and custom modes: censored update over the executed (stagnant-between-flushes)
     schedule, rebound forecast for the target test `qoi`, and budgeted design over candidate tests
     (start in `starts`, stagnation in FIELD_TAUS, finishing by `window_end`). Values are in ug/L.
     adaptive_sigma=True (custom option, L19) estimates sigma from leave-one-out residuals of a first fit (each
     detected result is predicted by a fit that leaves it out) and refits; the estimated sigma is also used to
     score candidate tests in the sampling plan (the Designer). With the flag off both use SIGMA."""
+    mark = time.perf_counter() if timing is not None else None
     tests_obs = [StagnationTest(a, b) for a, b, _, _ in obs]
     # Every flush must be in the schedule (executed); only sampled tests carry data.
     # Omitting unsampled flushes biases the history and can hide model mismatch.
     sampled = [o.get("sampled", True) is not False for o in observations]
     if not any(sampled):
         raise ValueError("At least one test must have been sampled (a value or a non-detect).")
+    executed = check_schedule(tests_obs)
+    # Long Field records: advance the executed schedule once for both the fit predictions and the
+    # state used by the forecasts (same numbers as unit_predict + state_after).
+    Uobs_pre = state_pre = pre_unit = None
+    if not slow_path and len(obs) > 40 and not adaptive_sigma and tests_obs == executed:
+        Uobs_pre, state_pre = ens.unit_predict_and_state(executed)
+        pre_unit = (executed, Uobs_pre)
     diag = update(ens, [(t, v, dl) for t, (_, _, v, dl), s in zip(tests_obs, obs, sampled) if s], SIGMA,
-                  executed=tests_obs, adaptive_sigma=adaptive_sigma)
+                  executed=tests_obs, adaptive_sigma=adaptive_sigma, precomputed_unit=pre_unit)
     plan_sigma = diag.sigma_used if adaptive_sigma else SIGMA  # the plan scores next tests with the same noise level
     w = ens.weights()
-    executed = check_schedule(tests_obs)
+    if timing is not None:
+        timing["fit"] = time.perf_counter() - mark
+        mark = time.perf_counter()
     now = max(t.t_sample for t in executed)
     # display: forecast of a single test with the target wait starting at each day after the executed schedule
     step = max(3, int(math.ceil(max(qoi.t_start - now, 1.0) / 18)))
@@ -885,14 +964,26 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
         Udisp = np.column_stack([ens.unit_predict(executed + [d])[:, -1] for d in disp]) if disp else np.zeros((ens.n_phys, 0))
         Uobs = ens.unit_predict(executed)
     else:
-        state = ens.state_after(executed)
+        if state_pre is not None:
+            state, Uobs = state_pre, Uobs_pre
+        else:
+            state = ens.state_after(executed)
+            Uobs = ens.unit_predict(executed)
         Uq = ens.unit_predict_from([qoi], state)[:, -1]
         Udisp = (np.column_stack([ens.unit_predict_from([d], state)[:, -1] for d in disp])
                  if disp else np.zeros((ens.n_phys, 0)))
-        Uobs = ens.unit_predict(executed)
     Pq = Uq[:, None] * ens.conc[None, :]
     Pd = Udisp[:, None, :] * ens.conc[None, :, None]
     p_exc = float(w[Pq > threshold].sum()) if threshold > 0 else None
+    wu = _uniform(ens)
+    bands = _bands_from(Pd, w)
+    prior_bands = _bands_from(Pd, wu)
+    q_quant = _qd(weighted_quantiles(Pq, w, QUANTS))
+    q_prior = _qd(weighted_quantiles(Pq, wu, QUANTS))
+    diagnostics = _diag(diag, ens, dl_future, plan_sigma=plan_sigma)
+    if timing is not None:
+        timing["forecasts"] = time.perf_counter() - mark
+        mark = time.perf_counter()
 
     cand = [StagnationTest(float(a), float(b)) for a in starts for b in FIELD_TAUS
             if a >= now - 1e-9 and a + b <= window_end + 1e-9]
@@ -928,19 +1019,29 @@ def _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, win
                 ev = des.expected_objective(picks)
             strategies.append(dict(key=key, name=name, desc=desc, expected_objective=_r(ev),
                                    tests=[dict(t_start=t.t_start, tau=t.tau) for t in picks]))
+    cur_obj = _r(des.expected_objective([]))
+    if timing is not None:
+        timing["strategies"] = time.perf_counter() - mark
+        mark = time.perf_counter()
+
+    obs_fit = _obs_fit_bands(Uobs, ens.conc, w)
+    histories = _histories(ens, Uobs)
+    marginals = parameter_marginals(ens)
+    marginal_hists = _marginal_hists(ens)
+    if timing is not None:
+        timing["chart data"] = time.perf_counter() - mark
+        timing["_answer_start"] = time.perf_counter()
     return dict(
         display=[dict(t_start=d.t_start, tau=d.tau) for d in disp],
-        bands=_bands_from(Pd, w), prior_bands=_bands_from(Pd, _uniform(ens)),
+        bands=bands, prior_bands=prior_bands,
         observations=[dict(t_start=a, tau=b, value=v, dl=dl, sampled=sm) for (a, b, v, dl), sm in zip(obs, sampled)],
-        obs_fit=_bands_from(Uobs[:, None, :] * ens.conc[None, :, None], w),
+        obs_fit=obs_fit,
         qoi=dict(t_start=qoi.t_start, tau=qoi.tau, stagnation_hours=int(round(qoi.tau * 24)), label=qoi.label,
-                 quantiles=_qd(weighted_quantiles(Pq, w, QUANTS)),
-                 prior_quantiles=_qd(weighted_quantiles(Pq, _uniform(ens), QUANTS)),
-                 p_exceed=_r(p_exc), threshold=threshold),
-        objective=objective, current_objective=_r(des.expected_objective([])), now=now,
-        diagnostics=_diag(diag, ens, dl_future, plan_sigma=plan_sigma),
-        marginals=parameter_marginals(ens), marginal_hists=_marginal_hists(ens),
-        histories=_histories(ens, Uobs),
+                 quantiles=q_quant, prior_quantiles=q_prior, p_exceed=_r(p_exc), threshold=threshold),
+        objective=objective, current_objective=cur_obj, now=now,
+        diagnostics=diagnostics,
+        marginals=marginals, marginal_hists=marginal_hists,
+        histories=histories,
         candidates=candidates, plan=plan_out, plan_meta=plan_meta, budget=budget, strategies=strategies,
         thresholds=dict(federal_mcl=MCL_FED_UGL, california_mcl=MCL_CA_UGL),
         runtime_s=_r(time.perf_counter() - t0, 3),

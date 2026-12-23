@@ -1867,7 +1867,8 @@ function renderGlance() {
   const fc = epa ? `day-27 forecast <b>${fmtR(q.q05, q.q95)} ${U()}</b> (lab-soak scale: 1 mg/L = 1,000 µg/L)` : `day-${r.qoi.t_start} forecast (${SAMPLE_WAIT_LABEL}: ${QHOURS()} hours) <b>${fmtR(q.q05, q.q95)} ${U()}</b>`;
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? (S.custom.sample ? "the sample case" : "your measurements") : "a simulated site";
-  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>`;
+  const dbg = r.debug_timing ? `<p class="debug-timing" id="debug-timing">${esc(r.debug_timing)}</p>` : "";
+  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>${dbg}`;
   resultChart?.refresh();
 }
 function renderCh4() {

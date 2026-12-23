@@ -321,6 +321,22 @@ class Ensemble:
         _, z, t, gap_i = self._propagate_tests(order, z, 0.0, 0, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws)
         return z, t, gap_i
 
+    def unit_predict_and_state(self, schedule):
+        """Unit predictions (P, len(schedule)) and the state after the schedule, in one pass.
+
+        Same numbers as unit_predict(schedule) and state_after(schedule). Used for long
+        Field records so the executed schedule is advanced once, not twice.
+        """
+        lam, W0, c0 = self.lam, self.W0, self.c0
+        z = self.z0.copy()
+        tests = [t for t in schedule if t is not SOAK and t != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(slice(None), None)
+        out, z, t, gap_i = self._propagate_tests(order, z, 0.0, 0, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, None)
+        cols = [self.soak_unit if (s is SOAK or s == SOAK) else out[s] for s in schedule]
+        U = np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
+        return U, (z, t, gap_i)
+
     def unit_predict_from(self, schedule, state, draws=None) -> np.ndarray:
         """Like unit_predict, starting from a state returned by state_after for an earlier prefix."""
         sel = slice(None) if draws is None else draws
@@ -705,7 +721,8 @@ def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
 
 
 def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR,
-           likelihood: str = "normal", df: float = 4.0, adaptive_sigma: bool = False) -> FitDiagnostics:
+           likelihood: str = "normal", df: float = 4.0, adaptive_sigma: bool = False,
+           precomputed_unit=None) -> FitDiagnostics:
     """Set weights from observations [(test|SOAK, value|None, DL)].
 
     executed: optional list of additional tests that were RUN (flushed) but not
@@ -717,6 +734,8 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     (each detected result is predicted by a fit that leaves it out; root-mean-square with the
     sqrt((n-1)/n) finite-sample adjustment) and refit with the larger value (experimental, limitation L19).
     Never shrinks sigma below the value given.
+    precomputed_unit: optional (schedule, U) from Ensemble.unit_predict_and_state for the same schedule;
+    long records reuse it instead of advancing the schedule again (same numbers).
     """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
@@ -734,18 +753,30 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     # fitted noise level widens the interval but must not hide that the model itself fits badly.
     mismatch_sigma = sigma
     ens.observations = obs
-    sched = [o[0] for o in obs] + [t for t in (executed or []) if t not in [o[0] for o in obs]]
+    obs_tests = [o[0] for o in obs]
+    seen_tests = set(obs_tests)
+    sched = obs_tests + [t for t in (executed or []) if t not in seen_tests]
     lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
     if obs:
         if len(obs) > 40 and not adaptive_sigma:
             # Long Field records: stream one observation at a time from the (P, N) unit
             # predictions instead of building the (P, C, N) tensor in memory.
-            U = ens.unit_predict(sched)
+            if precomputed_unit is not None and precomputed_unit[0] == sched:
+                U = precomputed_unit[1]
+            else:
+                U = ens.unit_predict(sched)
+            log_norm = np.log(sigma * np.sqrt(2 * np.pi))
             for k, (t, v, dl) in enumerate(obs):
                 p = U[:, k][:, None] * ens.conc[None, :]
-                lw += obs_loglik(p, v, dl, sigma, likelihood, df)
                 lp = np.log(np.maximum(p, PRED_FLOOR))
+                if likelihood == "student_t":
+                    lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                elif v is not None:
+                    z = (np.log(v) - lp) / sigma
+                    lw += -0.5 * z ** 2 - log_norm - np.log(v)
+                else:
+                    lw += log_ndtr((np.log(dl) - lp) / sigma)
                 if v is not None:
                     chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
                 else:

@@ -1132,3 +1132,7 @@ html.display-high-contrast .g-flow li::before { background: #000000; color: #FFF
   #display-prefs { display: none !important; }
   html.display-large-text { --display-text-scale: 1 !important; }
 }
+
+/* Debug stage timing line: shown only when the server setting PIPEMEMORY_DEBUG_TIMING is on. */
+.debug-timing { margin: 8px 0 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+@media print { .debug-timing { display: none !important; } }
