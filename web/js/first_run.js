@@ -1,24 +1,8 @@
 // Your first run: a local, self-ticking guide for the Field workflow.
 // It only reads existing state and moves focus to existing controls.
 export const FIRST_RUN_KEY = "pm-first-run";
-export const FIRST_RUN_TITLE = "Your first run";
-export const FIRST_RUN_HIDE_TEXT = "HIDE THIS";
-export const FIRST_RUN_SHOW_LINK_TEXT = "SHOW YOUR FIRST RUN";
 export const FIRST_RUN_SHOW_STEPS_TEXT = "SHOW STEPS";
 export const FIRST_RUN_HIDE_STEPS_TEXT = "HIDE STEPS";
-export const FIRST_RUN_DONE_TEXT = "Your first run is done.";
-export const FIRST_RUN_STEP_LABELS = [
-  "Load a data file",
-  "Check the data",
-  "Set the detection limit",
-  "Run the check",
-];
-export const FIRST_RUN_BUTTON_LABELS = [
-  "LOAD A FILE",
-  "CHECK THE DATA",
-  "SET THE LIMIT",
-  "RUN THE CHECK",
-];
 export const FIRST_RUN_HIDDEN_ANNOUNCE = "Your first run hidden. Use Help to show it again.";
 export const FIRST_RUN_SHOWN_ANNOUNCE = "Your first run shown.";
 const DL_FALLBACK_RANGE = [1e-6, 1790000];
@@ -165,8 +149,11 @@ export function wireFirstRun({
     try { modeOk = typeof getMode !== "function" || getMode() === "field"; } catch { modeOk = true; }
     const visible = !hidden && modeOk;
     section.hidden = !visible;
-    if (typeof section.setAttribute === "function") section.setAttribute("hidden", visible ? null : "");
-    if (visible && typeof section.removeAttribute === "function") section.removeAttribute("hidden");
+    if (visible) {
+      if (typeof section.removeAttribute === "function") section.removeAttribute("hidden");
+    } else if (typeof section.setAttribute === "function") {
+      section.setAttribute("hidden", "");
+    }
     applyOpen();
   }
 

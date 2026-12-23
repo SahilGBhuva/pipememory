@@ -8,7 +8,6 @@ import re
 from pathlib import Path
 
 import numpy as np
-import pytest
 from fastapi.testclient import TestClient
 
 import app as A
@@ -235,7 +234,3 @@ def test_long_path_helpers_are_exact_and_local(monkeypatch):
     assert "SAVE REPORT FILE" not in first_bullet
     assert "pipememory-report-" not in first_bullet.replace("pipememory-report-pack-<date>.html", "")
     assert "LARGER TEXT" not in first_bullet and "HIGH CONTRAST" not in first_bullet
-
-
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))

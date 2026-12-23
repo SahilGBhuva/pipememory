@@ -462,7 +462,6 @@ def main():
     A("- **Sample mixing:** effective well-mixed water volume halved; the wall flux and partition coefficient are unchanged.")
     A("- **Decay:** first-order water loss 0.005 per day instead of 0.")
     A("")
-    base_by_wait = {s["wait_hours"]: s for s in susp_summary if s["suspect"] == "baseline"}
     table = []
     for s in susp_summary:
         if s["suspect"] == "baseline":

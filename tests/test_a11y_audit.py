@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 import app as A
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_HTML = ROOT / "web" / "app.html"
 APP_JS = ROOT / "web" / "js" / "app.js"
 CASES_IMPORT_JS = ROOT / "web" / "js" / "cases_import.js"
 RUN_JS = ROOT / "web" / "js" / "run_status.js"

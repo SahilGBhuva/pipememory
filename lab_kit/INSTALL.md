@@ -30,7 +30,7 @@ After that, PIPEMEMORY works with the network cut.
 4. The first start sets up a private Python folder and installs the needed packages.
    This can take a few minutes. Keep the black window open.
 5. A browser window opens the app. If it does not open, type the address shown in the black window:
-   `http://localhost:8000/app`
+   `http://127.0.0.1:8000/app`
 
 If the Start file does nothing, open a terminal in the extracted PIPEMEMORY folder (its name starts with `pipememory-`) and run `python3.12 lab_kit/run_local.py` (macOS/Linux) or `py -3.12 lab_kit\run_local.py` (Windows).
 Close the black window to stop PIPEMEMORY.
@@ -39,7 +39,7 @@ Close the black window to stop PIPEMEMORY.
 
 All fonts and chart files are inside the `web` folder. No page asks another website for a file.
 This was checked with all outside requests blocked: EPA, Custom and Field charts draw;
-**Export plan** downloads; **Report** opens (header button next to **Save case**; **Print report** in step 3 does the same);
+**Export plan** downloads; **Report** opens (header button; **Print report** in step 3 does the same);
 bad input shows its refusal; **Check this copy** runs four cases.
 
 A fresh copy unzipped from the download ZIP into an empty folder was checked with the network cut.

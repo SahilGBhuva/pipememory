@@ -68,7 +68,7 @@ On a normal laptop, a new forecast takes about 1 second (0.7 to 1.1 seconds), an
 A 5,000-row Field run takes about 2.7–3.0 seconds direct, down from 7.9–9.7 seconds before the speed fix. A 5,000-row sample wait check takes about 1.6–2.0 seconds direct, down from 3.5–4.9 seconds. The browser check measured 2.7–6.1 seconds for the 5,000-row Field run at 1280 px, under the 8 s target on that machine.
 When a run or a wait check takes more than 1 second, a working line counts real seconds (`Working. 3 s.`) with a **CANCEL** button. **CANCEL** stops that run, hides the working line and leaves the old result, chart, methods note and last run as they were.
 Start the server with `PIPEMEMORY_DEBUG_TIMING=1` to add one result line: `Stage times (s): data check ...; fit ...; forecasts ...; strategies ...; chart data ...; writing the answer ...; total ...`. It is off unless the variable is `1`, `true`, `yes` or `on`.
-For comparison, the footer has an off-by-default **Use old slow path (comparison only)** switch that runs the old slow code. The measurements and profile are in [`results/forecast_timing.md`](results/forecast_timing.md) and [`reports/run_speed.md`](reports/run_speed.md).
+For comparison, the footer has a **Use old slow path (comparison only; off by default)** switch that runs the old slow code. The measurements and profile are in [`results/forecast_timing.md`](results/forecast_timing.md) and [`reports/run_speed.md`](reports/run_speed.md).
 
 ## Check this copy
 
@@ -166,7 +166,7 @@ The page shows:
 The status line calls chapter 03 "step 3".
 The three warnings are two edge-of-range warnings (D and T_exp) and the general `MODEL LIMIT` line. They do not mean model mismatch.
 The export has the same block under `## What this answer rests on` (numbers use `ug/L` in the export).
-The **Report** button in the header (next to **Save case**) and the **Print report** button in step 3 open the same clean one-page report and ask the browser to print it. The report is black text on white, with no app menus and no 3D stage, and prints on one page in A4 and Letter.
+The **Report** button in the header and the **Print report** button in step 3 open the same clean one-page report and ask the browser to print it. The report is black text on white, with no app menus and no 3D stage, and prints on one page in A4 and Letter.
 The page lists, in order: the scenario and what was entered (pipe, wall, inner radius, rows with days and results, detection limits, options on), the answer (all five quantiles, the 90% range, `p_exceed` with its threshold, the detection limit and the next test day), the recommended sample plan with days in plain words, the block "What this answer rests on", every warning in full, the model limits, and a footer with the app version, build ID and date.
 It uses plain option names (for example "the lab-noise option") and no switch keys.
 An opened case file prints the same report; the footer names the build that made the case file and the build that reran and printed it, and shows any saved-to-reopened difference line.

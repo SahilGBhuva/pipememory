@@ -3,7 +3,6 @@
 // storage like the result chart toggle. The print report and saved report file
 // are built by the server and are never changed by these screen options.
 export const DISPLAY_KEY = "pm-display";
-export const DISPLAY_TITLE = "Display";
 export const DISPLAY_LARGE_TEXT = "LARGER TEXT";
 export const DISPLAY_HIGH_CONTRAST = "HIGH CONTRAST";
 export const DISPLAY_RESET_TEXT = "RESET DISPLAY";
@@ -50,8 +49,7 @@ export function writeDisplayPrefs(storage, prefs) {
   }
 }
 
-export function displayClasses(prefs) {
-  const p = normalizeDisplayPrefs(prefs);
+export function displayClasses() {
   return { largeText: "display-large-text", highContrast: "display-high-contrast" };
 }
 
@@ -63,7 +61,7 @@ export function wireDisplayOptions({ root, storage, announce, onChange, document
     : (() => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } })();
   let prefs = readDisplayPrefs(store) || defaultDisplayPrefs();
   const pick = (sel) => (typeof root.querySelector === "function" ? root.querySelector(sel) : null);
-  const classes = displayClasses(prefs);
+  const classes = displayClasses();
 
   function setClass(el, name, on) {
     if (!el || !el.classList) return;

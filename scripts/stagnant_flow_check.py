@@ -141,7 +141,6 @@ def run() -> dict:
     # ---------- Cause: pure stagnant simulated soak vs ordinary schedule with idle gaps ----------
     prior = Prior()
     soak_tests = [StagnationTest(float(a), 3.0) for a in (0, 3, 6, 9, 12, 15)]
-    soak_target = StagnationTest(18.0, 3.0)
     soak = []
     for k in range(5):
         tr = bm.draw_truth(np.random.default_rng([SEED, k, 0]), "in_prior", prior)
@@ -374,7 +373,6 @@ def main():
     OUT_JSON.write_text(json.dumps(res, indent=2) + "\n")
     md = write_markdown(res)
     OUT_MD.write_text(md)
-    print(md)
     print(f"\nWrote {OUT_JSON} and {OUT_MD}")
 
 

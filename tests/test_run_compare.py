@@ -288,3 +288,28 @@ def test_compare_wiring_example_guard_help_docs_changelog_and_layout():
                  ROOT / "web/js/report_file.js", ROOT / "web/js/cases_all.js"):
         text = path.read_text(encoding="utf-8")
         assert "Last saved on" not in text and "This run is" not in text, path.name
+
+
+def test_compare_line_uses_mg_per_litre_and_ignores_saved_record_without_valid_range():
+    record = {
+        "case_name": "mg.json", "saved_at": "2026-12-22T09:00:00Z",
+        "forecast_low": "0.100", "forecast_high": "0.200",
+        "case_text": json.dumps({"results": {"qoi": {"quantiles": {"q05": 0.1, "q95": 0.2}}}}),
+    }
+    no_range = {
+        "case_name": "bad.json", "saved_at": "2026-12-22T09:00:00Z",
+        "forecast_low": "", "forecast_high": "", "case_text": "{}",
+    }
+    payload = {"record": record, "noRange": no_range}
+    script = r"""
+const m = await import(__RUN_JS__);
+const p = __PAYLOAD__;
+const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+const got = m.runCompareLine({ name: "mg.json", cases: [p.record], currentLow: 0.15, currentHigh: 0.25, unit: "mg/L" });
+check(got === "Last saved on 2026-12-22: 0.100–0.200 mg/L. This run is higher by 0.050 mg/L.", "mg/L line: " + got);
+const none = m.runCompareLine({ name: "bad.json", cases: [p.noRange], currentLow: 0.1, currentHigh: 0.2 });
+check(none === "", "no saved range: " + JSON.stringify(none));
+console.log("mg/L and no-range checks passed");
+"""
+    script = script.replace("__RUN_JS__", json.dumps(RUN_JS.as_uri())).replace("__PAYLOAD__", json.dumps(payload))
+    assert "mg/L and no-range checks passed" in _node(script)

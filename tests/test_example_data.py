@@ -256,7 +256,7 @@ def test_example_notice_blocks_real_file_clearing_reload_and_pack_rules():
     assert 'S.field.file = { name: EXAMPLE_NAME, example: true' in loader
     assert 'source: "example"' in loader
     assert 'S.field.forecastDay = String(EXAMPLE_FORECAST_DAY);' in loader
-    assert 'forecastDay = String(EXAMPLE_FORECAST_DAY)' in mod or 'EXAMPLE_FORECAST_DAY = 300' in mod
+    assert 'export const EXAMPLE_FORECAST_DAY = 300;' in mod
     assert "clearDataCheck(lastRunStorage());" in loader
     for banned in ("storePendingFieldCheck(", "writeDataCheck(", "writeLastRun(", "localStorage", "sessionStorage", "fetch(", "http://"):
         assert banned not in loader, banned
@@ -295,7 +295,7 @@ def test_example_notice_blocks_real_file_clearing_reload_and_pack_rules():
     assert "export function allCasesPackButtonState" in cases
     assert "getPackBlockReason" in cases and "const blocked = packBlockReason();" in cases
     assert "getPackBlockReason: () => (exampleBlocksCaseFiles() ? EXAMPLE_PACK_REASON : \"\")," in js
-    assert "aria-label" in html or "btn-save-case" in html
+    assert 'id="btn-save-case"' in html and 'id="all-cases-pack"' in html
     script = f"""
 const m = await import({json.dumps(CASES_JS.as_uri())});
 const check = (ok, msg) => {{ if (!ok) throw new Error(msg); }};

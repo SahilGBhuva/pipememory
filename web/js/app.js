@@ -1063,7 +1063,7 @@ function renderCh2() {
           const csv = problemsCsv(file.problems);
           const name = problemsCsvName(new Date());
           download(new Blob([csv], { type: "text/csv;charset=utf-8" }), name);
-          toast(`Problem rows downloaded: ${name}`);
+          toast(`Problem rows exported: ${name}`);
           return;
         }
         const fixBtn = ev.target && ev.target.closest ? ev.target.closest("[data-problem-fix]") : null;
@@ -2247,7 +2247,7 @@ async function printReport() {
     const html = await res.text();
     w.document.open(); w.document.write(html); w.document.close(); w.focus();
     toast("Print report opened");
-  } catch (e) { try { w.close(); } catch {} toast("Report failed: " + e.message, true); } finally { busy(false); }
+  } catch (e) { try { w.close(); } catch {} const detail = String(e && e.message ? e.message : "unknown error").trim().replace(/[.\s]+$/, ""); toast(`Report failed: ${detail}. Try again.`, true); } finally { busy(false); }
 }
 async function printLimits() {
   const w = window.open("", "_blank");
@@ -2259,7 +2259,7 @@ async function printLimits() {
     const html = await res.text();
     w.document.open(); w.document.write(html); w.document.close(); w.focus();
     toast("Limits print page opened");
-  } catch (e) { try { w.close(); } catch {} toast("Limits print failed: " + e.message, true); } finally { busy(false); }
+  } catch (e) { try { w.close(); } catch {} const detail = String(e && e.message ? e.message : "unknown error").trim().replace(/[.\s]+$/, ""); toast(`Limits print failed: ${detail}. Try again.`, true); } finally { busy(false); }
 }
 $("#btn-report").onclick = printReport;
 $("#ch3-diag").addEventListener("click", (e) => { if (e.target.closest("#btn-print-report")) printReport(); });
@@ -2276,8 +2276,8 @@ async function exportPlan() {
     const res = await fetch("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: r }) });
     if (!res.ok) throw new Error((await res.json()).detail);
     download(await res.blob(), `pipememory_${S.mode === "custom" ? "custom_investigation" : S.mode === "field" ? "field_scenario" : "epa_example"}_plan.md`);
-    toast("Investigation plan downloaded");
-  } catch (e) { toast("Export failed: " + e.message, true); } finally { busy(false); }
+    toast("Investigation plan exported");
+  } catch (e) { const detail = String(e && e.message ? e.message : "unknown error").trim().replace(/[.\s]+$/, ""); toast(`Export failed: ${detail}. Try again.`, true); } finally { busy(false); }
 }
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 function downloadReportFile(html, name) {
@@ -2624,7 +2624,8 @@ $("#compare-form").onsubmit = async (e) => {
     toast("Comparison opened");
   } catch (err) {
     try { w.close(); } catch {}
-    const text = "Compare failed: " + (err && err.message ? err.message : "unknown error");
+    const detail = String(err && err.message ? err.message : "unknown error").trim().replace(/[.\s]+$/, "");
+    const text = `Compare failed: ${detail}. Try again.`;
     if (msg) msg.textContent = text;
     toast(text, true);
   } finally { busy(false); }
@@ -2799,7 +2800,8 @@ async function openStoredCase(record) {
     c.file_name = String(record?.case_name ?? "").trim() || "case file";
     return await applyOpenedCase(c);
   } catch (error) {
-    const line = "Case failed to open: " + (error && error.message ? error.message : "unknown error");
+    const detail = String(error && error.message ? error.message : "unknown error").trim().replace(/[.\s]+$/, "");
+    const line = `Case failed to open: ${detail}. Try again.`;
     announce(line);
     toast(line, true);
     return false;
@@ -2863,7 +2865,8 @@ $("#cases-files").onchange = async (e) => {
     showCasesExportStatus(line);
     toast(line, skipped > 0);
   } catch (err) {
-    const msg = "Export failed: " + (err && err.message ? err.message : "unknown error");
+    const detail = String(err && err.message ? err.message : "unknown error").trim().replace(/[.\s]+$/, "");
+    const msg = `Export failed: ${detail}. Try again.`;
     showCasesExportStatus(msg);
     toast(msg, true);
   } finally { busy(false); }
@@ -3068,7 +3071,7 @@ $("#case-file").onchange = async (e) => {
   const startSeq = viewSeq;
   try {
     let text;
-    try { text = await f.text(); } catch { throw new Error("Case not opened. The file could not be read."); }
+    try { text = await f.text(); } catch { throw new Error("Case not opened. The file could not be read. Try again."); }
     const opened = await api("/api/case/open", { text });
     if (startSeq !== viewSeq) return;
     opened.file_name = f.name;

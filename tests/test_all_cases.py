@@ -255,7 +255,7 @@ check(saved.length === 0, "no download before button press");
 exportButton.fire("click", {{}});
 check(saved.length === 1, "EXPORT ALL CASES saves one CSV");
 check(saved[0].name === "pipememory-all-cases-2026-12-23.csv", "CSV file name has the date");
-check(notified.at(-1)[0] === "All cases downloaded: pipememory-all-cases-2026-12-23.csv" && notified.at(-1)[1] === false, "download line and no error");
+check(notified.at(-1)[0] === "All cases exported: pipememory-all-cases-2026-12-23.csv" && notified.at(-1)[1] === false, "export line and no error");
 check(saved[0].csv === api.csv(), "download CSV matches current rows");
 const csvText = saved[0].csv;
 current = [];
@@ -361,10 +361,7 @@ def test_all_cases_markup_css_wiring_and_labels():
         'ALL_CASES_NO_MATCH = "No case matches that."',
         'ALL_CASES_FILTER_NEED_LABEL = "Only cases that need more samples"',
         'updateSortHeaders()', 'setAttr(th, "aria-sort"', 'aria-label',
-        'headers.join',  # placeholder removed below if absent
     ):
-        if needle == "headers.join":
-            continue
         assert needle in mod, needle
     assert not re.search(r"(?m)^\s*import\s", mod), "no dependency in cases_all.js"
     assert not re.search(r"https?://", mod)

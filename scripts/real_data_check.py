@@ -374,7 +374,7 @@ def write_markdown(res: dict) -> str:
     at, bt = a["truth"], b["truth"]
     ar, br = a["custom_runs"], b["custom_runs"]
     ad, al = ar["custom_default"], ar["custom_recommended_larger_only"]
-    aa, aw, aad = ar["custom_all_five"], ar["custom_wall_only"], ar["custom_adaptive_only"]
+    aa, aw = ar["custom_all_five"], ar["custom_wall_only"]
     an, anl = a["native_epa_mode"]["default"], a["native_epa_mode"]["recommended_larger_only_engine"]
     bd, ba, bad = br["custom_default"], br["custom_all_five"], br["custom_adaptive_only"]
     cc = res["contradiction_check"]

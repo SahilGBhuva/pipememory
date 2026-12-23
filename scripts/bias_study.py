@@ -45,7 +45,6 @@ CASES = (
     ("mismatch_all", "all five"),
     ("wall_thicker", "thicker wall"),
 )
-CASE_LABEL = dict(CASES)
 SETTINGS = ("defaults", "adaptive_sigma", "large_ensemble", "flow_ramp", "flow_ramp_large", "all_options")
 SETTING_LABEL = {
     "defaults": "Defaults (all off)",
@@ -131,10 +130,6 @@ def _add_derived(df: pd.DataFrame) -> pd.DataFrame:
 
 def _pct(x: float) -> str:
     return f"{100.0 * math.expm1(x):+.1f}%"
-
-
-def _share(x: float) -> str:
-    return f"{100.0 * x:.1f}%"
 
 
 def _build():

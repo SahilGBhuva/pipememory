@@ -372,7 +372,7 @@ console.log("result chart checks passed");
     assert proc.returncode == 0, proc.stderr
     assert "result chart checks passed" in proc.stdout
 
-    # Print report does not gain the chart in this step.
+    # Print report does not include the chart.
     page = RPT.print_report_html(custom, generated="2026-12-22", build="abc1234", version=S.APP_VERSION)
     assert "Result chart" not in page and "result-chart" not in page
     api_page = client.post("/api/report", json={"state": custom})

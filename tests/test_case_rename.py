@@ -90,14 +90,6 @@ def _report_html(case_text):
     return res.text
 
 
-def _export_csv(records):
-    entries = [{"name": c["case_name"], "text": c["case_text"], "saved_at": c.get("saved_at"),
-                "note": c.get("note")} for c in records]
-    res = client.post("/api/cases/export", json={"cases": entries})
-    assert res.status_code == 200, res.text
-    return res.text
-
-
 def test_all_cases_rename_rules_undo_order_export_and_report_pack():
     records = _records()
     report = _report_html(records[0]["case_text"])

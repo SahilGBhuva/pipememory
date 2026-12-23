@@ -140,6 +140,20 @@ def test_limits_links_panel_fixed_text_copy_print_and_no_case_number():
         assert needle in first_bullet, needle
 
 
+def test_limits_plain_text_falls_back_when_dialog_is_missing_or_broken():
+    script = f"""
+const m = await import({json.dumps(LIMITS_JS.as_uri())});
+const check = (ok, msg) => {{ if (!ok) throw new Error(msg); }};
+check(m.limitsPlainText(null) === m.LIMITS_PLAIN_TEXT, "null dialog fallback");
+check(m.limitsPlainText({{ querySelector() {{ throw new Error("broken"); }} }}) === m.LIMITS_PLAIN_TEXT, "broken dialog fallback");
+console.log("limits fallback checks passed");
+"""
+    proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "limits fallback checks passed" in proc.stdout
+
+
 def test_limits_print_page_and_copy_text_are_the_same_fixed_words_only():
     expected = RPT.limits_plain_text()
     for heading in HEADINGS:

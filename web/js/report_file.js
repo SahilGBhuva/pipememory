@@ -115,7 +115,8 @@ export function wireReportFile({ root, getSource, requestFile, downloadFile, ann
         html = await requestFile(payload);
       } catch (err) {
         if (my === seq) {
-          const msg = "Report file could not be built: " + (err && err.message ? err.message : "unknown error");
+          const detail = String(err && err.message ? err.message : "unknown error").trim().replace(/[.\s]+$/, "");
+          const msg = `Report file could not be built: ${detail}. Try again.`;
           if (typeof notify === "function") notify(msg, true);
           else if (typeof announce === "function") announce(msg);
         }
@@ -124,7 +125,7 @@ export function wireReportFile({ root, getSource, requestFile, downloadFile, ann
       if (my !== seq) return false;
       const content = String(html ?? "").trim();
       if (!content) {
-        const msg = "Report file could not be built: the app gave an unexpected answer.";
+        const msg = "Report file could not be built: the app gave an unexpected answer. Try again.";
         if (typeof notify === "function") notify(msg, true);
         else if (typeof announce === "function") announce(msg);
         return false;

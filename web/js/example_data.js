@@ -7,7 +7,6 @@ export const EXAMPLE_LINE = "This is example data. It is not your own data.";
 export const EXAMPLE_BUTTON_TEXT = "TRY AN EXAMPLE";
 export const EXAMPLE_OWN_TEXT = "LOAD YOUR OWN FILE";
 export const EXAMPLE_FORECAST_DAY = 300;
-export const EXAMPLE_ROW_COUNT = 40;
 export const EXAMPLE_SAVE_REASON = "Save case is off while example data is loaded.";
 export const EXAMPLE_PACK_REASON = "Save report pack is off while example data is loaded.";
 export const EXAMPLE_LOAD_TOAST = "Example data loaded: 40 made-up rows.";

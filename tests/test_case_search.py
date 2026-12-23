@@ -345,7 +345,7 @@ def test_saved_case_search_static_ui_labels_order_and_wiring():
     assert html.index('id="cases-search-count"') < html.index('id="cases-saved-list"')
     assert 'id="cases-import-empty"' in html and 'id="cases-saved-list"' in html
 
-    assert 'searchInput: $("\\\\#cases-search")' in app_js or 'searchInput: $("#cases-search")' in app_js
+    assert 'searchInput: $("#cases-search")' in app_js
     assert 'clearButton: $("#cases-search-clear")' in app_js
     assert 'noMatch: $("#cases-search-empty")' in app_js
     assert 'getFilteredCases: () => (importCases ? importCases.runEntries() : null)' in app_js

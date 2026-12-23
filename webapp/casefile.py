@@ -16,7 +16,6 @@ import re
 from datetime import datetime, timezone
 
 from webapp import service as S
-from webapp.selfcheck import build_commit
 
 CASE_FORMAT = "pipememory-case"
 CASE_FORMAT_VERSION = 1
@@ -1057,7 +1056,6 @@ def run_all_cases(entries, total=None, filtered=False) -> dict:
 
 
 SAMPLE_WAIT_OFFSETS = (24, 72, 168)
-SAMPLE_WAIT_CAP = 2000
 SAMPLE_WAIT_NO_DIFF_UGL = 0.05
 WAIT_CHECK_TITLE = "Sample wait check"
 WAIT_CHECK_COLUMNS = ("Sample wait (hours)", "Day forecast range", "Change from own wait (low / high)")

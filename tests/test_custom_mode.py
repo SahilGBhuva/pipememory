@@ -813,7 +813,7 @@ def test_flow_ramp_is_off_by_default(res):
 
 
 def test_flow_ramp_four_structure_forecast_diagnostics_match_engine():
-    """Option on: four equal structures (stagnant, full, partial, rising ramp), forecast from that mixture."""
+    """Option on: four structures with prior weights 1/6, 1/6, 1/6 and 1/2 (stagnant, full, partial, rising ramp), forecast from that mixture."""
     off = S.custom_analyze(SCATTER, **BASE)
     on = S.custom_analyze(SCATTER, **BASE, flow_ramp=True)
     assert on["flow_ramp"] is True and on["flow_uncertain"] is False and on["flow_blocked"] is False

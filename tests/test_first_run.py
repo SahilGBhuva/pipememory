@@ -297,8 +297,8 @@ def test_first_run_markup_wiring_css_and_changelog_are_local_and_complete():
     assert not re.search(r"(?m)^\s*import\s", mod)
     for banned in ("fetch(", "XMLHttpRequest", "new Image", "WebSocket", "sendBeacon", "/api/"):
         assert banned not in mod, banned
-    for label in ("LOAD A FILE", "CHECK THE DATA", "SET THE LIMIT", "RUN THE CHECK",
-                  "HIDE THIS", "SHOW YOUR FIRST RUN", "SHOW STEPS", "Your first run is done."):
+    for label in ("SHOW STEPS", "HIDE STEPS", "Your first run hidden. Use Help to show it again.",
+                  "Your first run shown."):
         assert label in mod, label
     assert "of 4 done" in mod and "Your first run" in mod
     assert 'id="first-run-count">0 of 4 done</p>' in html

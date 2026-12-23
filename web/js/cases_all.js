@@ -1,12 +1,10 @@
 // All cases: one table of every saved case on this device, one CSV file, and one
 // report pack with the ticked cases only. Local only, no dependency, no outside request.
-export const ALL_CASES_TITLE = "All cases";
 export const ALL_CASES_EMPTY = "No saved cases yet.";
 export const ALL_CASES_EXPORT_TEXT = "EXPORT ALL CASES";
 export const ALL_CASES_PACK_TEXT = "SAVE REPORT PACK";
 export const ALL_CASES_PACK_PREFIX = "pipememory-report-pack-";
 export const ALL_CASES_UNREADABLE = "This case could not be read.";
-export const ALL_CASES_SELECT_ALL = "Select all cases";
 export const ALL_CASES_MISSING = "-";
 export const ALL_CASES_CSV_PREFIX = "pipememory-all-cases-";
 export const ALL_CASES_COLUMNS = ["Case name", "Date saved", "Rows", "Detection limit", "Wait check", "Data check"];
@@ -732,7 +730,8 @@ export function wireAllCases({
     try {
       if (typeof onOpen === "function") result = onOpen(record, index);
     } catch (error) {
-      const line = "Case failed to open: " + (error && error.message ? error.message : "unknown error");
+      const detail = String(error && error.message ? error.message : "unknown error").trim().replace(/[.\s]+$/, "");
+      const line = `Case failed to open: ${detail}. Try again.`;
       if (typeof announce === "function") announce(line);
       if (typeof notify === "function") notify(line, true);
       return null;
@@ -1221,7 +1220,8 @@ export function wireAllCases({
       if (typeof announce === "function") announce(`Report pack saved as ${filename}.`);
       return { html, filename };
     } catch (error) {
-      const line = "Report pack failed: " + (error && error.message ? error.message : "unknown error");
+      const detail = String(error && error.message ? error.message : "unknown error").trim().replace(/[.\s]+$/, "");
+      const line = `Report pack failed: ${detail}. Try again.`;
       if (typeof notify === "function") notify(line, true);
       else if (typeof announce === "function") announce(line);
       return null;
@@ -1288,7 +1288,7 @@ export function wireAllCases({
     const csv = allCasesCsv(shownRows);
     const filename = currentCsvName();
     if (typeof saveCsv === "function") saveCsv(csv, filename);
-    if (typeof notify === "function") notify(`All cases downloaded: ${filename}`, false);
+          if (typeof notify === "function") notify(`All cases exported: ${filename}`, false);
     return { csv, filename };
   });
   if (packButton) {

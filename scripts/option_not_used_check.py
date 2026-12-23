@@ -239,7 +239,7 @@ def _markdown(o):
     A("| Switch or option | Failure case | Before this change | After this change | Step 3 / export line |")
     A("|---|---|---|---|---|")
     w = o["wall"]
-    A(f"| Wall thickness is uncertain | Wall 0.6 cm, far from measured 0.16-0.337 cm | {w['far_off']['before'] if False else w['before'].split(' 0.12')[0]} | "
+    A(f"| Wall thickness is uncertain | Wall 0.6 cm, far from measured 0.16-0.337 cm | {w['before'].split(' 0.12')[0]} | "
       f"Blocked: fixed wall used, equals option-off run: {_yn(w['far_off']['equals_option_off'])}; edge 0.34 cm still used: "
       f"{_yn(not w['edge_still_used']['blocked'])}; missing wall refused: {_yn(bool(w['missing_wall_refused']))} | WALL OPTION NOT USED |")
     A(f"| Wall thickness is uncertain | Wall missing | Refused by existing geometry check: `{w['missing_wall_refused']}` | "

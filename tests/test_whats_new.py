@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import app as A
+from webapp import whats_new as WN
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "web" / "js" / "whats_new.js"
@@ -204,3 +205,15 @@ console.log("whats new checks passed");
     )
     assert proc.returncode == 0, proc.stderr
     assert "whats new checks passed" in proc.stdout
+
+
+def test_whats_new_blocks_keep_paragraphs_and_subheadings():
+    blocks = WN._blocks([
+        "### Details", "First line", "second line", "", "- One item", "plain **bold**",
+    ])
+    assert blocks == [
+        {"kind": "sub", "text": "Details"},
+        {"kind": "text", "text": "First line second line"},
+        {"kind": "item", "text": "One item"},
+        {"kind": "text", "text": "plain bold"},
+    ]

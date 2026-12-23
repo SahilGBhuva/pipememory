@@ -21,11 +21,11 @@ export const CASE_FILE_OPEN_URL = "/api/case-file/open";
 export const CASE_FILE_SAVE_TEXT = "SAVE CASE FILE";
 export const CASE_FILE_OPEN_TEXT = "OPEN CASE FILE";
 export const CASE_FILE_NOT_CASE = "This is not a PipeMemory case file.";
-export const CASE_FILE_SAVE_FAIL = "The case file could not be saved.";
-export const CASE_FILE_OPEN_FAIL = "The case file could not be opened.";
-export const CASE_FILE_ADD_FAIL = "The case could not be added to the saved list.";
+export const CASE_FILE_SAVE_FAIL = "The case file could not be saved. Try again.";
+export const CASE_FILE_OPEN_FAIL = "The case file could not be opened. Try again.";
+export const CASE_FILE_ADD_FAIL = "The case could not be added to the saved list. Try again.";
 export const CASE_FILE_NO_TEXT = "This saved case has no rows or settings.";
-export const CASE_FILE_READ_FAIL = "The case file could not be read.";
+export const CASE_FILE_READ_FAIL = "The case file could not be read. Try again.";
 
 export function caseFileSavedLine(filename) {
   return `Case file saved: ${filename}.`;
@@ -280,7 +280,7 @@ export function wireImportCases({
     const at = Math.max(0, Math.min(Number.isInteger(index) ? index : next.length, next.length));
     next.splice(at, 0, record);
     if (!writeSavedCases(storage, next)) {
-      deleteError = "The case could not be restored.";
+      deleteError = "The case could not be restored. Try again.";
       renderSaved();
       if (typeof announce === "function") announce(deleteError);
       if (typeof notify === "function") notify(deleteError, true);
@@ -831,7 +831,8 @@ export function wireImportCases({
       }
     } catch (e) {
       if (my !== seq) return null;
-      showResult(null, "Import failed: " + (e && e.message ? e.message : "unknown error"));
+      const detail = String(e && e.message ? e.message : "unknown error").trim().replace(/[.\s]+$/, "");
+      showResult(null, `Import failed: ${detail}. Try again.`);
       return null;
     }
     if (my !== seq) return null;
@@ -867,7 +868,7 @@ export function wireImportCases({
     try {
       text = await file.text();
     } catch {
-      showResult(null, "Import failed: the file could not be read.");
+      showResult(null, "Import failed: the file could not be read. Try again.");
       return;
     }
     try { fileInput.value = ""; } catch {}

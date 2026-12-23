@@ -12,7 +12,6 @@ a weaker best guess). **All rows are simulated [SYN].**
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pandas as pd
@@ -87,8 +86,6 @@ def main():
     detail, payload = build()
     detail.to_csv(OUT / f"{STEM}_rows.csv", index=False)
     (OUT / f"{STEM}.json").write_text(json.dumps(payload, indent=1, default=float) + "\n")
-    top = sorted(payload["counts"].items(), key=lambda kv: (-kv[1], kv[0]))
-    top_text = ", ".join(f"{k} {v}" for k, v in top)
     two = payload["counts"]["noise"] + payload["counts"]["flowing use"]
     L = [
         "# All-five misses split by likely cause", "",

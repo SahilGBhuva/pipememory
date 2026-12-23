@@ -17,7 +17,6 @@ Two modes:
 """
 from __future__ import annotations
 
-import html as _html
 import json
 import math
 import os
@@ -1593,10 +1592,6 @@ def _option_sensitivity_cached(geom_ra, geom_wall, obs_key, qday, stagnation_hou
                             forecast_stagnation_hours=stagnation_hours, **kwargs)
             recs.append((key, "used", None, q, _range_movement(base, q)))
     return base, tuple(recs)
-
-
-def clear_option_sensitivity_cache():
-    _option_sensitivity_cached.cache_clear()
 
 
 def _option_sensitivity_payload(geom, obs, sampled, qday: float, n_phys: int = 300, seed: int = 0,

@@ -53,6 +53,24 @@ def test_check_copy_button_is_in_help_header_and_panel_is_local():
     assert 'export const CHECK_CASE_KEYS = ["epa_fig2b", "custom_example", "plain_fd", "plain_fd_336"];' in mod
 
 
+def test_check_copy_short_line_fallbacks_and_failure_summary():
+    script = f"""
+const m = await import({json.dumps(JS.as_uri())});
+const check = (ok, msg) => {{ if (!ok) throw new Error(msg); }};
+check(m.shortLine({{ answer: null }}) === "The answer could not be computed.", "missing answer");
+check(m.shortLine({{ answer: 2.5, unit: "µg/L", expected_low: null, expected_high: null }}) === "Answer 2.500 µg/L.", "answer without range");
+const pass = [{{ passed: true }}, {{ passed: true }}];
+check(m.summaryLine(pass) === "2 of 2 passed", "all passed: " + m.summaryLine(pass));
+const fail = [{{ passed: true }}, {{ passed: false }}];
+check(m.summaryLine(fail) === "1 of 2 passed. FAIL: one or more cases did not pass.", "failed summary: " + m.summaryLine(fail));
+console.log("check copy fallback checks passed");
+"""
+    proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "check copy fallback checks passed" in proc.stdout
+
+
 def test_selfcheck_case_endpoint_returns_same_results_without_changing_selfcheck(monkeypatch):
     values = {"epa_fig2b": 2.37, "custom_example": 4.259, "plain_fd": 3.393, "plain_fd_336": 3.499}
     for key, value in values.items():

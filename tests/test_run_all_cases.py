@@ -281,3 +281,21 @@ console.log("run all cases checks passed");
     script = script.replace("__REPLY__", json.dumps(reply))
     out = _node(script)
     assert "run all cases checks passed" in out
+
+
+def test_run_all_running_line_singular_and_limit_fallback():
+    script = f"""
+const m = await import({json.dumps(RUN_JS.as_uri())});
+const check = (ok, msg) => {{ if (!ok) throw new Error(msg); }};
+check(m.runningLine(1) === "Running 1 case...", "singular: " + m.runningLine(1));
+check(m.runningLine(2) === "Running 2 cases...", "plural: " + m.runningLine(2));
+const two = m.pickRunCases(["a.json", "b.json", "c.json"], 2);
+check(two.batch.length === 2 && two.total === 3, "small limit");
+const none = m.pickRunCases(["a.json", "b.json"], 0);
+check(none.batch.length === 2 && none.total === 2, "invalid limit uses default cap");
+console.log("run all helper checks passed");
+"""
+    proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert "run all helper checks passed" in proc.stdout

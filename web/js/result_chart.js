@@ -17,7 +17,7 @@ export const RESULT_CHART_LINE_DASH = [7, 4];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 
-// Same range format the result numbers use (formatRange in app.js).
+// Same range format the result numbers use (fmtR in app.js).
 function fmtRange(a, b) {
   if (a == null || b == null) return "–";
   const d = Math.max(0, 2 - Math.floor(Math.log10(Math.max(Math.abs(a), 1e-9))));

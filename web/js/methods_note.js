@@ -150,7 +150,8 @@ export function wireMethodsNote({ host, announce, notify, requestNote, copyText,
         pendingKey = "";
         pendingPromise = null;
         errorKey = key;
-        const msg = "Methods note could not be built: " + (err && err.message ? err.message : "unknown error");
+        const detail = String(err && err.message ? err.message : "unknown error").trim().replace(/[.\s]+$/, "");
+        const msg = `Methods note could not be built: ${detail}. Try again.`;
         host.innerHTML = sectionHtml({ error: msg });
         if (typeof announce === "function") announce(msg);
         return null;

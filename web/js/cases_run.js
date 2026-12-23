@@ -121,7 +121,8 @@ export function wireRunAllCases({
       if (!result || !Array.isArray(result.rows)) throw new Error("The app gave an unexpected answer.");
     } catch (e) {
       if (my !== seq) return null;
-      return showRun(null, "Run failed: " + (e && e.message ? e.message : "unknown error"));
+      const detail = String(e && e.message ? e.message : "unknown error").trim().replace(/[.\s]+$/, "");
+      return showRun(null, `Run failed: ${detail}. Try again.`);
     }
     if (my !== seq) return null;
     return showRun(result, "");
