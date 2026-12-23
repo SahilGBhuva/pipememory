@@ -147,11 +147,12 @@ export function savedCaseLines(c) {
 export function wireImportCases({
   dialog, summary, note, filled, skipped, skippedWrap, savedList, savedCount, emptyNote,
   searchInput, searchCount, clearButton, noMatch,
-  closeButton, openButton, fileInput, storage, announce, notify, requestImport,
+  closeButton, openButton, savedButton, fileInput, storage, announce, notify, requestImport,
   fileMessage, openCaseFileButton, caseFileInput, requestCaseFileSave, requestCaseFileOpen, saveFile,
 }) {
   if (!dialog || !summary || !openButton || !fileInput) return null;
   let saved = readSavedCases(storage);
+  let lastOpener = openButton;
   let seq = 0;
   let query = "";
   let editingIndex = -1;
@@ -306,10 +307,11 @@ export function wireImportCases({
   }
 
   function returnFocus() {
-    if (typeof openButton.focus === "function") openButton.focus();
+    if (lastOpener && typeof lastOpener.focus === "function") lastOpener.focus();
   }
 
-  function openDialog() {
+  function openDialog(opener = openButton) {
+    lastOpener = opener || openButton;
     if (!dialogOpen()) {
       if (typeof dialog.showModal === "function") dialog.showModal();
       else if (typeof dialog.setAttribute === "function") dialog.setAttribute("open", "");
@@ -873,6 +875,13 @@ export function wireImportCases({
     try { fileInput.value = ""; } catch {}
     if (typeof fileInput.click === "function") fileInput.click();
   });
+
+  if (savedButton) {
+    savedButton.addEventListener("click", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      openDialog(savedButton);
+    });
+  }
 
   fileInput.addEventListener("change", async () => {
     const files = fileInput.files || [];

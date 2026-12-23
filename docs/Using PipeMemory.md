@@ -144,7 +144,7 @@ EPA lab evidence has no Sample wait check section.
 **Save case** in the header asks for a file name and an optional note (up to 120 characters). It downloads one plain-text `.json` file and adds the case to **Saved cases on this device** in local storage. The case holds the scenario, inputs, options, results, version, build and note. It is plain text, with no outside request.
 **Open case** in the header picks a saved case file, restores the inputs and options, and reruns the forecast. A matching rerun opens with no build line when every quantile, `p_exceed` and every plan row match inside 0.1%. If a saved number differs by more than 0.1%, one line names both builds and the largest difference. A damaged or out-of-range file is refused before the page changes, with the bad field and allowed range, and shows no build line.
 
-The saved cases list sits in the **Import cases** panel. Choose a CSV written by **Export all cases** to open the panel, then see **Saved cases on this device**.
+Press **Saved cases** in the header to open the saved cases list without a CSV file. The **Import cases** panel also shows the same list after you choose a CSV written by **Export all cases**.
 There you can:
 
 - search by case name or note, with a **Clear** button;
@@ -164,7 +164,7 @@ When a run finishes and a saved case with the same name is in the saved list, on
 
 ## All cases table
 
-**All cases** opens a table of every saved case on this device, newest first, one row per case. The columns are:
+**All cases** (in the **Saved cases** panel) opens a table of every saved case on this device, newest first, one row per case. The columns are:
 
 | Column | What it shows |
 |---|---|

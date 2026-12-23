@@ -2954,7 +2954,7 @@ importCases = wireImportCases({
   savedList: $("#cases-saved-list"), savedCount: $("#cases-import-count"), emptyNote: $("#cases-import-empty"),
   searchInput: $("#cases-search"), searchCount: $("#cases-search-count"),
   clearButton: $("#cases-search-clear"), noMatch: $("#cases-search-empty"),
-  closeButton: $("#cases-import-close"), openButton: $("#btn-import-cases"), fileInput: $("#cases-import-file"),
+  closeButton: $("#cases-import-close"), openButton: $("#btn-import-cases"), savedButton: $("#btn-saved-cases"), fileInput: $("#cases-import-file"),
   storage: customSetupStorage(),
   announce,
   notify: (line, isError) => toast(line, isError),
