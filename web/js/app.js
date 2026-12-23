@@ -13,7 +13,7 @@ import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, CASE_FILE_NO_TEXT, 
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { wireAllCases } from "./cases_all.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
-import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, VALUE_CHANGED_ANNOUNCE, VALUE_UNDONE_ANNOUNCE, ROW_TIME_READONLY_LINE, addRowRefusal, validateAddRow, validateRowValue, dataCheckAfterAdd, dataCheckAfterValueChange, applyEditedValue, restoreEditedRow, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
+import { FIELD_FILE_URL, FIELD_XLSX_URL, FIELD_EXAMPLE_XLSX_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, VALUE_CHANGED_ANNOUNCE, VALUE_UNDONE_ANNOUNCE, ROW_TIME_READONLY_LINE, addRowRefusal, validateAddRow, validateRowValue, dataCheckAfterAdd, dataCheckAfterValueChange, applyEditedValue, restoreEditedRow, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
@@ -21,13 +21,21 @@ import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
 import { wireFirstRun } from "./first_run.js";
-import { EXAMPLE_NAME, EXAMPLE_LINE, EXAMPLE_OWN_TEXT, EXAMPLE_CSV, EXAMPLE_FORECAST_DAY, EXAMPLE_SAVE_REASON, EXAMPLE_PACK_REASON, EXAMPLE_LOAD_TOAST } from "./example_data.js";
+import { EXAMPLE_NAME, EXAMPLE_LINE, EXAMPLE_OWN_TEXT, EXAMPLE_CSV, EXAMPLE_FORECAST_DAY, EXAMPLE_SAVE_REASON, EXAMPLE_PACK_REASON, EXAMPLE_LOAD_TOAST, EXAMPLE_XLSX_TEXT, EXAMPLE_XLSX_NAME } from "./example_data.js";
 import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
 import { runCompareLine } from "./run_compare.js";
 
 const $ = (s) => document.querySelector(s);
+const exampleXlsxLink = $("#example-xlsx");
+if (exampleXlsxLink) {
+  exampleXlsxLink.textContent = EXAMPLE_XLSX_TEXT;
+  exampleXlsxLink.download = EXAMPLE_XLSX_NAME;
+  exampleXlsxLink.href = FIELD_EXAMPLE_XLSX_URL;
+}
+const exampleXlsxName = $("#example-xlsx-name");
+if (exampleXlsxName) exampleXlsxName.textContent = `Saves ${EXAMPLE_XLSX_NAME}.`;
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
 const TAU_LABEL = (tau) => (tau * 24 < 48 ? `${Math.round(tau * 24)} h` : `${+tau.toFixed(1)} d`);
 const SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample";
@@ -1028,7 +1036,7 @@ function renderCh2() {
     const fieldDay = +S.field.forecastDay || FIELD_FORECAST_DEFAULT;
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
-      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,text/csv" hidden aria-label="Load field data file"><span class="small field-file-hint">CSV columns: day, value (µg/L). Optional: stagnation_hours, detection_limit.</span></div>
+      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
@@ -1146,6 +1154,53 @@ function renderCh2() {
     const exampleOwn = $("#example-load-own");
     if (exampleOwn) exampleOwn.onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
+    async function loadFieldXlsxFile(f, prevWasExample, failCheck) {
+      if (f.size > FIELD_FILE_MAX_BYTES) return failCheck("Field data file too large (limit 900 kB).", "The file is too large.");
+      const started = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
+      let bytes;
+      try { bytes = await f.arrayBuffer(); }
+      catch { return failCheck("Could not read " + f.name + ".", "The file could not be read."); }
+      let parsed;
+      try {
+        busy(true);
+        const resp = await fetch(FIELD_XLSX_URL, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail || resp.statusText));
+        parsed = data;
+      } catch (err) {
+        if (S.mode !== "field") return;
+        const detail = err && err.message ? err.message : "unknown error";
+        const oldMsg = "Field data file not loaded: " + detail;
+        return failCheck(oldMsg, detail, null);
+      } finally { busy(false); }
+      if (S.mode !== "field") return;
+      const elapsed = (((typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - started) / 1000);
+      const check = dataCheckFromParse(f.name, parsed, elapsed);
+      if (!check || check.ok !== true) {
+        const detail = check && check.detail ? check.detail : "The file could not be read.";
+        return failCheck("Field data file not loaded: " + detail, detail, null);
+      }
+      const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+      const columns = parsed.columns && typeof parsed.columns === "object"
+        ? { day: String(parsed.columns.day || "day"), value: String(parsed.columns.value || "value") }
+        : { day: "day", value: "value" };
+      S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
+      S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
+      S.field.file = { name: f.name, warnings, check, columns, problems: [], problemRows: [] };
+      S.caseFileName = null;
+      if (prevWasExample) clearFieldResultForDataChange();
+      storePendingFieldCheck(f.name, check, { ...parsed, warnings }, null, columns);
+      renderCh2();
+      const fileName = f.name;
+      const line = warningAnnouncement(fileName, warnings);
+      S.field.file.startLine = line;
+      const checkLine = dataCheckAnnouncement(check);
+      announce(line ? `${checkLine} ${line}` : checkLine);
+      announceCutCheck(check);
+      const sheetText = check.sheet ? ` on sheet ${check.sheet}` : "";
+      toast(`Loaded ${parsed.n_used ?? S.field.obs.length} measurement${(parsed.n_used ?? S.field.obs.length) === 1 ? "" : "s"} from ${fileName}${sheetText}`);
+      $("#field-file-load")?.focus({ preventScroll: true });
+    }
     if (fieldFileInput) fieldFileInput.onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
       resetFieldRowUndo();
@@ -1176,6 +1231,7 @@ function renderCh2() {
         toast(oldMsg, true);
         $("#field-file-load")?.focus({ preventScroll: true });
       };
+      if (/\.xlsx$/i.test(f.name || "")) return loadFieldXlsxFile(f, prevWasExample, failCheck);
       if (f.size > FIELD_FILE_MAX_BYTES) return failCheck("Field data file too large (limit 900 kB).", "The file is too large.");
       const started = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
       let text;
@@ -1245,6 +1301,21 @@ function renderCh2() {
       announce(DATA_CHECK_CLEAR_ANNOUNCE);
       $("#field-file-load")?.focus({ preventScroll: true });
     });
+    const fileBar = body.querySelector(".field-file-bar");
+    if (fileBar && fieldFileInput) {
+      fileBar.addEventListener("dragover", (e) => { e.preventDefault(); });
+      fileBar.addEventListener("drop", (e) => {
+        e.preventDefault();
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (!file) return;
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          fieldFileInput.files = dt.files;
+          fieldFileInput.dispatchEvent(new Event("change"));
+        } catch {}
+      });
+    }
     const fw = $("#field-wait");
     const fieldWaitMessage = () => {
       const problem = sampleWaitProblem(S.field.waitHours);

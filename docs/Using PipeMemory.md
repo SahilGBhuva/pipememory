@@ -13,7 +13,7 @@ The app opens in **EPA lab evidence** mode. Choose **Field scenario** for the Fi
 
 | Step | Button | What the button does |
 |---|---|---|
-| 1. Load a data file | **LOAD A FILE** | Moves focus to **Load field data file**. **TRY AN EXAMPLE** sits first and loads the built-in teaching file. |
+| 1. Load a data file | **LOAD A FILE** | Moves focus to **Load field data file**. **TRY AN EXAMPLE** sits first and loads the built-in teaching file. **MAKE A SHEET FROM THE EXAMPLE** saves `pipememory-example.xlsx` (sheet `Example data`) with the same 40 made-up rows for practice. |
 | 2. Check the data | **CHECK THE DATA** | Moves focus to **Data check**. |
 | 3. Set the detection limit | **SET THE LIMIT** | Moves focus to the first **DL** box, or the **Unit** select for a long read-only record. |
 | 4. Run the check | **RUN THE CHECK** | Moves focus to **Recompute**. |
@@ -60,11 +60,13 @@ Files with more than 200 rows show every row read-only. The line says `Long reco
 
 ### Loading a Field file
 
-**Load field data file** accepts CSV or TXT. The required columns are a day column (`day`, `sample_day`, `sample_day_days`, `flush_day`, `t_start_days`, `t_start`) and a value column in µg/L (`value`, `result`, `measured_value`, `benzene_ug_l`, `value_ug_l`, `value_ug_per_l`).
+**Load field data file** accepts CSV, TXT or Excel `.xlsx` (load button or drop a file on the Field file bar). The required columns are a day column (`day`, `sample_day`, `sample_day_days`, `flush_day`, `t_start_days`, `t_start`) and a value column in µg/L (`value`, `result`, `measured_value`, `benzene_ug_l`, `value_ug_l`, `value_ug_per_l`).
 Optional columns are `stagnation_hours` (default 72) and `detection_limit` (default 0.5 µg/L). `#` comment lines are ignored.
-A Field file can be up to 900 kB and the tool reads the first 5,000 rows. A longer file is still accepted and shows `This file is long. The tool reads the first 5,000 rows.`
+For `.xlsx`, the tool uses the Python standard library only (`zipfile` and `xml.etree`), reads the first sheet only, takes its first row as the header row, accepts the same header names as CSV, and shows which sheet was read.
+A bad `.xlsx` gets one plain line saying what to do: a file that is not a real `.xlsx`, a sheet with no rows, a header without a day or value column, or a formula or text in a numeric column.
+A Field file can be up to 900 kB and the tool reads the first 5,000 rows. A longer file or sheet is still accepted and shows `This file is long. The tool reads the first 5,000 rows.`
 
-**Data check** is a read-only block above the table. It shows the file name, `Rows read: N · First day: X · Last day: Y`, the read time (`Read N rows in X s.`), and `Data looks ready.` or `This file cannot be used.` with the reason. A table shows the first 5 rows under `day` and `value (µg/L)`. **ADD A ROW** and **CLEAR FILE** sit in the Data check header for accepted files.
+**Data check** is a read-only block above the table. It shows the file name, `Rows read: N · First day: X · Last day: Y`, the read time (`Read N rows in X s.`), and `Data looks ready.` or `This file cannot be used.` with the reason. For an `.xlsx` file it also shows `Sheet read: <sheet name>`. A table shows the first 5 rows under `day` and `value (µg/L)`. **ADD A ROW** and **CLEAR FILE** sit in the Data check header for accepted files.
 
 **Data warnings** is a separate plain list with a count line such as `4 data warnings`. It checks:
 
@@ -102,7 +104,7 @@ Data problems never block a run. A clean valid file closes the panel.
 | Sample wait | Whole hours from 1 to 2000. Default: 72. Waits above 168 hours warn and offer **Use a larger history ensemble**. |
 | Lab budget | Whole number from 0 to 10 additional tests. Default: 3. |
 | Custom rows | At most 40 rows and 50 kB; at least one row must be sampled; every sample must finish by the forecast day. |
-| Field rows | The tool reads the first 5,000 rows from a file up to 900 kB; all rows are used by **Recompute**. |
+| Field rows | The tool reads the first 5,000 rows from a CSV, TXT or first `.xlsx` sheet up to 900 kB; all read rows are used by **Recompute**. |
 | Detection limit | `1e-6` to `1.79e6 µg/L` (equivalently `1e-9` to `1790 mg/L`). |
 | Result | A number from 0 to `1.79e6 µg/L`, `ND`, or `<DL`. |
 | Flow / wait limits | Stagnation per row must be more than 0 and at most 720 hours in Custom CSV. Field rows use 8 h, 1 d, 2 d or 3 d. |

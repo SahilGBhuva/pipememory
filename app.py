@@ -6,12 +6,13 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import re
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -501,6 +502,26 @@ def custom_parse_csv(req: CsvReq):
 @app.post("/api/field/parse_csv")
 def field_parse_csv(req: CsvReq):
     return _guard(S.parse_field_csv, req.text)
+
+
+@app.post("/api/field/parse_xlsx")
+async def field_parse_xlsx(request: Request):
+    return _guard(S.parse_field_xlsx, await request.body())
+
+
+def _example_field_csv() -> str:
+    text = (WEB / "js" / "example_data.js").read_text(encoding="utf-8")
+    found = re.search(r"export const EXAMPLE_CSV = `(.*?)`;", text, re.S)
+    if not found:
+        raise HTTPException(500, "The built-in example data is missing.")
+    return found.group(1)
+
+
+@app.get("/api/field/example.xlsx")
+def field_example_xlsx():
+    data = S.make_field_xlsx(_example_field_csv(), sheet_name="Example data")
+    return Response(content=data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="pipememory-example.xlsx"'})
 
 
 @app.get("/api/custom/template.csv")

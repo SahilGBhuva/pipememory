@@ -671,6 +671,7 @@ FIELD_FILE_MIN_POINTS = 6
 FIELD_FILE_GAP_DAYS = 60.0
 FIELD_FILE_MAX_ROWS = 5000
 FIELD_FILE_MAX_CHARS = 900_000
+FIELD_FILE_MAX_BYTES = 900_000
 
 
 @lru_cache(maxsize=4)
@@ -2459,6 +2460,90 @@ def parse_field_csv(text: str) -> dict:
                 n_used=len(observations), forecast_day=forecast_day, data_check=data_check,
                 rows_in_file=rows_in_file, truncated=truncated,
                 read_seconds=round(time.perf_counter() - t0, 6))
+
+
+def parse_field_xlsx(data: bytes) -> dict:
+    """Read the first sheet of a real .xlsx file through the same Field rows/checks as CSV."""
+    import csv
+    import io
+    from webapp import xlsx_field
+    t0 = time.perf_counter()
+    if not isinstance(data, (bytes, bytearray)):
+        raise ValueError(xlsx_field.NOT_XLSX)
+    if len(data) > FIELD_FILE_MAX_BYTES:
+        raise ValueError(f"The field data file is too large (limit {FIELD_FILE_MAX_BYTES // 1000} kB).")
+    sheet, rows = xlsx_field.first_sheet_rows(bytes(data))
+    if not rows:
+        raise ValueError(f"Sheet '{sheet}' has no rows. Add a header row and data rows, then try again.")
+    for row in rows:
+        for cell in row["cells"]:
+            if cell["kind"] == "formula":
+                raise ValueError(f"Sheet '{sheet}', line {row['row_no']}: cell {cell['ref']} is a formula. "
+                                 "Type the number in the cell instead of a formula, then try again.")
+    header_cells = rows[0]["cells"]
+    header_texts = [c["text"].strip() for c in header_cells]
+    norm = [h.lower().replace(" ", "_").replace("-", "_") for h in header_texts]
+
+    def find(aliases):
+        return next((i for i, h in enumerate(norm) if h in aliases), None)
+
+    day_idx = find(FIELD_FILE_DAY_COLUMNS)
+    value_idx = find(FIELD_FILE_VALUE_COLUMNS)
+    hours_idx = find(FIELD_FILE_HOURS_COLUMNS)
+    dl_idx = find(FIELD_FILE_DL_COLUMNS)
+    missing = [name for name, idx in (("day", day_idx), ("value", value_idx)) if idx is None]
+    if missing:
+        problems = "; ".join(f"the header must include {name}" for name in missing)
+        action = ("Add a day column and a value column" if len(missing) == 2
+                  else f"Add a {missing[0]} column")
+        raise ValueError(f"Sheet '{sheet}': line 1: {problems} (optional: stagnation_hours, detection_limit). "
+                         f"{action}, then try again.")
+    numeric = [(day_idx, "day"), (value_idx, "value")]
+    if hours_idx is not None:
+        numeric.append((hours_idx, "stagnation_hours"))
+    if dl_idx is not None:
+        numeric.append((dl_idx, "detection_limit"))
+    for row in rows[1:]:
+        cells = row["cells"]
+        for idx, label in numeric:
+            cell = cells[idx] if idx < len(cells) else {
+                "kind": "empty", "text": "", "ref": f"{xlsx_field.column_ref(idx)}{row['row_no']}"}
+            if cell["kind"] in ("empty", "number"):
+                continue
+            if idx == value_idx and xlsx_field.is_nondetect(cell["text"]):
+                continue
+            advice = ("Type value as a number, or use ND or <DL for a non-detect, then try again."
+                      if idx == value_idx else
+                      f"Type {label} as a number, not text, then try again.")
+            raise ValueError(f"Sheet '{sheet}', line {row['row_no']}: cell {cell['ref']} is text in a numeric column. "
+                             f"{advice}")
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    for row in rows:
+        writer.writerow([c["text"] for c in row["cells"]])
+    try:
+        parsed = parse_field_csv(out.getvalue())
+    except ValueError as exc:
+        raise ValueError(f"Sheet '{sheet}': {exc}") from None
+    columns = {"day": header_texts[day_idx] or "day", "value": header_texts[value_idx] or "value"}
+    parsed["sheet"] = sheet
+    parsed["columns"] = columns
+    parsed["data_check"] = {**parsed["data_check"], "sheet": sheet}
+    parsed["read_seconds"] = round(time.perf_counter() - t0, 6)
+    return parsed
+
+
+def make_field_xlsx(text: str, sheet_name: str = "Sheet1") -> bytes:
+    """Make a small practice .xlsx sheet from Field CSV text, using only zipfile and XML."""
+    import csv
+    from webapp import xlsx_field
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("The field data file is empty.")
+    lines = [ln for ln in text.lstrip("\ufeff").splitlines()
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    if not lines:
+        raise ValueError("The field data file has no rows.")
+    return xlsx_field.rows_to_xlsx(sheet_name, list(csv.reader(lines)))
 
 
 def parse_custom_csv(text: str) -> dict:

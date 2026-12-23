@@ -994,6 +994,8 @@ html.display-high-contrast .example-banner { border-color: #000000; border-left-
 .data-check-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 4px; }
 .data-check h3 { font-family: var(--sans); font-size: calc(12px * var(--display-text-scale, 1)); line-height: 1.3; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); margin: 0; font-weight: 600; }
 .data-check .field-file-name { margin: 2px 0 5px; }
+.data-check-sheet { margin: 0 0 6px; font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.data-check-sheet b { font-weight: 600; color: var(--ink); }
 .data-check-status { margin: 0 0 5px; font-size: calc(13.5px * var(--display-text-scale, 1)); line-height: 1.45; }
 .data-check-ready { color: var(--teal); font-weight: 600; }
 .data-check-bad { color: var(--coral); font-weight: 600; }
@@ -1322,6 +1324,7 @@ html.display-high-contrast .g-flow li::before { background: #000000; color: #FFF
 .first-run-step.is-done .first-run-step-label { color: var(--ink-2); }
 .first-run-step-num { font-family: var(--mono); font-weight: 400; color: var(--ink-3); }
 .first-run-step .first-run-go { flex: none; padding: 5px 10px; font-family: var(--sans); font-size: calc(11.5px * var(--display-text-scale, 1)); line-height: 1.3; letter-spacing: .03em; white-space: normal; text-align: center; }
+.first-run-xlsx-name { flex: 1 1 100%; color: var(--ink-3); font-size: calc(12px * var(--display-text-scale, 1)); line-height: 1.35; }
 @media (max-width: 760px) {
   .first-run { padding: 10px 11px; margin: 4px 0 14px; }
   .first-run h3 { font-size: calc(19px * var(--display-text-scale, 1)); }

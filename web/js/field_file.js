@@ -1,5 +1,7 @@
 // Field data file warnings and read-only Data check block. Local only, no dependency.
 export const FIELD_FILE_URL = "/api/field/parse_csv";
+export const FIELD_XLSX_URL = "/api/field/parse_xlsx";
+export const FIELD_EXAMPLE_XLSX_URL = "/api/field/example.xlsx";
 export const FIELD_FILE_TITLE = "Data warnings";
 export const DATA_CHECK_TITLE = "Data check";
 export const DATA_CHECK_READY = "Data looks ready.";
@@ -258,6 +260,8 @@ export function dataCheckAfterAdd(check, observations = []) {
   }
   const out = { ok: true, rows_read: obs.length,
     first_day: fieldDataNum(obs[0].t_start), last_day: fieldDataNum(obs[obs.length - 1].t_start), rows };
+  const sheet = String(check.sheet ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 80);
+  if (sheet) out.sheet = sheet;
   const sec = Number(check.seconds);
   if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
   if (check.cut === true) out.cut = true;
@@ -288,6 +292,8 @@ export function dataCheckAfterValueChange(check, observations = [], index = -1, 
   }
   const out = { ok: true, rows_read: obs.length,
     first_day: fieldDataNum(obs[0].t_start), last_day: fieldDataNum(obs[obs.length - 1].t_start), rows };
+  const sheet = String(check.sheet ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 80);
+  if (sheet) out.sheet = sheet;
   const sec = Number(check.seconds);
   if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
   if (check.cut === true) out.cut = true;
@@ -356,6 +362,8 @@ function cleanCheck(check, name) {
     })) : [];
     if (!rows.length) return null;
     const out = { ok: true, name: fileName, rows_read: n, first_day: first, last_day: last, rows };
+    const sheet = String(check.sheet ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 80);
+    if (sheet) out.sheet = sheet;
     const sec = Number(check.seconds);
     if (check.seconds != null && Number.isFinite(sec) && sec >= 0) out.seconds = sec;
     if (check.cut === true) out.cut = true;
@@ -394,6 +402,7 @@ export function dataCheckFromParse(name, parsed, elapsed = null) {
     ok: true, rows_read: Number(parsed.n_points) || obs.length,
     first_day: String(obs[0].t_start), last_day: String(obs[obs.length - 1].t_start), rows,
   };
+  if (parsed && typeof parsed.sheet === "string" && parsed.sheet.trim()) fallback.sheet = parsed.sheet.trim().slice(0, 80);
   if (parsed && parsed.truncated === true) {
     fallback.cut = true;
     const total = Number(parsed.rows_in_file);
@@ -417,7 +426,8 @@ export function dataCheckAnnouncement(check) {
     return `${DATA_CHECK_TITLE}: ${name}. ${DATA_CHECK_BAD}${detail ? " " + detail : ""}`;
   }
   const n = Number(check.rows_read) || 0;
-  return `${DATA_CHECK_TITLE}: ${n} row${n === 1 ? "" : "s"} read from ${name}. ${DATA_CHECK_READY}`;
+  const sheet = String(check.sheet ?? "").trim();
+  return `${DATA_CHECK_TITLE}: ${n} row${n === 1 ? "" : "s"} read from ${name}${sheet ? ` on sheet ${sheet}` : ""}. ${DATA_CHECK_READY}`;
 }
 
 export function dataCheckCutAnnouncement(check) {
@@ -464,12 +474,13 @@ export function dataCheckHtml(check, fileName = "", opts = {}) {
   }
   const rows = c.rows.slice(0, 5).map((r) =>
     `<tr><td>${esc(r.day)}</td><td>${esc(r.value)}</td></tr>`).join("");
+  const sheetLine = c.sheet ? `<p class="data-check-sheet" id="data-check-sheet">Sheet read: <b>${esc(c.sheet)}</b></p>` : "";
   const timeText = dataCheckTimeText(c);
   const timeLine = timeText ? `<p class="data-check-time" id="data-check-time">${esc(timeText)}</p>` : "";
   const cutLine = c.cut ? `<p class="data-check-cut" id="data-check-cut">${esc(FIELD_FILE_LONG_LINE)}</p>` : "";
   const readOnlyLine = Number(c.rows_read) > FIELD_TABLE_EDITABLE_LIMIT ? `<p class="data-check-readonly" id="data-check-readonly">${esc(FIELD_READONLY_LINE)}</p>` : "";
   return `<section class="data-check" id="data-check" aria-labelledby="data-check-h">` +
-    `${head}${name}${addRowFormHtml(cols)}` +
+    `${head}${name}${sheetLine}${addRowFormHtml(cols)}` +
     `<p class="data-check-status data-check-ready" id="data-check-status">${DATA_CHECK_READY}</p>` +
     `<p class="data-check-summary" id="data-check-summary">Rows read: <b>${esc(c.rows_read)}</b> · ` +
     `First day: <b>${esc(c.first_day)}</b> · Last day: <b>${esc(c.last_day)}</b></p>` +

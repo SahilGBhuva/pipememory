@@ -10,6 +10,9 @@ export const EXAMPLE_FORECAST_DAY = 300;
 export const EXAMPLE_SAVE_REASON = "Save case is off while example data is loaded.";
 export const EXAMPLE_PACK_REASON = "Save report pack is off while example data is loaded.";
 export const EXAMPLE_LOAD_TOAST = "Example data loaded: 40 made-up rows.";
+export const EXAMPLE_XLSX_TEXT = "MAKE A SHEET FROM THE EXAMPLE";
+export const EXAMPLE_XLSX_NAME = "pipememory-example.xlsx";
+export const EXAMPLE_XLSX_SHEET = "Example data";
 
 export const EXAMPLE_CSV = `# Built-in example data for teaching only. Made up, not real measurements.
 # 40 rows: flush days close together at the start, then spread out; one stagnation (72 h); detection limit 0.5 ug/L.

@@ -138,6 +138,8 @@
             <span class="sr-only first-run-state">Not done</span>
             <button class="btn first-run-go first-run-example" type="button" data-first-go="example">TRY AN EXAMPLE</button>
             <button class="btn first-run-go" type="button" data-first-go="load">LOAD A FILE</button>
+            <a class="btn first-run-go first-run-xlsx" id="example-xlsx" href="/api/field/example.xlsx" download="pipememory-example.xlsx" title="Saves pipememory-example.xlsx to practise on.">MAKE A SHEET FROM THE EXAMPLE</a>
+            <span class="small first-run-xlsx-name" id="example-xlsx-name">Saves pipememory-example.xlsx.</span>
           </li>
           <li class="first-run-step" data-first-step="check">
             <span class="first-run-tick" aria-hidden="true"></span>
@@ -276,6 +278,7 @@
       <span>Fills the Custom form with a built-in sample case and runs it now. Nothing is saved unless you press Save case.</span>
     </div>
     <p class="small help-more" id="help-more">First run and TRY AN EXAMPLE, run speed, Field table, limit units, case files, All cases, report pack, Data problems, display options and limits: <a id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md" target="_blank" rel="noopener">Using PipeMemory</a>.</p>
+    <p class="small help-more" id="help-xlsx">Field files can be CSV, TXT or Excel <code>.xlsx</code>. For an <code>.xlsx</code> file the tool reads the first sheet only, uses its first row as the header, and shows which sheet was read. <strong>MAKE A SHEET FROM THE EXAMPLE</strong> beside <strong>TRY AN EXAMPLE</strong> saves <code>pipememory-example.xlsx</code> (sheet <code>Example data</code>) to practise. The same 5,000-row and 900 kB limits apply.</p>
     <p class="small help-more" id="help-all-cases-rename">In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
     <p class="small help-more" id="help-run-compare">When a run finishes and a saved case with the same name is on this device, one plain line under the answer compares the shown 90% range with the latest saved run of that case: <code>Last saved on &lt;date&gt;: &lt;range&gt; µg/L. This run is higher, lower, wider or narrower by &lt;amount&gt;.</code> If the shown ranges match, it says <code>This run is the same as the last saved one.</code> No line shows when there is no same-name saved case or with example data. The line is screen only and does not change CSV export, the report pack or the print report.</p>
     <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
@@ -346,7 +349,7 @@
         </div>
         <div class="glossary-entry">
           <dt class="glossary-term" id="glossary-data-check" tabindex="-1">data check</dt>
-          <dd>The data check reads a chosen Field file and says if it can be used. It shows the file name, rows read, the first and last day, and the first 5 rows. A passing file says Data looks ready, and a failing file says This file cannot be used, with the reason.</dd>
+          <dd>The data check reads a chosen Field file and says if it can be used. It shows the file name, rows read, the first and last day, the first 5 rows, and the sheet that was read for an <code>.xlsx</code> file. A passing file says Data looks ready, and a failing file says This file cannot be used, with the reason.</dd>
         </div>
       </dl>
     </section>
