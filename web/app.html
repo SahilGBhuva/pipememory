@@ -392,10 +392,16 @@
       <button class="btn" id="all-cases-export" type="button" disabled>EXPORT ALL CASES</button>
       <button class="btn" id="all-cases-pack" type="button" disabled aria-label="SAVE REPORT PACK" title="Save one report pack with the ticked cases">SAVE REPORT PACK</button>
     </div>
+    <div class="all-cases-filters">
+      <label class="all-cases-filter-label" for="all-cases-filter-name">Filter by case name</label>
+      <input type="text" id="all-cases-filter-name" name="all-cases-filter-name" class="all-cases-filter-input" autocomplete="off" spellcheck="false" placeholder="Part of a case name">
+      <label class="all-cases-filter-need" for="all-cases-filter-need"><input type="checkbox" id="all-cases-filter-need" class="all-cases-check all-cases-filter-check"> Only cases that need more samples</label>
+    </div>
+    <p class="small all-cases-count" id="all-cases-count"></p>
     <p class="small import-note" id="all-cases-empty" hidden>No saved cases yet.</p>
     <table class="data all-cases-table" id="all-cases-table">
       <caption>All saved cases: one row per case</caption>
-      <thead><tr><th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all" class="all-cases-check all-cases-select-all" aria-label="Select all cases" title="Select all cases" disabled> Case name</th><th scope="col">Date saved</th><th scope="col">Rows</th><th scope="col">Detection limit</th><th scope="col">Wait check</th><th scope="col">Data check</th></tr></thead>
+      <thead><tr><th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all" class="all-cases-check all-cases-select-all" aria-label="Select all cases" title="Select all cases" disabled> <button class="all-cases-sort" type="button" data-sort="case_name">Case name<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Date saved"><button class="all-cases-sort" type="button" data-sort="date_saved">Date saved<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Rows"><button class="all-cases-sort" type="button" data-sort="rows">Rows<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Detection limit"><button class="all-cases-sort" type="button" data-sort="detection_limit">Detection limit<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Wait check"><button class="all-cases-sort" type="button" data-sort="wait_check">Wait check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Data check"><button class="all-cases-sort" type="button" data-sort="data_check">Data check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th></tr></thead>
       <tbody id="all-cases-rows"></tbody>
     </table>
   </div>

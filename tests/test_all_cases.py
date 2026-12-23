@@ -321,8 +321,13 @@ def test_all_cases_markup_css_wiring_and_labels():
     assert 'id="all-cases-empty" hidden>No saved cases yet.</p>' in html
     assert '<caption>All saved cases: one row per case</caption>' in html
     assert '<th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all"' in html
-    for label in HEADER[1:]:
-        assert f'<th scope="col">{label}</th>' in html
+    for key, label in zip(("case_name", "date_saved", "rows", "detection_limit", "wait_check", "data_check"), HEADER):
+        assert f'<th scope="col" aria-label="{label}">' in html
+        assert f'data-sort="{key}">{label}<span class="all-cases-sort-arrow" aria-hidden="true"></span></button>' in html
+    assert 'id="all-cases-filter-name"' in html and 'Filter by case name' in html
+    assert 'id="all-cases-filter-need"' in html and 'Only cases that need more samples' in html
+    assert 'id="all-cases-count"' in html
+    assert html.index('id="all-cases-filter-name"') < html.index('id="all-cases-count"') < html.index('id="all-cases-empty"') < html.index('id="all-cases-table"')
     assert 'id="all-cases-rows"' in html
     all_chunk = html[html.index('id="all-cases-dlg"'):html.index('id="tip"')]
     assert "aria-live" not in all_chunk and "role=\"status\"" not in all_chunk
@@ -348,7 +353,13 @@ def test_all_cases_markup_css_wiring_and_labels():
         'setAttr(nameButton, "title", row.case_name)',
         'setAttr(nameButton, "aria-label", `Open case ${row.case_name}`)',
         'setAttr(pick, "aria-label", `Select case ${row.case_name}`)',
-        'setExportEnabled(rows.length > 0)',
+        'setExportEnabled(shownRows.length > 0)',
+        'export function allCasesSortedRows', 'export function allCasesFilteredRows',
+        'export function compareAllCasesRows', 'export function allCasesNeedsMoreSamples',
+        'export function allCasesCountLine',
+        'ALL_CASES_NO_MATCH = "No case matches that."',
+        'ALL_CASES_FILTER_NEED_LABEL = "Only cases that need more samples"',
+        'updateSortHeaders()', 'setAttr(th, "aria-sort"', 'aria-label',
         'headers.join',  # placeholder removed below if absent
     ):
         if needle == "headers.join":
@@ -367,6 +378,9 @@ def test_all_cases_markup_css_wiring_and_labels():
         'emptyNote: $("#all-cases-empty")', 'exportButton: $("#all-cases-export")',
         'openButton: $("#btn-all-cases")', 'closeButton: $("#all-cases-close")',
         'selectAll: $("#all-cases-select-all")', 'packButton: $("#all-cases-pack")',
+        'filterInput: $("#all-cases-filter-name")', 'onlyNeed: $("#all-cases-filter-need")',
+        'countLine: $("#all-cases-count")',
+        'sortButtons: Array.from(document.querySelectorAll("#all-cases-table thead .all-cases-sort"))',
         'getCases: () => (importCases ? importCases.saved() : readSavedCases(customSetupStorage()))',
         'onOpen: (record) => openStoredCase(record)',
         'buildCaseReport: (record) => savedCaseReportHtml(record)',
@@ -384,6 +398,9 @@ def test_all_cases_markup_css_wiring_and_labels():
         "word-break: break-word", "white-space: normal", "calc(100vw - 20px)",
         "var(--display-text-scale, 1)", ".all-cases-open:focus",
         ".all-cases-pick", ".all-cases-check", ".all-cases-select-all", ".all-cases-pick .all-cases-open",
+        ".all-cases-filters", ".all-cases-filter-input", ".all-cases-filter-need", ".all-cases-count",
+        ".all-cases-sort", ".all-cases-sort:focus", ".all-cases-sort.is-sorted", ".all-cases-sort-arrow",
+        "th[aria-sort]", "flex-wrap: wrap",
     ):
         assert needle in css, needle
     assert "#all-cases-dlg" in css[css.index("@media print"):]
@@ -395,6 +412,8 @@ def test_all_cases_markup_css_wiring_and_labels():
                    "This case could not be read.", "number of cases", "one page per ticked case",
                    "word for word", "no script", "No saved cases yet.", "pipememory-all-cases-<date>.csv",
                    "Enough samples are in hand.", "more samples are needed.", "one row per case",
+                   "Case name, sorted A to Z", "Only cases that need more samples", "Showing 6 of 20 cases.",
+                   "8 ticked.", "No case matches that.", "hidden tick", "sorted and filtered order",
                    "no new dependency and no outside request"):
         assert needle in first, needle
     for forbidden in ("SAVE REPORT FILE", "LARGER TEXT", "HIGH CONTRAST"):

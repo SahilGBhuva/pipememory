@@ -837,6 +837,20 @@ dialog.run-all-dlg { width: min(820px, calc(100vw - 28px)); }
 dialog.all-cases-dlg { width: min(920px, calc(100vw - 28px)); }
 .all-cases-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 2px 0 12px; }
 .all-cases-actions .btn { padding: 5px 10px; font-size: calc(11.5px * var(--display-text-scale, 1)); letter-spacing: .04em; white-space: normal; }
+.all-cases-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 2px 0 8px; }
+.all-cases-filters label { min-width: 0; max-width: 100%; font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); color: var(--ink-2); }
+.all-cases-filter-input { flex: 1 1 180px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); }
+.all-cases-filter-input:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.all-cases-filter-need { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; cursor: pointer; }
+.all-cases-filter-need .all-cases-filter-check { flex: 0 0 auto; width: 15px; height: 15px; margin: 0; }
+.all-cases-count { margin: 0 0 6px; font-family: var(--sans); font-size: calc(12.5px * var(--display-text-scale, 1)); line-height: 1.4; color: var(--ink-3); }
+.all-cases-sort { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; white-space: normal; overflow-wrap: anywhere; word-break: break-word; cursor: pointer; }
+.all-cases-sort:hover { text-decoration: underline; text-underline-offset: 2px; }
+.all-cases-sort:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
+.all-cases-sort.is-sorted { color: var(--ink); font-weight: 700; }
+.all-cases-sort-arrow { display: inline-block; min-width: .6em; margin-left: 2px; color: var(--teal); font-weight: 700; }
+.all-cases-sort-arrow:empty { display: none; }
+.all-cases-dlg .all-cases-table th[aria-sort] { color: var(--ink); border-bottom-color: var(--teal); }
 .all-cases-dlg .all-cases-table { margin: 0; width: 100%; table-layout: fixed; border-collapse: collapse; }
 .all-cases-dlg .all-cases-table caption { caption-side: top; text-align: left; font-size: calc(12.5px * var(--display-text-scale, 1)); color: var(--ink-3); padding: 0 0 6px; }
 .all-cases-dlg .all-cases-table th, .all-cases-dlg .all-cases-table td { position: static; top: auto; background: transparent; white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; text-align: left; padding: 8px 6px; }
@@ -865,6 +879,10 @@ dialog.all-cases-dlg { width: min(920px, calc(100vw - 28px)); }
   dialog.all-cases-dlg { width: calc(100vw - 20px); max-width: calc(100vw - 20px); }
   .all-cases-dlg .help-body { padding-left: 10px; padding-right: 10px; }
   .all-cases-actions .btn { padding: 5px 8px; }
+  .all-cases-filters { gap: 5px 8px; }
+  .all-cases-filters label, .all-cases-filter-input, .all-cases-count { font-size: calc(11.5px * var(--display-text-scale, 1)); }
+  .all-cases-filter-input { flex-basis: 150px; padding: 5px 7px; }
+  .all-cases-sort-arrow { min-width: .5em; margin-left: 1px; }
   .all-cases-dlg .all-cases-table th, .all-cases-dlg .all-cases-table td { padding: 6px 3px; font-size: calc(10px * var(--display-text-scale, 1)); line-height: 1.35; }
   .all-cases-dlg .all-cases-table th { font-size: calc(9.5px * var(--display-text-scale, 1)); letter-spacing: 0; }
   .all-cases-dlg .all-cases-table th:nth-child(1), .all-cases-dlg .all-cases-table td:nth-child(1) { width: 23%; }

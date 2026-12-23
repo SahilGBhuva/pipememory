@@ -21,6 +21,16 @@ export const ALL_CASES_WAIT_NEED_ONE = "1 more sample is needed.";
 export const ALL_CASES_WAIT_NEED_MANY = (need) => `${need} more samples are needed.`;
 export const ALL_CASES_DATA_PASS = "Pass";
 export const ALL_CASES_DATA_WARNING = "Warning";
+export const ALL_CASES_NO_MATCH = "No case matches that.";
+export const ALL_CASES_FILTER_NEED_LABEL = "Only cases that need more samples";
+export const ALL_CASES_SORT_DIRECTIONS = {
+  case_name: { asc: "A to Z", desc: "Z to A" },
+  date_saved: { asc: "oldest to newest", desc: "newest to oldest" },
+  rows: { asc: "smallest to largest", desc: "largest to smallest" },
+  detection_limit: { asc: "smallest to largest", desc: "largest to smallest" },
+  wait_check: { asc: "A to Z", desc: "Z to A" },
+  data_check: { asc: "A to Z", desc: "Z to A" },
+};
 
 function textValue(value) {
   if (value === null || value === undefined) return "";
@@ -343,19 +353,131 @@ export function allCasesCsv(rows) {
   return lines.join("\n") + "\n";
 }
 
+function sortTextCompare(a, b) {
+  const left = String(a ?? "").toLowerCase();
+  const right = String(b ?? "").toLowerCase();
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function sortLimitNumber(value) {
+  const raw = textValue(value);
+  if (raw === "" || raw === ALL_CASES_MISSING) return null;
+  const found = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([^\s]+)?$/i.exec(raw);
+  if (!found) return null;
+  const number = Number(found[1]);
+  if (!Number.isFinite(number)) return null;
+  const unit = String(found[2] || "").toLowerCase().replace(/[µμ]/g, "u");
+  const factor = unit === "mg/l" ? 1000 : unit === "ng/l" ? 0.001 : 1;
+  return number * factor;
+}
+
+function rowSortValue(row, key) {
+  if (key === "case_name") {
+    const value = textValue(row?.case_name);
+    return value === "" || value === ALL_CASES_MISSING ? null : value;
+  }
+  if (key === "date_saved") {
+    const raw = textValue(row?.date_saved);
+    if (raw === "" || raw === ALL_CASES_MISSING) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (match) {
+      const time = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+      return Number.isFinite(time) ? time : null;
+    }
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (key === "rows") {
+    const raw = textValue(row?.rows);
+    if (raw === "" || raw === ALL_CASES_MISSING) return null;
+    const number = Number(raw);
+    return Number.isFinite(number) ? number : null;
+  }
+  if (key === "detection_limit") return sortLimitNumber(row?.detection_limit);
+  if (key === "wait_check" || key === "data_check") {
+    const value = textValue(row?.[key]);
+    return value === "" || value === ALL_CASES_MISSING ? null : value;
+  }
+  return null;
+}
+
+export function allCasesNeedsMoreSamples(row) {
+  const wait = textValue(row?.wait_check);
+  if (wait === "" || wait === ALL_CASES_MISSING) return false;
+  return wait === ALL_CASES_WAIT_NEED_ONE || /^\d+ more samples are needed\.$/.test(wait);
+}
+
+export function allCasesFilteredRows(rows, query = "", onlyNeed = false) {
+  const list = Array.isArray(rows) ? rows : [];
+  const needle = String(query ?? "").trim().toLowerCase();
+  return list.filter((row) => {
+    if (needle && !String(row?.case_name ?? "").toLowerCase().includes(needle)) return false;
+    if (onlyNeed && !allCasesNeedsMoreSamples(row)) return false;
+    return true;
+  });
+}
+
+// Missing values ("-") always stay at the bottom, in both directions.
+export function compareAllCasesRows(a, b, key, direction = "asc") {
+  const left = rowSortValue(a, key);
+  const right = rowSortValue(b, key);
+  if (left === null && right === null) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  let cmp;
+  if (typeof left === "number" && typeof right === "number") {
+    cmp = left < right ? -1 : left > right ? 1 : 0;
+  } else {
+    cmp = sortTextCompare(left, right);
+  }
+  if (direction === "desc") cmp = -cmp;
+  return cmp;
+}
+
+export function allCasesSortedRows(rows, key, direction = "asc") {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!ALL_CASES_KEYS.includes(key)) return list.slice();
+  const dir = direction === "desc" ? "desc" : "asc";
+  return list
+    .map((row, index) => ({ row, index }))
+    .sort((left, right) => {
+      const cmp = compareAllCasesRows(left.row, right.row, key, dir);
+      return cmp !== 0 ? cmp : left.index - right.index;
+    })
+    .map((item) => item.row);
+}
+
+export function allCasesCountLine(shown, total, ticked = 0, tickedShown = 0) {
+  const shownCount = Number(shown) || 0;
+  const totalCount = Number(total) || 0;
+  const tickedCount = Number(ticked) || 0;
+  const shownTicked = Number(tickedShown) || 0;
+  const hiddenTicks = tickedCount > shownTicked ? ` ${tickedCount} ticked.` : "";
+  return `Showing ${shownCount} of ${totalCount} cases.${hiddenTicks}`;
+}
+
 // All cases panel: one row per saved case, row click opens that case, tick boxes
 // choose cases for one report pack, and EXPORT ALL CASES saves one CSV with the
 // same columns plus the full note.
 export function wireAllCases({
   dialog, tbody, emptyNote, exportButton, openButton, closeButton,
-  selectAll, packButton, getCases, onOpen, buildCaseReport, saveHtml, saveFile,
+  selectAll, packButton, filterInput, onlyNeed, countLine, sortButtons,
+  getCases, onOpen, buildCaseReport, saveHtml, saveFile,
   announce, notify, saveCsv, today,
 }) {
   if (!dialog || !tbody || !exportButton || !openButton) return null;
   let rows = [];
+  let shownRows = [];
   let controls = [];
   const selectedKeys = new Set();
+  const sortButtonMap = new Map();
   let packBusy = false;
+  let sortKey = null;
+  let sortDir = "asc";
+  let filterText = "";
+  let onlyNeedOn = false;
 
   function dialogOpen() {
     if (typeof dialog.open === "boolean") return dialog.open;
@@ -406,6 +528,10 @@ export function wireAllCases({
     return rows.filter((row) => selectedKeys.has(rowKey(row)));
   }
 
+  function selectedShownRows() {
+    return shownRows.filter((row) => selectedKeys.has(rowKey(row)));
+  }
+
   function isPickTarget(event) {
     const target = event && event.target;
     if (!target) return false;
@@ -419,18 +545,121 @@ export function wireAllCases({
     return false;
   }
 
+  function removeAttr(el, name) {
+    if (!el) return;
+    if (typeof el.removeAttribute === "function") el.removeAttribute(name);
+    else if (el.attributes && typeof el.attributes === "object") delete el.attributes[name];
+    else {
+      try {
+        delete el[name];
+      } catch {}
+    }
+  }
+
+  function hasClass(el, name) {
+    return String(el?.className || "").split(/\s+/).includes(name);
+  }
+
+  function addClass(el, name) {
+    if (!el || hasClass(el, name)) return;
+    el.className = `${String(el.className || "").trim()} ${name}`.trim();
+  }
+
+  function removeClass(el, name) {
+    if (!el) return;
+    el.className = String(el.className || "")
+      .split(/\s+/)
+      .filter((token) => token && token !== name)
+      .join(" ");
+  }
+
+  function columnLabel(key) {
+    const index = ALL_CASES_KEYS.indexOf(key);
+    return index >= 0 ? ALL_CASES_COLUMNS[index] : key;
+  }
+
+  function sortDirectionText(key, dir) {
+    return ALL_CASES_SORT_DIRECTIONS[key]?.[dir] || (dir === "asc" ? "A to Z" : "Z to A");
+  }
+
+  function sortKeyForButton(btn) {
+    const attr = btn && typeof btn.getAttribute === "function" ? btn.getAttribute("data-sort") : null;
+    if (ALL_CASES_KEYS.includes(attr)) return attr;
+    const text = String(btn?.textContent ?? "").replace(/[↑↓]/g, "").trim().toLowerCase();
+    const index = ALL_CASES_COLUMNS.findIndex((label) => label.toLowerCase() === text);
+    return index >= 0 ? ALL_CASES_KEYS[index] : null;
+  }
+
+  function sortArrow(btn) {
+    if (!btn) return null;
+    if (typeof btn.querySelector === "function") {
+      const found = btn.querySelector(".all-cases-sort-arrow");
+      if (found) return found;
+    }
+    if (Array.isArray(btn.children)) {
+      const found = btn.children.find((child) => hasClass(child, "all-cases-sort-arrow"));
+      if (found) return found;
+    }
+    const ownerDoc = btn.ownerDocument || dialog.ownerDocument;
+    if (ownerDoc && typeof ownerDoc.createElement === "function" && typeof btn.appendChild === "function") {
+      const span = ownerDoc.createElement("span");
+      span.className = "all-cases-sort-arrow";
+      setAttr(span, "aria-hidden", "true");
+      btn.appendChild(span);
+      return span;
+    }
+    return null;
+  }
+
+  function ancestorTh(el) {
+    let node = el?.parentNode || null;
+    for (let depth = 0; depth < 4 && node; depth += 1) {
+      const tag = String(node.tagName || "").toUpperCase();
+      if (tag === "TH") return node;
+      node = node.parentNode || null;
+    }
+    return null;
+  }
+
+  function updateSortHeaders() {
+    for (const [key, btn] of sortButtonMap) {
+      const active = sortKey === key;
+      const arrow = sortArrow(btn);
+      const th = ancestorTh(btn);
+      if (active) {
+        const dirText = sortDirectionText(key, sortDir);
+        const label = `${columnLabel(key)}, sorted ${dirText}`;
+        setAttr(btn, "aria-label", label);
+        setAttr(btn, "data-sort-dir", sortDir);
+        addClass(btn, "is-sorted");
+        if (arrow) arrow.textContent = sortDir === "asc" ? "↑" : "↓";
+        if (th) setAttr(th, "aria-sort", sortDir === "asc" ? "ascending" : "descending");
+      } else {
+        removeAttr(btn, "aria-label");
+        removeAttr(btn, "data-sort-dir");
+        removeClass(btn, "is-sorted");
+        if (arrow) arrow.textContent = "";
+        if (th) removeAttr(th, "aria-sort");
+      }
+    }
+  }
+
   function updatePackState() {
-    const picked = selectedRows();
+    const pickedShown = selectedShownRows();
+    const pickedAll = selectedRows();
     if (packButton) {
-      const label = picked.length ? `${ALL_CASES_PACK_TEXT} (${picked.length})` : ALL_CASES_PACK_TEXT;
-      packButton.disabled = packBusy || picked.length === 0;
+      const label = pickedShown.length ? `${ALL_CASES_PACK_TEXT} (${pickedShown.length})` : ALL_CASES_PACK_TEXT;
+      packButton.disabled = packBusy || pickedShown.length === 0;
       packButton.textContent = label;
       setAttr(packButton, "aria-label", label);
     }
     if (selectAll) {
-      selectAll.disabled = rows.length === 0;
-      selectAll.checked = rows.length > 0 && picked.length === rows.length;
-      selectAll.indeterminate = picked.length > 0 && picked.length < rows.length;
+      selectAll.disabled = shownRows.length === 0;
+      selectAll.checked = shownRows.length > 0 && pickedShown.length === shownRows.length;
+      selectAll.indeterminate = pickedShown.length > 0 && pickedShown.length < shownRows.length;
+    }
+    if (countLine) {
+      countLine.textContent = allCasesCountLine(shownRows.length, rows.length, pickedAll.length, pickedShown.length);
     }
     for (const item of controls) item.pick.checked = selectedKeys.has(item.key);
   }
@@ -452,24 +681,32 @@ export function wireAllCases({
     return result;
   }
 
-  function render(resetSelection = false) {
-    if (resetSelection) selectedKeys.clear();
-    let current = [];
-    try {
-      current = typeof getCases === "function" ? getCases() : [];
-    } catch {
-      current = [];
-    }
-    rows = allCasesRows(current);
-    const valid = new Set(rows.map(rowKey));
-    for (const key of [...selectedKeys]) {
-      if (!valid.has(key)) selectedKeys.delete(key);
-    }
+  function resetView() {
+    selectedKeys.clear();
+    sortKey = null;
+    sortDir = "asc";
+    filterText = "";
+    onlyNeedOn = false;
+    if (filterInput) filterInput.value = "";
+    if (onlyNeed) onlyNeed.checked = false;
+  }
+
+  function syncViewInputs() {
+    if (filterInput && typeof filterInput.value === "string") filterText = filterInput.value;
+    if (onlyNeed) onlyNeedOn = !!onlyNeed.checked;
+  }
+
+  function computeShownRows() {
+    const filtered = allCasesFilteredRows(rows, filterText, onlyNeedOn);
+    shownRows = sortKey ? allCasesSortedRows(filtered, sortKey, sortDir) : filtered;
+  }
+
+  function renderRows() {
     clearRows();
     controls = [];
     const doc = tbody.ownerDocument || dialog.ownerDocument;
     if (doc && typeof doc.createElement === "function" && typeof tbody.appendChild === "function") {
-      for (const row of rows) {
+      for (const row of shownRows) {
         const key = rowKey(row);
         const tr = doc.createElement("tr");
         tr.className = "all-cases-row";
@@ -533,11 +770,56 @@ export function wireAllCases({
       }
     }
     if (emptyNote) {
-      emptyNote.textContent = ALL_CASES_EMPTY;
-      emptyNote.hidden = rows.length > 0;
+      const noneSaved = rows.length === 0;
+      const noneShown = rows.length > 0 && shownRows.length === 0;
+      if (noneSaved) {
+        emptyNote.textContent = ALL_CASES_EMPTY;
+        emptyNote.hidden = false;
+      } else if (noneShown) {
+        emptyNote.textContent = ALL_CASES_NO_MATCH;
+        emptyNote.hidden = false;
+      } else {
+        emptyNote.textContent = ALL_CASES_EMPTY;
+        emptyNote.hidden = true;
+      }
     }
-    setExportEnabled(rows.length > 0);
+    setExportEnabled(shownRows.length > 0);
+    updateSortHeaders();
     updatePackState();
+  }
+
+  function render(resetSelection = false) {
+    if (resetSelection) resetView();
+    let current = [];
+    try {
+      current = typeof getCases === "function" ? getCases() : [];
+    } catch {
+      current = [];
+    }
+    rows = allCasesRows(current);
+    const valid = new Set(rows.map(rowKey));
+    for (const key of [...selectedKeys]) {
+      if (!valid.has(key)) selectedKeys.delete(key);
+    }
+    if (!resetSelection) syncViewInputs();
+    computeShownRows();
+    renderRows();
+  }
+
+  function renderView() {
+    syncViewInputs();
+    computeShownRows();
+    renderRows();
+  }
+
+  function toggleSort(key) {
+    if (!ALL_CASES_KEYS.includes(key)) return;
+    if (sortKey === key) sortDir = sortDir === "asc" ? "desc" : "asc";
+    else {
+      sortKey = key;
+      sortDir = "asc";
+    }
+    renderView();
   }
 
   function currentDay() {
@@ -558,7 +840,7 @@ export function wireAllCases({
 
   async function savePack() {
     if (packBusy) return null;
-    const picked = selectedRows();
+    const picked = selectedShownRows();
     if (!picked.length) return null;
     packBusy = true;
     updatePackState();
@@ -611,16 +893,50 @@ export function wireAllCases({
     });
     selectAll.addEventListener("change", () => {
       if (selectAll.checked) {
-        for (const row of rows) selectedKeys.add(rowKey(row));
+        for (const row of shownRows) selectedKeys.add(rowKey(row));
       } else {
-        selectedKeys.clear();
+        for (const row of shownRows) selectedKeys.delete(rowKey(row));
       }
       updatePackState();
     });
   }
+  if (filterInput) {
+    const onFilter = (event) => {
+      const value = event && event.target && typeof event.target.value === "string"
+        ? event.target.value
+        : (typeof filterInput.value === "string" ? filterInput.value : "");
+      if (typeof filterInput.value === "string" && filterInput.value !== value) filterInput.value = value;
+      filterText = value;
+      renderView();
+    };
+    filterInput.addEventListener("input", onFilter);
+    filterInput.addEventListener("search", onFilter);
+    filterInput.addEventListener("change", onFilter);
+  }
+  if (onlyNeed) {
+    onlyNeed.addEventListener("change", (event) => {
+      const checked = event && event.target && typeof event.target.checked === "boolean"
+        ? event.target.checked
+        : !!onlyNeed.checked;
+      onlyNeed.checked = checked;
+      onlyNeedOn = checked;
+      renderView();
+    });
+  }
+  for (const btn of Array.isArray(sortButtons) ? sortButtons : []) {
+    if (!btn) continue;
+    const key = sortKeyForButton(btn);
+    if (!key || sortButtonMap.has(key)) continue;
+    sortButtonMap.set(key, btn);
+    btn.addEventListener("click", (event) => {
+      if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (event && typeof event.stopPropagation === "function") event.stopPropagation();
+      toggleSort(key);
+    });
+  }
   exportButton.addEventListener("click", () => {
-    if (!rows.length) return null;
-    const csv = allCasesCsv(rows);
+    if (!shownRows.length) return null;
+    const csv = allCasesCsv(shownRows);
     const filename = currentCsvName();
     if (typeof saveCsv === "function") saveCsv(csv, filename);
     if (typeof notify === "function") notify(`All cases downloaded: ${filename}`, false);
@@ -652,9 +968,34 @@ export function wireAllCases({
     open: openDialog,
     close,
     refresh: () => render(false),
-    rows: () => rows.map((row) => ({ ...row })),
-    selected: () => selectedRows().map((row) => ({ ...row })),
-    csv: () => allCasesCsv(rows),
+    rows: () => shownRows.map((row) => ({ ...row })),
+    allRows: () => rows.map((row) => ({ ...row })),
+    selected: () => selectedShownRows().map((row) => ({ ...row })),
+    ticked: () => selectedRows().map((row) => ({ ...row })),
+    counts: () => ({
+      shown: shownRows.length,
+      total: rows.length,
+      ticked: selectedRows().length,
+      tickedShown: selectedShownRows().length,
+    }),
+    sortState: () => ({ key: sortKey, dir: sortDir }),
+    sortBy: (key) => {
+      toggleSort(key);
+      return { key: sortKey, dir: sortDir };
+    },
+    setFilter: (text) => {
+      filterText = String(text ?? "");
+      if (filterInput) filterInput.value = filterText;
+      renderView();
+      return shownRows.length;
+    },
+    setOnlyNeed: (on) => {
+      onlyNeedOn = !!on;
+      if (onlyNeed) onlyNeed.checked = onlyNeedOn;
+      renderView();
+      return shownRows.length;
+    },
+    csv: () => allCasesCsv(shownRows),
     csvName: currentCsvName,
     packName: currentPackName,
     pack: savePack,
