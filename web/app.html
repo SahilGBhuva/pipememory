@@ -343,7 +343,12 @@
       <h3 class="import-sub">Skipped rows</h3>
       <ul class="import-list" id="cases-import-skipped"></ul>
     </div>
-    <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
+    <div class="saved-cases-head">
+      <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
+      <button class="btn" id="btn-open-case-file" type="button" title="Open a case file and add it to the saved case list">OPEN CASE FILE</button>
+      <input type="file" id="cases-open-case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Choose a case file to open">
+    </div>
+    <p class="small import-note" id="cases-file-msg" hidden></p>
     <div class="saved-search" role="search" aria-label="Search saved cases">
       <label for="cases-search">Search saved cases</label>
       <div class="saved-search-row">

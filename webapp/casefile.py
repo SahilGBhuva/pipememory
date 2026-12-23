@@ -529,6 +529,171 @@ def case_summary_row(name: str, case: dict) -> dict:
     return _csv_row(_csv_name(name, 1), case)
 
 
+CASE_FILE_NOT_CASE = "This is not a PipeMemory case file."
+CASE_FILE_NAME_MAX = 240
+
+
+def _case_name_slug(case_name) -> str:
+    text = str(case_name or "").strip()
+    text = re.sub(r"\.(json|txt)(?=( \(\d+\))?$)", "", text, flags=re.IGNORECASE)
+    if text.lower().startswith("pipememory-"):
+        text = text[len("pipememory-"):]
+    if text.lower().startswith("case-"):
+        text = text[len("case-"):]
+    text = re.sub(r"[^A-Za-z0-9._-]+", "-", text).strip("-._")
+    return text[:60].strip("-._")
+
+
+def case_file_download_name(case_name, saved_at=None) -> str:
+    """Name for the one-file download: pipememory-case-<case name or date>.json."""
+    slug = _case_name_slug(case_name)
+    if not slug:
+        stamp = str(saved_at or "").strip()
+        found = re.match(r"(\d{4}-\d{2}-\d{2})", stamp)
+        slug = found.group(1) if found else datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return f"pipememory-case-{slug}.json"
+
+
+def _clean_case_name(raw, fallback="") -> str:
+    if raw is None:
+        text = ""
+    elif not isinstance(raw, str):
+        _fail(f"Field case_name must be text of 1 to {CASE_FILE_NAME_MAX} characters; got {_show(raw)}.")
+    else:
+        text = raw
+    text = re.sub(r"[\x00-\x1f]", "", text).strip()
+    if len(text) > CASE_FILE_NAME_MAX:
+        _fail(f"Field case_name must be at most {CASE_FILE_NAME_MAX} characters.")
+    return text or fallback
+
+
+def uploaded_case_name(file_name) -> str:
+    """Fallback case name for an older case file that has no case_name inside."""
+    text = str(file_name or "").strip().replace("\\", "/").split("/")[-1]
+    text = re.sub(r"[\x00-\x1f]", "", text).strip()
+    if len(text) > CASE_FILE_NAME_MAX:
+        text = text[:CASE_FILE_NAME_MAX].strip()
+    if not text:
+        text = case_file_download_name("", None)
+    return text
+
+
+def unique_case_file_name(name: str, existing=None) -> tuple[str, bool]:
+    """Keep an existing saved case; a same-name open becomes '<name> (2)', then '(3)'."""
+    base = str(name or "").strip()
+    names = {str(n or "").strip() for n in (existing or [])}
+    if base not in names:
+        return base, False
+    number = 2
+    while f"{base} ({number})" in names:
+        number += 1
+    return f"{base} ({number})", True
+
+
+def case_file_save(case_name, note, saved_at, text) -> dict:
+    """Build one small plain case file for a saved case.
+
+    The file is the normal pipememory-case JSON plus the saved case name, note and
+    saved time, so the same rows, settings and result summary come back on open.
+    """
+    case = parse_case_text(text)
+    raw_saved = saved_at.strip()[:64] if isinstance(saved_at, str) and saved_at.strip() else ""
+    if not raw_saved:
+        old_saved = case.get("saved_at")
+        raw_saved = old_saved.strip()[:64] if isinstance(old_saved, str) and old_saved.strip() else ""
+    if not raw_saved:
+        raw_saved = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    name = _clean_case_name(case_name, fallback="")
+    if not name:
+        name = case_file_download_name("", raw_saved)
+    clean_note = _clean_note(note)
+    out = {
+        "format": CASE_FORMAT,
+        "format_version": CASE_FORMAT_VERSION,
+        "scenario": case["scenario"],
+        "version": case["version"],
+        "build": case["build"],
+        "saved_at": raw_saved,
+        "case_name": name,
+        "inputs": case["inputs"],
+        "options": case["options"],
+        "results": case["results"],
+    }
+    if clean_note:
+        out["note"] = clean_note
+    body = json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+    filename = case_file_download_name(name, raw_saved)
+    return {
+        "text": body,
+        "filename": filename,
+        "case_name": name,
+        "note": clean_note,
+        "saved_at": raw_saved,
+        "line": f"Case file saved: {filename}.",
+    }
+
+
+def case_file_open(text, file_name="", existing_names=None) -> dict:
+    """Check one chosen case file and return a saved-case record, without rerunning it.
+
+    A file that is not a PipeMemory case file gets one plain line. A real case file
+    with bad data gets the same validation words used by Open case. Nothing is added
+    when any check fails; a same-name case is kept and the new one gets ' (2)'.
+    """
+    if not isinstance(text, str) or not text.strip():
+        _fail(CASE_FILE_NOT_CASE)
+    if len(text.encode("utf-8")) > MAX_FILE_BYTES:
+        _fail(f"Case file is damaged: the file is too large (at most {MAX_FILE_BYTES:,} bytes).")
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        if CASE_FORMAT in text:
+            _fail("Case file is damaged: the text is not valid JSON.")
+        _fail(CASE_FILE_NOT_CASE)
+    if not isinstance(data, dict) or data.get("format") != CASE_FORMAT:
+        _fail(CASE_FILE_NOT_CASE)
+    case = parse_case_text(text)
+    raw_name = data.get("case_name")
+    if raw_name is None or raw_name == "":
+        base_name = uploaded_case_name(file_name)
+    else:
+        base_name = _clean_case_name(raw_name, fallback="") or uploaded_case_name(file_name)
+    final_name, renamed = unique_case_file_name(base_name, existing_names)
+    out = {
+        "format": CASE_FORMAT,
+        "format_version": CASE_FORMAT_VERSION,
+        "scenario": case["scenario"],
+        "version": case["version"],
+        "build": case["build"],
+    }
+    if case.get("saved_at"):
+        out["saved_at"] = str(case["saved_at"]).strip()[:64]
+    out["case_name"] = final_name
+    out["inputs"] = case["inputs"]
+    out["options"] = case["options"]
+    out["results"] = case["results"]
+    clean_note = _clean_note(case.get("note"))
+    if clean_note:
+        out["note"] = clean_note
+    body = json.dumps(out, indent=2, ensure_ascii=False) + "\n"
+    record = case_summary_row(final_name, out)
+    record["case_name"] = final_name
+    record["saved_at"] = str(out.get("saved_at") or "").strip()[:64]
+    record["note"] = clean_note
+    record["case_text"] = body
+    if renamed:
+        line = f"Case file opened as {final_name}: a case with that name is already saved."
+    else:
+        line = f"Case file opened: {final_name}."
+    return {
+        "record": record,
+        "case_name": final_name,
+        "original_name": base_name,
+        "renamed": renamed,
+        "line": line,
+    }
+
+
 def export_cases_csv(entries) -> tuple[str, int, int]:
     """One CSV row per valid saved case; invalid entries are counted and left out."""
     rows, skipped = [], 0

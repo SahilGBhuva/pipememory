@@ -6,6 +6,7 @@ import html
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -66,7 +67,8 @@ def run_result():
 def test_saved_report_file_has_same_words_numbers_warnings_settings_methods_note_and_chart(run_result):
     data_file = "my lab results.csv"
     result = run_result
-    print_page = RPT.print_report_html(result, generated="2026-12-22", build="abc1234",
+    # The report-file endpoint stamps today's date, so the print report must use today's date too.
+    print_page = RPT.print_report_html(result, generated=time.strftime("%Y-%m-%d"), build="abc1234",
                                        version=S.APP_VERSION, data_file=data_file)
     resp = client.post("/api/report-file", json={
         "state": result, "data_file": data_file, "sample": False,

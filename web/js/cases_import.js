@@ -14,6 +14,28 @@ export const CASE_DELETED_LINE = "Case deleted.";
 export const CASE_DELETED_FAIL = "The case could not be deleted.";
 export const CASE_RESTORED_ANNOUNCE = "Case restored.";
 export const CASE_UNDO_MS = 10000;
+export const CASE_FILE_SAVE_URL = "/api/case-file/save";
+export const CASE_FILE_OPEN_URL = "/api/case-file/open";
+export const CASE_FILE_SAVE_TEXT = "SAVE CASE FILE";
+export const CASE_FILE_OPEN_TEXT = "OPEN CASE FILE";
+export const CASE_FILE_NOT_CASE = "This is not a PipeMemory case file.";
+export const CASE_FILE_SAVE_FAIL = "The case file could not be saved.";
+export const CASE_FILE_OPEN_FAIL = "The case file could not be opened.";
+export const CASE_FILE_ADD_FAIL = "The case could not be added to the saved list.";
+export const CASE_FILE_NO_TEXT = "This saved case has no rows or settings.";
+export const CASE_FILE_READ_FAIL = "The case file could not be read.";
+
+export function caseFileSavedLine(filename) {
+  return `Case file saved: ${filename}.`;
+}
+
+export function caseFileOpenedLine(caseName) {
+  return `Case file opened: ${caseName}.`;
+}
+
+export function caseFileRenamedLine(caseName) {
+  return `Case file opened as ${caseName}: a case with that name is already saved.`;
+}
 
 export function importCasesLine(imported, skipped) {
   return `${imported} case${imported === 1 ? "" : "s"} imported, ${skipped} skipped`;
@@ -123,6 +145,7 @@ export function wireImportCases({
   dialog, summary, note, filled, skipped, skippedWrap, savedList, savedCount, emptyNote,
   searchInput, searchCount, clearButton, noMatch,
   closeButton, openButton, fileInput, storage, announce, notify, requestImport,
+  fileMessage, openCaseFileButton, caseFileInput, requestCaseFileSave, requestCaseFileOpen, saveFile,
 }) {
   if (!dialog || !summary || !openButton || !fileInput) return null;
   let saved = readSavedCases(storage);
@@ -135,6 +158,8 @@ export function wireImportCases({
   let undo = null;
   let undoTimer = null;
   let undoSeq = 0;
+  let fileLine = "";
+  let fileSeq = 0;
   const docRoot = savedList?.ownerDocument || dialog.ownerDocument || null;
 
   function removeNode(node) {
@@ -291,11 +316,13 @@ export function wireImportCases({
 
   function close() {
     seq++;
+    fileSeq++;
     editingIndex = -1;
     if (confirmNode) removeNode(confirmNode);
     pendingDeleteIndex = -1;
     confirmNode = null;
     deleteError = "";
+    hideFileMessage();
     renderSaved();
     if (typeof dialog.close === "function") {
       if (dialogOpen()) dialog.close();
@@ -339,6 +366,41 @@ export function wireImportCases({
 
   function persistSaved() {
     writeSavedCases(storage, saved);
+  }
+
+  function hideFileMessage() {
+    fileLine = "";
+    if (!fileMessage) return;
+    fileMessage.textContent = "";
+    fileMessage.hidden = true;
+    if (fileMessage.classList && typeof fileMessage.classList.remove === "function") {
+      fileMessage.classList.remove("case-file-err");
+    }
+  }
+
+  function showFileMessage(rawLine, isError = false) {
+    const line = String(rawLine ?? "").replace(/[\r\n]+/g, " ").trim();
+    if (!line) return;
+    fileLine = line;
+    if (fileMessage) {
+      fileMessage.textContent = line;
+      fileMessage.hidden = false;
+      if (fileMessage.classList && typeof fileMessage.classList.toggle === "function") {
+        fileMessage.classList.toggle("case-file-err", !!isError);
+      }
+    }
+    if (typeof announce === "function") announce(line);
+    if (typeof notify === "function") notify(line, !!isError);
+  }
+
+  function errorLine(err, fallback) {
+    const raw = err && err.message != null ? String(err.message) : "";
+    const one = raw.replace(/[\r\n]+/g, " ").trim();
+    return one || fallback;
+  }
+
+  function existingCaseNames() {
+    return saved.map((c) => String(c?.case_name ?? "").trim()).filter(Boolean);
   }
 
   function renderEditor(doc, c, origIndex) {
@@ -470,6 +532,17 @@ export function wireImportCases({
       }
       const actions = doc.createElement("div");
       actions.className = "import-case-actions";
+      const saveFileBtn = doc.createElement("button");
+      saveFileBtn.type = "button";
+      saveFileBtn.className = "btn import-case-savefile";
+      saveFileBtn.textContent = CASE_FILE_SAVE_TEXT;
+      setAttr(saveFileBtn, "aria-label", CASE_FILE_SAVE_TEXT);
+      saveFileBtn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+        saveCaseFileAt(origIndex);
+      });
+      actions.appendChild(saveFileBtn);
       if (origIndex !== editingIndex) {
         const editBtn = doc.createElement("button");
         editBtn.type = "button";
@@ -579,6 +652,97 @@ export function wireImportCases({
     return saved[index];
   }
 
+  async function saveCaseFileAt(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= saved.length) return null;
+    const rec = saved[index];
+    const text = typeof rec?.case_text === "string" ? rec.case_text : "";
+    if (!text.trim()) {
+      showFileMessage(CASE_FILE_NO_TEXT, true);
+      return null;
+    }
+    if (typeof requestCaseFileSave !== "function") {
+      showFileMessage(CASE_FILE_SAVE_FAIL, true);
+      return null;
+    }
+    const my = ++fileSeq;
+    let result = null;
+    try {
+      result = await requestCaseFileSave({
+        case_name: String(rec.case_name ?? "").trim(),
+        note: savedCaseNote(rec),
+        saved_at: String(rec.saved_at ?? "").trim(),
+        text,
+      });
+      if (!result || typeof result.text !== "string" || typeof result.filename !== "string") {
+        throw new Error(CASE_FILE_SAVE_FAIL);
+      }
+    } catch (e) {
+      if (my !== fileSeq) return null;
+      showFileMessage(errorLine(e, CASE_FILE_SAVE_FAIL), true);
+      return null;
+    }
+    if (my !== fileSeq) return null;
+    if (typeof saveFile === "function") saveFile(result.text, result.filename);
+    const line = String(result.line ?? "").trim() || caseFileSavedLine(result.filename);
+    showFileMessage(line, false);
+    return result;
+  }
+
+  async function openCaseFileText(rawText, fileName = "") {
+    if (typeof requestCaseFileOpen !== "function") {
+      showFileMessage(CASE_FILE_OPEN_FAIL, true);
+      return null;
+    }
+    const my = ++fileSeq;
+    let result = null;
+    try {
+      result = await requestCaseFileOpen({
+        text: String(rawText ?? ""),
+        file_name: String(fileName ?? ""),
+        existing_names: existingCaseNames(),
+      });
+      const rec = result && result.record;
+      if (!rec || typeof rec !== "object" || Array.isArray(rec)
+        || typeof rec.case_text !== "string" || !rec.case_text.trim()) {
+        throw new Error(CASE_FILE_OPEN_FAIL);
+      }
+    } catch (e) {
+      if (my !== fileSeq) return null;
+      showFileMessage(errorLine(e, CASE_FILE_OPEN_FAIL), true);
+      return null;
+    }
+    if (my !== fileSeq) return null;
+    const rec = result.record;
+    const clean = {
+      ...rec,
+      case_name: String(rec.case_name ?? result.case_name ?? "").trim(),
+      saved_at: String(rec.saved_at ?? "").trim(),
+      note: cleanSavedNote(rec.note),
+      case_text: rec.case_text,
+    };
+    if (!clean.case_name) {
+      showFileMessage(CASE_FILE_OPEN_FAIL, true);
+      return null;
+    }
+    const next = saved.concat(clean).slice(-SAVED_CASES_MAX);
+    if (!writeSavedCases(storage, next)) {
+      showFileMessage(CASE_FILE_ADD_FAIL, true);
+      return null;
+    }
+    saved = next;
+    pendingDeleteIndex = -1;
+    confirmNode = null;
+    deleteError = "";
+    editingIndex = -1;
+    query = "";
+    if (searchInput) searchInput.value = "";
+    renderSaved();
+    const line = String(result.line ?? "").trim()
+      || (result.renamed ? caseFileRenamedLine(clean.case_name) : caseFileOpenedLine(clean.case_name));
+    showFileMessage(line, false);
+    return { record: clean, renamed: !!result.renamed, line };
+  }
+
   function runEntries() {
     if (!searchActive()) return null;
     return filterSavedCases(saved, query).map((c) => ({
@@ -681,6 +845,27 @@ export function wireImportCases({
     await runImport(text);
   });
 
+  if (openCaseFileButton && caseFileInput) {
+    openCaseFileButton.addEventListener("click", (e) => {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      try { caseFileInput.value = ""; } catch {}
+      if (typeof caseFileInput.click === "function") caseFileInput.click();
+    });
+    caseFileInput.addEventListener("change", async () => {
+      const files = caseFileInput.files || [];
+      const file = files[0];
+      if (!file) return;
+      let text = "";
+      try {
+        text = await file.text();
+      } catch {
+        showFileMessage(CASE_FILE_READ_FAIL, true);
+        return;
+      }
+      try { caseFileInput.value = ""; } catch {}
+      await openCaseFileText(text, String(file.name ?? ""));
+    });
+  }
   if (closeButton) closeButton.addEventListener("click", () => close());
   dialog.addEventListener("close", returnFocus);
   dialog.addEventListener("cancel", (e) => {
@@ -729,6 +914,9 @@ export function wireImportCases({
     currentListLine,
     addSavedCase,
     editNote: editSavedNote,
+    saveCaseFileAt,
+    openCaseFileText,
+    fileMessage: () => fileLine,
     runEntries,
     setQuery,
     requestDelete,

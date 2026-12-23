@@ -291,6 +291,19 @@ class SampleWaitCheckReq(BaseModel):
     truncated: bool = False
 
 
+class CaseFileSaveReq(BaseModel):
+    case_name: str = Field(default="", max_length=CF.CASE_FILE_NAME_MAX)
+    note: str | None = Field(default=None, max_length=CF.CASE_NOTE_MAX)
+    saved_at: str | None = Field(default=None, max_length=64)
+    text: str = Field(default="", max_length=CF.MAX_FILE_BYTES + 10_000)
+
+
+class CaseFileOpenReq(BaseModel):
+    text: str = Field(default="", max_length=CF.MAX_FILE_BYTES + 10_000)
+    file_name: str = Field(default="", max_length=200)
+    existing_names: list[str] = Field(default_factory=list, max_length=1000)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
@@ -379,6 +392,16 @@ def cases_run_all(req: RunAllCasesReq):
 def sample_wait_check(req: SampleWaitCheckReq):
     return _guard(CF.sample_wait_check, req.scenario, req.inputs, req.options,
                   rows_in_file=req.rows_in_file, truncated=req.truncated)
+
+
+@app.post("/api/case-file/save")
+def case_file_save(req: CaseFileSaveReq):
+    return _guard(CF.case_file_save, req.case_name, req.note, req.saved_at, req.text)
+
+
+@app.post("/api/case-file/open")
+def case_file_open(req: CaseFileOpenReq):
+    return _guard(CF.case_file_open, req.text, req.file_name, req.existing_names)
 
 
 @app.post("/api/case/open")

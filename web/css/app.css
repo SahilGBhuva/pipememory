@@ -768,7 +768,11 @@ dialog.import-dlg { width: min(680px, calc(100vw - 28px)); }
 .import-case-name { font-size: calc(13.5px * var(--display-text-scale, 1)); overflow-wrap: anywhere; }
 .import-case-note { font-size: calc(13px * var(--display-text-scale, 1)); color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .import-case-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; min-width: 0; }
-.import-case-edit, .import-case-delete { padding: 4px 10px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .04em; white-space: normal; }
+.import-case-edit, .import-case-delete, .import-case-savefile { padding: 4px 10px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .04em; white-space: normal; }
+.saved-cases-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 16px 0 6px; min-width: 0; }
+.saved-cases-head .import-sub { margin: 0; }
+.saved-cases-head .btn { padding: 4px 10px; font-size: calc(11px * var(--display-text-scale, 1)); letter-spacing: .04em; white-space: normal; }
+.case-file-err { color: var(--coral); font-weight: 600; }
 .case-delete-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; padding: 6px 8px; border: 1px solid var(--rule-2); border-radius: 6px; background: var(--bg); min-width: 0; max-width: 100%; color: var(--ink); font-size: calc(12px * var(--display-text-scale, 1)); line-height: 1.35; }
 .case-delete-confirm:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
 .case-delete-question { font-weight: 600; overflow-wrap: anywhere; }
@@ -791,6 +795,7 @@ dialog.import-dlg { width: min(680px, calc(100vw - 28px)); }
   .import-case-line { font-size: calc(11px * var(--display-text-scale, 1)); }
   .case-delete-confirm, .case-delete-line { gap: 6px; }
   .case-delete-confirm .btn, .case-delete-line .btn { padding: 4px 8px; }
+  .saved-cases-head .btn, .import-case-savefile { padding: 4px 8px; }
 }
 @media print {
   #cases-import-dlg { display: none !important; }
