@@ -185,6 +185,7 @@ class El {{
     this.listeners = {{}}; this.children = []; this.parent = null;
     this._text = ""; this.className = ""; this.hidden = "hidden" in attrs;
     this.disabled = "disabled" in attrs; this.open = "open" in attrs;
+    this.checked = false; this.indeterminate = false;
   }}
   get textContent() {{
     if (this.children.length) return this.children.map((k) => k.textContent).join("");
@@ -230,7 +231,11 @@ check(tbody.children.length === payload.records.length, "one row per saved case"
 check(tbody.children.every((tr) => tr.children.length === 6), "six cells per row");
 const table = tbody.children.map((tr) => tr.children.map((td) => td.textContent));
 const firstCell = tbody.children[0].children[0];
-const nameButton = firstCell.children[0];
+const pickWrap = firstCell.children[0];
+const pick = pickWrap.children[0];
+const nameButton = pickWrap.children[1];
+check(pick.tag === "input" && pick.type === "checkbox", "each row has a tick box");
+check(pick.getAttribute("aria-label") === "Select case " + payload.long_name, "tick box screen reader name has full case name");
 check(nameButton.tag === "button", "case name is a button");
 check(nameButton.textContent === payload.long_name, "full long name shown");
 check(nameButton.getAttribute("title") === payload.long_name, "hover title has full long name");
@@ -310,9 +315,13 @@ def test_all_cases_markup_css_wiring_and_labels():
     assert '<h2 id="all-cases-h">All cases</h2>' in html
     assert 'id="all-cases-close" type="button">Close</button>' in html
     assert 'id="all-cases-export" type="button" disabled>EXPORT ALL CASES</button>' in html
+    assert 'id="all-cases-pack" type="button" disabled aria-label="SAVE REPORT PACK" title="Save one report pack with the ticked cases">SAVE REPORT PACK</button>' in html
+    assert html.index('id="all-cases-export"') < html.index('id="all-cases-pack"') < html.index('id="all-cases-empty"')
+    assert 'id="all-cases-select-all" class="all-cases-check all-cases-select-all" aria-label="Select all cases" title="Select all cases" disabled' in html
     assert 'id="all-cases-empty" hidden>No saved cases yet.</p>' in html
     assert '<caption>All saved cases: one row per case</caption>' in html
-    for label in HEADER:
+    assert '<th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all"' in html
+    for label in HEADER[1:]:
         assert f'<th scope="col">{label}</th>' in html
     assert 'id="all-cases-rows"' in html
     all_chunk = html[html.index('id="all-cases-dlg"'):html.index('id="tip"')]
@@ -325,15 +334,20 @@ def test_all_cases_markup_css_wiring_and_labels():
         'export const ALL_CASES_EMPTY = "No saved cases yet."',
         'export const ALL_CASES_EXPORT_TEXT = "EXPORT ALL CASES"',
         'export const ALL_CASES_CSV_PREFIX = "pipememory-all-cases-"',
+        'export const ALL_CASES_PACK_TEXT = "SAVE REPORT PACK"',
+        'export const ALL_CASES_PACK_PREFIX = "pipememory-report-pack-"',
+        'export const ALL_CASES_UNREADABLE = "This case could not be read."',
         'export const ALL_CASES_WAIT_ENOUGH = "Enough samples are in hand."',
         'export const ALL_CASES_WAIT_SPARSE = "The data cannot say yet."',
         'export const ALL_CASES_WAIT_NEED_ONE = "1 more sample is needed."',
         'export const ALL_CASES_WAIT_NEED_MANY = (need) => `${need} more samples are needed.`',
         'export function allCasesRow', 'export function allCasesRows',
         'export function allCasesCsv', 'export function allCasesCsvName',
+        'export function allCasesPackName', 'export function reportPackParts', 'export function reportPackHtml',
         'export function wireAllCases',
         'setAttr(nameButton, "title", row.case_name)',
         'setAttr(nameButton, "aria-label", `Open case ${row.case_name}`)',
+        'setAttr(pick, "aria-label", `Select case ${row.case_name}`)',
         'setExportEnabled(rows.length > 0)',
         'headers.join',  # placeholder removed below if absent
     ):
@@ -352,9 +366,13 @@ def test_all_cases_markup_css_wiring_and_labels():
         'dialog: $("#all-cases-dlg")', 'tbody: $("#all-cases-rows")',
         'emptyNote: $("#all-cases-empty")', 'exportButton: $("#all-cases-export")',
         'openButton: $("#btn-all-cases")', 'closeButton: $("#all-cases-close")',
+        'selectAll: $("#all-cases-select-all")', 'packButton: $("#all-cases-pack")',
         'getCases: () => (importCases ? importCases.saved() : readSavedCases(customSetupStorage()))',
         'onOpen: (record) => openStoredCase(record)',
-        'importCases.close()', 'api("/api/case/open", { text })', 'applyOpenedCase(c)',
+        'buildCaseReport: (record) => savedCaseReportHtml(record)',
+        'saveHtml: (html, filename) => downloadReportFile(html, filename)',
+        'async function savedCaseReportHtml(record)',
+        'api("/api/case/open", { text })', 'fetch(REPORT_FILE_URL', 'applyOpenedCase(c)',
         'CASE_FILE_NO_TEXT', 'saveCsv: (csv, filename)',
     ):
         assert needle in js, needle
@@ -365,15 +383,20 @@ def test_all_cases_markup_css_wiring_and_labels():
         "dialog.all-cases-dlg", "table-layout: fixed", "overflow-wrap: anywhere",
         "word-break: break-word", "white-space: normal", "calc(100vw - 20px)",
         "var(--display-text-scale, 1)", ".all-cases-open:focus",
+        ".all-cases-pick", ".all-cases-check", ".all-cases-select-all", ".all-cases-pick .all-cases-open",
     ):
         assert needle in css, needle
     assert "#all-cases-dlg" in css[css.index("@media print"):]
 
     # Newest changelog entry lists this feature and keeps the older entries' words.
     first = next(line for line in changelog.splitlines() if line.startswith("- "))
-    for needle in ("All cases", "EXPORT ALL CASES", "No saved cases yet.", "pipememory-all-cases-<date>.csv",
+    for needle in ("All cases", "EXPORT ALL CASES", "SAVE REPORT PACK", "SAVE REPORT PACK (3)",
+                   "Select case <case name>", "pipememory-report-pack-<date>.html",
+                   "This case could not be read.", "number of cases", "one page per ticked case",
+                   "word for word", "no script", "No saved cases yet.", "pipememory-all-cases-<date>.csv",
                    "Enough samples are in hand.", "more samples are needed.", "one row per case",
                    "no new dependency and no outside request"):
         assert needle in first, needle
-    for forbidden in ("SAVE REPORT FILE", "LARGER TEXT", "HIGH CONTRAST", "pipememory-report-"):
+    for forbidden in ("SAVE REPORT FILE", "LARGER TEXT", "HIGH CONTRAST"):
         assert forbidden not in first, forbidden
+    assert "pipememory-report-" not in first.replace("pipememory-report-pack-<date>.html", "")

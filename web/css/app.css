@@ -849,7 +849,12 @@ dialog.all-cases-dlg { width: min(920px, calc(100vw - 28px)); }
 .all-cases-dlg .all-cases-table th:nth-child(4), .all-cases-dlg .all-cases-table td:nth-child(4) { width: 14%; }
 .all-cases-dlg .all-cases-table th:nth-child(5), .all-cases-dlg .all-cases-table td:nth-child(5) { width: 24%; }
 .all-cases-dlg .all-cases-table th:nth-child(6), .all-cases-dlg .all-cases-table td:nth-child(6) { width: 16%; }
+.all-cases-pick { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.all-cases-check { flex: 0 0 auto; width: 16px; height: 16px; margin: 2px 0 0; padding: 0; accent-color: var(--teal); cursor: pointer; }
+.all-cases-select-all { width: 15px; height: 15px; margin: 0 4px 0 0; vertical-align: middle; }
+.all-cases-check:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
 .all-cases-open { display: block; width: 100%; max-width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-family: var(--sans); font-weight: 560; text-align: left; white-space: normal; overflow-wrap: anywhere; word-break: break-word; cursor: pointer; }
+.all-cases-pick .all-cases-open { flex: 1 1 auto; width: auto; min-width: 0; }
 .all-cases-open:hover { text-decoration: underline; text-underline-offset: 2px; }
 .all-cases-open:focus { outline: 2px solid var(--teal); outline-offset: 2px; }
 .all-cases-row { cursor: pointer; }

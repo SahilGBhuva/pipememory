@@ -231,7 +231,8 @@ def test_long_path_helpers_are_exact_and_local(monkeypatch):
         "This is not a PipeMemory case file.", "<name> (2)", "pipememory-case-<case name or date>.json",
     ):
         assert needle in first_bullet, needle
-    assert "SAVE REPORT FILE" not in first_bullet and "pipememory-report-" not in first_bullet
+    assert "SAVE REPORT FILE" not in first_bullet
+    assert "pipememory-report-" not in first_bullet.replace("pipememory-report-pack-<date>.html", "")
     assert "LARGER TEXT" not in first_bullet and "HIGH CONTRAST" not in first_bullet
 
 

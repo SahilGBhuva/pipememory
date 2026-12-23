@@ -2547,6 +2547,23 @@ async function openStoredCase(record) {
   }
 }
 
+// Build one saved case's report exactly as SAVE REPORT FILE does after that case is opened.
+async function savedCaseReportHtml(record) {
+  const text = typeof record?.case_text === "string" ? record.case_text : "";
+  if (!text.trim()) throw new Error(CASE_FILE_NO_TEXT);
+  const c = await api("/api/case/open", { text });
+  const payload = {
+    state: c.results, data_file: null, sample: false,
+    case_build: c.saved_build || null, case_note: c.build_note || null,
+  };
+  if (c.scenario === "field" && c.inputs?.limit_unit === "mg/L") payload.limit_unit = "mg/L";
+  const res = await fetch(REPORT_FILE_URL, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+  });
+  if (!res.ok) { let msg = res.statusText; try { msg = (await res.json()).detail || msg; } catch {} throw new Error(msg); }
+  return res.text();
+}
+
 function casesExportLine(exported, skipped) {
   return `${exported} case${exported === 1 ? "" : "s"} exported, ${skipped} skipped`;
 }
@@ -2636,8 +2653,11 @@ importCases = wireImportCases({
 allCases = wireAllCases({
   dialog: $("#all-cases-dlg"), tbody: $("#all-cases-rows"), emptyNote: $("#all-cases-empty"),
   exportButton: $("#all-cases-export"), openButton: $("#btn-all-cases"), closeButton: $("#all-cases-close"),
+  selectAll: $("#all-cases-select-all"), packButton: $("#all-cases-pack"),
   getCases: () => (importCases ? importCases.saved() : readSavedCases(customSetupStorage())),
   onOpen: (record) => openStoredCase(record),
+  buildCaseReport: (record) => savedCaseReportHtml(record),
+  saveHtml: (html, filename) => downloadReportFile(html, filename),
   announce,
   notify: (line, isError) => toast(line, isError),
   saveCsv: (csv, filename) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename),
