@@ -200,12 +200,21 @@ export function wireFirstRun({
   }
 
   stepEls.forEach((el) => {
-    const btn = typeof el.querySelector === "function" ? el.querySelector("[data-first-go]") : null;
-    if (!btn || typeof btn.addEventListener !== "function") return;
-    btn.addEventListener("click", (e) => {
-      if (e && typeof e.preventDefault === "function") e.preventDefault();
-      if (typeof onGo === "function") onGo(el.getAttribute("data-first-step"));
-    });
+    let buttons = [];
+    if (typeof el.querySelectorAll === "function") {
+      try { buttons = Array.from(el.querySelectorAll("[data-first-go]")); } catch { buttons = []; }
+    }
+    if (!buttons.length) {
+      const one = typeof el.querySelector === "function" ? el.querySelector("[data-first-go]") : null;
+      if (one) buttons = [one];
+    }
+    for (const btn of buttons) {
+      if (!btn || typeof btn.addEventListener !== "function") continue;
+      btn.addEventListener("click", (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (typeof onGo === "function") onGo(el.getAttribute("data-first-step"), btn.getAttribute("data-first-go"));
+      });
+    }
   });
 
   if (hideButton && typeof hideButton.addEventListener === "function") {

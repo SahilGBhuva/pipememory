@@ -23,6 +23,16 @@ export const ALL_CASES_DATA_PASS = "Pass";
 export const ALL_CASES_DATA_WARNING = "Warning";
 export const ALL_CASES_NO_MATCH = "No case matches that.";
 export const ALL_CASES_FILTER_NEED_LABEL = "Only cases that need more samples";
+
+// Pack button state: a block reason keeps the button off and names why for screen readers.
+export function allCasesPackButtonState(tickedShown = 0, blockReason = "") {
+  const reason = String(blockReason ?? "").trim();
+  if (reason) return { disabled: true, text: ALL_CASES_PACK_TEXT, ariaLabel: reason };
+  const n = Number(tickedShown);
+  const count = Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+  const label = count ? `${ALL_CASES_PACK_TEXT} (${count})` : ALL_CASES_PACK_TEXT;
+  return { disabled: count === 0, text: label, ariaLabel: label };
+}
 export const ALL_CASES_SORT_DIRECTIONS = {
   case_name: { asc: "A to Z", desc: "Z to A" },
   date_saved: { asc: "oldest to newest", desc: "newest to oldest" },
@@ -465,7 +475,7 @@ export function wireAllCases({
   dialog, tbody, emptyNote, exportButton, openButton, closeButton,
   selectAll, packButton, filterInput, onlyNeed, countLine, sortButtons,
   getCases, onOpen, buildCaseReport, saveHtml, saveFile,
-  announce, notify, saveCsv, today,
+  announce, notify, saveCsv, today, getPackBlockReason,
 }) {
   if (!dialog || !tbody || !exportButton || !openButton) return null;
   let rows = [];
@@ -644,14 +654,19 @@ export function wireAllCases({
     }
   }
 
+  function packBlockReason() {
+    try { return typeof getPackBlockReason === "function" ? String(getPackBlockReason() || "").trim() : ""; }
+    catch { return ""; }
+  }
+
   function updatePackState() {
     const pickedShown = selectedShownRows();
     const pickedAll = selectedRows();
     if (packButton) {
-      const label = pickedShown.length ? `${ALL_CASES_PACK_TEXT} (${pickedShown.length})` : ALL_CASES_PACK_TEXT;
-      packButton.disabled = packBusy || pickedShown.length === 0;
-      packButton.textContent = label;
-      setAttr(packButton, "aria-label", label);
+      const state = allCasesPackButtonState(pickedShown.length, packBlockReason());
+      packButton.disabled = packBusy || state.disabled;
+      packButton.textContent = state.text;
+      setAttr(packButton, "aria-label", state.ariaLabel);
     }
     if (selectAll) {
       selectAll.disabled = shownRows.length === 0;
@@ -840,6 +855,12 @@ export function wireAllCases({
 
   async function savePack() {
     if (packBusy) return null;
+    const blocked = packBlockReason();
+    if (blocked) {
+      if (typeof notify === "function") notify(blocked, true);
+      else if (typeof announce === "function") announce(blocked);
+      return null;
+    }
     const picked = selectedShownRows();
     if (!picked.length) return null;
     packBusy = true;

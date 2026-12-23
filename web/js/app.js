@@ -21,6 +21,7 @@ import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
 import { wireFirstRun } from "./first_run.js";
+import { EXAMPLE_NAME, EXAMPLE_LINE, EXAMPLE_OWN_TEXT, EXAMPLE_CSV, EXAMPLE_FORECAST_DAY, EXAMPLE_SAVE_REASON, EXAMPLE_PACK_REASON, EXAMPLE_LOAD_TOAST } from "./example_data.js";
 import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
@@ -156,6 +157,10 @@ let setupRestored = false;
 function customSetupStorage() { try { return window.localStorage; } catch { return null; } }
 function lastRunStorage() { try { return window.localStorage; } catch { return null; } }
 function storePendingFieldCheck(name, check, parsed = null, error = null, columns = null) {
+  if (S.field && S.field.file && S.field.file.example === true) {
+    clearDataCheck(lastRunStorage());
+    return null;
+  }
   const record = pendingDataCheckRecord({
     name, check,
     warnings: parsed && Array.isArray(parsed.warnings) ? parsed.warnings : [],
@@ -205,14 +210,79 @@ function firstRunFieldState() {
     runCurrent: fieldRunMatchesCurrent(),
   };
 }
+function exampleNoticeShown() { return S.mode === "field" && !!(S.field.file && S.field.file.example === true); }
+function resultIsExample() {
+  if (S.mode !== "field") return false;
+  const r = R();
+  if (!r) return false;
+  const ctx = NOTE_CONTEXT.get(r);
+  return !!(ctx && ctx.example === true);
+}
+function exampleBlocksCaseFiles() { return S.mode === "field" && (exampleNoticeShown() || resultIsExample()); }
+function syncExampleUi() {
+  const on = exampleBlocksCaseFiles();
+  const btn = $("#btn-save-case");
+  if (btn) {
+    btn.disabled = on;
+    if (on) { btn.setAttribute("aria-label", EXAMPLE_SAVE_REASON); btn.title = EXAMPLE_SAVE_REASON; }
+    else { btn.removeAttribute("aria-label"); btn.title = "Save this case as one plain text file"; }
+  }
+  try { allCases?.refresh?.(); } catch {}
+}
 function syncFirstRun() { try { firstRun?.sync?.(); } catch {} }
 function focusFirstRunTarget(el) {
   if (!el) return;
   try { el.scrollIntoView?.({ block: "center" }); } catch {}
   if (typeof el.focus === "function") { try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} } }
 }
+async function loadExampleData() {
+  if (activeRun) abortActiveRunSilently();
+  resetFieldRowUndo();
+  const seq = ++viewSeq;
+  clearDataCheck(lastRunStorage());
+  let parsed;
+  try { parsed = await api(FIELD_FILE_URL, { text: EXAMPLE_CSV }); }
+  catch (err) {
+    if (seq === viewSeq) {
+      const line = "Example data not loaded: " + (err && err.message ? err.message : "unknown error");
+      announce(line); toast(line, true);
+    }
+    return false;
+  }
+  if (seq !== viewSeq || S.mode !== "field") return false;
+  const check = dataCheckFromParse(EXAMPLE_NAME, parsed);
+  if (!check || check.ok !== true) {
+    const detail = check && check.detail ? check.detail : "The file could not be read.";
+    const line = "Example data not loaded: " + detail;
+    announce(line); toast(line, true);
+    return false;
+  }
+  delete check.seconds;
+  const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+  S.field.obs = (parsed.observations || []).map((o) => ({ ...o, source: "example" }));
+  S.field.forecastDay = String(EXAMPLE_FORECAST_DAY);
+  S.field.geometry = "HDPE A 3/4in";
+  S.field.objective = "qoi_var";
+  S.field.threshold = 5;
+  S.field.budget = 3;
+  S.field.waitHours = String(SAMPLE_WAIT_DEFAULT);
+  S.field.limitUnit = "ug/L";
+  S.field.flushLogOk = false;
+  S.field.file = { name: EXAMPLE_NAME, example: true, warnings, check, columns: fieldColumnNames(EXAMPLE_CSV), problems: [], problemRows: [] };
+  S.caseBuild = null; S.caseFileName = null; caseNote("", false);
+  clearDataCheck(lastRunStorage());
+  renderCh2();
+  const line = EXAMPLE_LINE;
+  const checkLine = dataCheckAnnouncement(check);
+  S.field.file.startLine = line;
+  announce(`${checkLine} ${line}`);
+  announceCutCheck(check);
+  toast(EXAMPLE_LOAD_TOAST);
+  return true;
+}
 function goToFirstRunStep(stepId) {
   if (S.mode !== "field") return;
+  if (stepId === "load" && arguments[1] === "example") { loadExampleData(); return; }
   if (stepId === "load") { focusFirstRunTarget($("#field-file-load")); return; }
   if (stepId === "check") {
     const el = $("#data-check") || $("#field-file-host");
@@ -925,6 +995,7 @@ function commitFieldValueEdit(row, input, opts = {}) {
 }
 function renderCh2() {
   if (activeRun) abortActiveRunSilently();
+  syncExampleUi();
   const r = R(), body = $("#ch2-body");
   if (S.mode === "epa") {
     $("#ch2-title").textContent = "Real EPA measurements, deliberately sparse.";
@@ -966,6 +1037,7 @@ function renderCh2() {
         <label class="field-limits-unit" for="field-dl-unit">Unit <select id="field-dl-unit" aria-describedby="field-dl-note"><option value="ug/L" ${S.field.limitUnit === "ug/L" ? "selected" : ""}>µg/L</option><option value="mg/L" ${S.field.limitUnit === "mg/L" ? "selected" : ""}>mg/L</option></select></label>
         <span class="small field-dl-note" id="field-dl-note">Data is in µg/L. The limit can be entered in mg/L.</span>
       </div>
+      ${exampleNoticeShown() ? `<div class="example-banner" id="example-banner" role="note" aria-label="Example data notice"><p class="example-line" id="example-line">${esc(EXAMPLE_LINE)}</p><button class="btn example-load-own" id="example-load-own" type="button">${esc(EXAMPLE_OWN_TEXT)}</button></div>` : ""}
       <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
       <div id="data-problems-host">${dataProblemsHtml(S.field.file?.problems || [], { rowsCount: Math.max(Array.isArray(S.field.file?.problemRows) ? S.field.file.problemRows.length : 0, Number(S.field.file?.check?.rows_read) || 0) })}</div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
@@ -1070,11 +1142,15 @@ function renderCh2() {
     $("#geom").onchange = (e) => { S.field.geometry = e.target.value; S.frameCache.clear(); refresh(); };
     $("#thr").onchange = (e) => { S.field.threshold = +e.target.value; refresh(); };
     const fieldFileInput = $("#field-file");
+    const exampleOwn = $("#example-load-own");
+    if (exampleOwn) exampleOwn.onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     if (fieldFileInput) fieldFileInput.onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
       resetFieldRowUndo();
+      const prevWasExample = !!(S.field.file && S.field.file.example === true);
       const failCheck = (oldMsg, detail, scanResult = null) => {
+        const wasExample = !!(S.field.file && S.field.file.example === true);
         const check = dataCheckError(f.name, detail);
         S.field.file = { name: f.name, error: oldMsg, warnings: [], check };
         const problemScan = scanResult && Array.isArray(scanResult.problems) ? scanResult.problems : [];
@@ -1088,6 +1164,10 @@ function renderCh2() {
             S.field.file.problems = problemScan.map((p) => ({ ...p, tableIndex: null }));
             S.field.file.problemRows = [];
           }
+        }
+        if (wasExample && !(scanResult && Array.isArray(scanResult.drafts) && scanResult.drafts.length)) {
+          S.field.obs = structuredClone(S.meta.field_default_observations);
+          S.field.forecastDay = String(FIELD_FORECAST_DEFAULT);
         }
         storePendingFieldCheck(f.name, check, null, oldMsg);
         renderCh2();
@@ -1133,6 +1213,7 @@ function renderCh2() {
       const mapped = assignProblemTableIndexes(scan.problems, scan.rows, S.field.obs, false);
       S.field.file.problems = mapped.problems;
       S.field.file.problemRows = mapped.rows;
+      if (prevWasExample) clearFieldResultForDataChange();
       storePendingFieldCheck(f.name, check, { ...parsed, warnings }, null, columns);
       renderCh2();
       const line = warningAnnouncement(f.name, warnings);
@@ -1148,7 +1229,15 @@ function renderCh2() {
     body.querySelector("#data-check-clear")?.addEventListener("click", () => {
       if (!S.field.file) return;
       resetFieldRowUndo();
+      const wasExample = S.field.file.example === true;
       S.field.file = null;
+      if (wasExample) {
+        S.field.obs = structuredClone(S.meta.field_default_observations);
+        S.field.forecastDay = String(FIELD_FORECAST_DEFAULT);
+        S.field.waitHours = String(SAMPLE_WAIT_DEFAULT);
+        S.field.limitUnit = "ug/L";
+        clearFieldResultForDataChange();
+      }
       clearDataCheck(lastRunStorage());
       renderCh2();
       announce(DATA_CHECK_CLEAR_ANNOUNCE);
@@ -2241,15 +2330,16 @@ function rememberNoteContext(result, scenario, ctxOverride = null, note = null) 
   if (!result) return;
   if (ctxOverride) {
     NOTE_CONTEXT.set(result, {
-      data_file: ctxOverride.data_file || null, sample: !!ctxOverride.sample, note: note || null,
+      data_file: ctxOverride.data_file || null, sample: !!ctxOverride.sample, example: !!ctxOverride.example, note: note || null,
       rows_read: ctxOverride.rows_read ?? null, read_seconds: ctxOverride.read_seconds ?? null,
       rows_in_file: ctxOverride.rows_in_file ?? null, truncated: !!ctxOverride.truncated,
     });
     return;
   }
-  let data_file = null, sample = false, rows_read = null, read_seconds = null, rows_in_file = null, truncated = false;
+  let data_file = null, sample = false, example = false, rows_read = null, read_seconds = null, rows_in_file = null, truncated = false;
   if (scenario === "field") {
     data_file = S.field.file && !S.field.file.error && S.field.file.name ? String(S.field.file.name) : null;
+    example = !!(S.field.file && S.field.file.example === true);
     const chk = S.field.file?.check;
     if (data_file && chk && chk.ok === true) {
       rows_read = Number.isInteger(chk.rows_read) ? chk.rows_read : null;
@@ -2261,10 +2351,10 @@ function rememberNoteContext(result, scenario, ctxOverride = null, note = null) 
     data_file = S.custom.dataFile ? String(S.custom.dataFile) : null;
     sample = !!S.custom.sample;
   }
-  NOTE_CONTEXT.set(result, { data_file, sample, note: null, rows_read, read_seconds, rows_in_file, truncated });
+  NOTE_CONTEXT.set(result, { data_file, sample, example, note: null, rows_read, read_seconds, rows_in_file, truncated });
 }
 function noteContextFor(result) {
-  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false, note: null,
+  return NOTE_CONTEXT.get(result) || { data_file: null, sample: false, example: false, note: null,
     rows_read: null, read_seconds: null, rows_in_file: null, truncated: false };
 }
 function noteKeyFor(result) {
@@ -2280,7 +2370,7 @@ function methodsNoteSource() {
   const restored = RESTORED_RESULTS.has(r);
   const limitUnit = S.mode === "field" ? (S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L") : null;
   return {
-    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}|${limitUnit || ""}`,
+    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.example ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}|${limitUnit || ""}`,
     state: r, data_file: ctx.data_file, sample: ctx.sample, limit_unit: limitUnit,
     rows_read: ctx.rows_read ?? null, read_seconds: ctx.read_seconds ?? null,
     rows_in_file: ctx.rows_in_file ?? null, truncated: !!ctx.truncated,
@@ -2328,6 +2418,7 @@ function resultChartSource() {
 // A stale, failed or replaced run never overwrites the stored good run.
 async function saveLastRunIfFinished(seq, m, res) {
   if (!res || seq !== viewSeq || S.mode !== m || R() !== res) return null;
+  if (m === "field" && exampleBlocksCaseFiles()) return null;
   if (m === "custom" && (S.custom.stale || S.custom.err)) return null;
   const noteP = methodsNote?.refresh();
   const note = await Promise.resolve(noteP);
@@ -2407,6 +2498,11 @@ async function restoreLastRun() {
   }
 }
 async function downloadCase(payload, rawName, rawNote = "") {
+  if (S.mode === "field" && exampleBlocksCaseFiles()) {
+    toast(EXAMPLE_SAVE_REASON, true);
+    announce(EXAMPLE_SAVE_REASON);
+    return false;
+  }
   const name = caseFilename(payload.scenario, rawName);
   const note = cleanSavedNote(rawNote);
   try {
@@ -2442,6 +2538,11 @@ async function downloadCase(payload, rawName, rawNote = "") {
   }
 }
 function openSaveDialog() {
+  if (exampleBlocksCaseFiles()) {
+    toast(EXAMPLE_SAVE_REASON, true);
+    announce(EXAMPLE_SAVE_REASON);
+    return;
+  }
   const payload = casePayload();
   if (!payload) { toast(`Run the ${S.mode === "custom" ? "analysis" : "forecast"} first: there is no case to save yet.`, true); return; }
   if (S.mode === "custom" && S.custom.stale) { toast("Your inputs changed since the last analysis. Run the analysis again before saving.", true); return; }
@@ -2643,6 +2744,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
   $("#mode-custom").setAttribute("aria-pressed", S.mode === "custom");
   $("#reveal-out").innerHTML = "";
   document.body.dataset.mode = S.mode;
+  syncExampleUi();
   syncFirstRun();
   try { const u = new URL(location.href); if (S.mode === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (fromLastRun) caseNote("", false);
@@ -2798,6 +2900,7 @@ allCases = wireAllCases({
   onOpen: (record) => openStoredCase(record),
   buildCaseReport: (record) => savedCaseReportHtml(record),
   saveHtml: (html, filename) => downloadReportFile(html, filename),
+  getPackBlockReason: () => (exampleBlocksCaseFiles() ? EXAMPLE_PACK_REASON : ""),
   announce,
   notify: (line, isError) => toast(line, isError),
   saveCsv: (csv, filename) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename),
@@ -3019,6 +3122,7 @@ async function setMode(m) {
   methodsNote?.refresh();
   resultChart?.refresh();
   document.body.dataset.mode = m;
+  syncExampleUi();
   syncFirstRun();
   try { const u = new URL(location.href); if (m === "custom") u.searchParams.set("custom", ""); else u.searchParams.delete("custom"); history.replaceState(null, "", u.toString().replace("custom=", "custom")); } catch {}
   if (m === "custom" && !R()) {
