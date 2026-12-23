@@ -305,6 +305,47 @@
         <img src="/img/help/quick-guide-compare.png" alt="Two saved cases side by side" width="794" height="600">
       </figure>
     </div>
+    <section class="glossary" id="glossary" aria-labelledby="glossary-h">
+      <h3 id="glossary-h">Words used here</h3>
+      <dl class="glossary-list">
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-detection-limit" tabindex="-1">detection limit</dt>
+          <dd>The detection limit is the lowest level the lab can measure for a test. In the Field table it is the <span class="glossary-word" id="glossary-word-dl" tabindex="-1">DL</span> value, and a result below it is a non-detect, not zero. You can enter it in <span class="glossary-word" id="glossary-word-ugl" tabindex="-1">µg/L</span> or mg/L with the <span class="glossary-word" id="glossary-word-unit" tabindex="-1">Unit</span> box in the Detection limits panel.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-budget" tabindex="-1">budget</dt>
+          <dd>The lab budget is the most extra lab tests the plan may pick. The tool picks the tests expected to cut the forecast range the most, so the plan can use fewer tests than the budget. A larger budget or a later forecast day can change the plan.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-sample-wait-check" tabindex="-1">sample wait check</dt>
+          <dd>The sample wait check reruns the same case at its own wait, then at longer waits up to 2000 hours. It shows how far the low and high ends of the day forecast range move from the case's own wait. A shift under 0.05 µg/L at both ends makes no real difference to these numbers.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-sigma" tabindex="-1">sigma</dt>
+          <dd>Sigma (σ) is the expected size of the lab error, as the spread of results on a log scale. The default is 0.15, and the model never sets it below 0.142. The lab-noise estimate option can raise sigma from your results but never lower it.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-stagnation" tabindex="-1">stagnation</dt>
+          <dd>Stagnation is the time water sits still in the pipe after a flush. The <span class="glossary-word" id="glossary-word-flush-day" tabindex="-1">flush day</span> is the day of the flush, and a row marked <span class="glossary-word" id="glossary-word-sampled" tabindex="-1">sampled</span> has a water sample taken after that wait. A row marked not sampled is a flush-only row with no lab value.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-forecast-day" tabindex="-1">forecast day</dt>
+          <dd>The forecast day is the future day the forecast is for. The day forecast range is the predicted benzene level in the first draw on that day, after the water stands for the sample wait. Tests in the plan may not overlap and must finish by the forecast day.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-ensemble" tabindex="-1">ensemble</dt>
+          <dd>The history ensemble is the set of possible pasts the model builds and compares with your results. The default uses 300 physics draws × 90 concentration levels, which makes 27,000 simulated histories. The larger history ensemble option uses 900 × 270 instead and is off by default.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-case" tabindex="-1">case</dt>
+          <dd>A case is one investigation: its rows, settings and result. Save case writes a case file as plain .json text, and Open case brings it back and reruns it. The <span class="glossary-word" id="glossary-word-source" tabindex="-1">source</span> column says if a row is simulated or entered by you.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-data-check" tabindex="-1">data check</dt>
+          <dd>The data check reads a chosen Field file and says if it can be used. It shows the file name, rows read, the first and last day, and the first 5 rows. A passing file says Data looks ready, and a failing file says This file cannot be used, with the reason.</dd>
+        </div>
+      </dl>
+    </section>
   </div>
 </dialog>
 <dialog id="whats-new-dlg" class="help-dlg whats-new-dlg" aria-labelledby="whats-new-h" tabindex="-1">

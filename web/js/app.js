@@ -21,6 +21,7 @@ import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
 import { wireFirstRun } from "./first_run.js";
+import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { wireRunStatus } from "./run_status.js";
 
 const $ = (s) => document.querySelector(s);
@@ -965,6 +966,7 @@ function renderCh2() {
       <p class="small">Default: 72 hours. This is the target wait for the forecast first draw, starting on day ${fieldDay}. Enter a whole number of hours from 1 to 2000. Waits above 168 hours show a warning.</p>
       <div id="field-wait-warn" class="callout warn" role="status" aria-label="Sample wait warning"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day ${fieldDay}.</p>`;
+    decorateGlossaryLinks(body);
     clearTimeout(fieldRowsTimer);
     const fieldToken = ++fieldRowsToken;
     const obsBody = body.querySelector("#obs-tbody");
@@ -2479,6 +2481,22 @@ $("#help-sample")?.addEventListener("click", () => {
   closeHelp();
   trySampleCase();
 });
+
+// Words used here: open Help at the glossary word for a Field label question mark.
+function openGlossaryTerm(targetId) {
+  const dlg = $("#help-dlg"); if (!dlg) return;
+  if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); }
+  else dlg.setAttribute("open", "");
+  const put = () => {
+    const target = document.getElementById(targetId);
+    if (!target) { $("#help-close")?.focus(); return; }
+    try { target.scrollIntoView({ block: "center" }); } catch {}
+    try { target.focus({ preventScroll: true }); } catch { try { target.focus(); } catch {} }
+  };
+  put();
+  if (typeof setTimeout === "function") setTimeout(() => { if (dlg.open) put(); }, 0);
+}
+wireGlossary({ doc: document, openAt: openGlossaryTerm });
 
 // "Check this copy" panel: runs the same four local cases as /selfcheck, one after another.
 wireCheckCopy({
