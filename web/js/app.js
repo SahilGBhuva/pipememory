@@ -22,6 +22,7 @@ import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile
 import { wireDisplayOptions } from "./display_options.js";
 import { wireFirstRun } from "./first_run.js";
 import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
+import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
 
 const $ = (s) => document.querySelector(s);
@@ -822,6 +823,10 @@ function undoFieldEditedRow() {
     S.field.file.check = entry.prevCheck;
     S.field.file.warnings = entry.prevWarnings;
     S.field.forecastDay = entry.prevForecastDay;
+    if (entry.problemRows) {
+      S.field.file.problemRows = entry.problemRows;
+      S.field.file.problems = problemsFromFieldRows(entry.problemRows);
+    }
     storePendingFieldCheck(S.field.file.name, S.field.file.check,
       { observations: S.field.obs, warnings: entry.prevWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
   }
@@ -893,12 +898,17 @@ function commitFieldValueEdit(row, input, opts = {}) {
   const prevWarnings = Array.isArray(S.field.file?.warnings) ? S.field.file.warnings.slice() : [];
   const prevForecastDay = S.field.forecastDay;
   const oldSource = row.source;
+  const prevProblemRows = S.field.file && Array.isArray(S.field.file.problemRows) ? S.field.file.problemRows.map((r) => ({ ...r })) : null;
   applyEditedValue(row, res);
   const nextCheck = S.field.file ? (dataCheckAfterValueChange(prevCheck, S.field.obs, idx, res.valueText) || prevCheck) : null;
   const nextWarnings = fieldDataWarnings(S.field.obs);
   if (S.field.file) {
     S.field.file.check = nextCheck;
     S.field.file.warnings = nextWarnings;
+    if (Array.isArray(S.field.file.problemRows)) {
+      S.field.file.problemRows = S.field.file.problemRows.map((r) => (r && r.tableIndex === idx ? { ...r, value: res.valueText } : r));
+      S.field.file.problems = problemsFromFieldRows(S.field.file.problemRows);
+    }
     storePendingFieldCheck(S.field.file.name, nextCheck,
       { observations: S.field.obs, warnings: nextWarnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
   }
@@ -906,6 +916,7 @@ function commitFieldValueEdit(row, input, opts = {}) {
   fieldValueError = null;
   clearFieldResultForDataChange();
   fieldRowUndo = { kind: "edit", row, oldValue, oldDl, oldSource, prevCheck, prevWarnings, prevForecastDay };
+  fieldRowUndo.problemRows = prevProblemRows;
   startFieldRowUndoTimer(fieldRowUndo);
   renderCh2();
   if (viaEnter) $(`#obs-tbody [data-value-edit="${idx}"]`)?.focus({ preventScroll: true });
@@ -956,6 +967,7 @@ function renderCh2() {
         <span class="small field-dl-note" id="field-dl-note">Data is in µg/L. The limit can be entered in mg/L.</span>
       </div>
       <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
+      <div id="data-problems-host">${dataProblemsHtml(S.field.file?.problems || [], { rowsCount: Math.max(Array.isArray(S.field.file?.problemRows) ? S.field.file.problemRows.length : 0, Number(S.field.file?.check?.rows_read) || 0) })}</div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
       <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
@@ -967,6 +979,28 @@ function renderCh2() {
       <div id="field-wait-warn" class="callout warn" role="status" aria-label="Sample wait warning"${fieldWaitMsg ? "" : " hidden"}>${esc(fieldWaitMsg)}</div>
       <p class="small">Pipe geometry is from the paper's SI Table S1 (measured lab pipes). Between flushes the line is assumed stagnant, the condition the physics was validated for. The 0.5 µg/L detection limit is an assumption; no source states one. Tests may not overlap and must finish by day ${fieldDay}.</p>`;
     decorateGlossaryLinks(body);
+    const problemsHost = body.querySelector("#data-problems-host");
+    if (problemsHost) {
+      problemsHost.addEventListener("click", (ev) => {
+        const exportBtn = ev.target && ev.target.closest ? ev.target.closest("#data-problems-export") : null;
+        if (exportBtn) {
+          ev.preventDefault();
+          const file = S.field.file;
+          if (!file || !Array.isArray(file.problems) || !file.problems.length) return;
+          const csv = problemsCsv(file.problems);
+          const name = problemsCsvName(new Date());
+          download(new Blob([csv], { type: "text/csv;charset=utf-8" }), name);
+          toast(`Problem rows downloaded: ${name}`);
+          return;
+        }
+        const fixBtn = ev.target && ev.target.closest ? ev.target.closest("[data-problem-fix]") : null;
+        if (fixBtn) {
+          ev.preventDefault();
+          const idx = Number(fixBtn.dataset.problemFix);
+          if (Number.isInteger(idx) && idx >= 0) startFieldValueEdit(idx);
+        }
+      });
+    }
     clearTimeout(fieldRowsTimer);
     const fieldToken = ++fieldRowsToken;
     const obsBody = body.querySelector("#obs-tbody");
@@ -1040,9 +1074,21 @@ function renderCh2() {
     if (fieldFileInput) fieldFileInput.onchange = async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
       resetFieldRowUndo();
-      const failCheck = (oldMsg, detail) => {
+      const failCheck = (oldMsg, detail, scanResult = null) => {
         const check = dataCheckError(f.name, detail);
         S.field.file = { name: f.name, error: oldMsg, warnings: [], check };
+        const problemScan = scanResult && Array.isArray(scanResult.problems) ? scanResult.problems : [];
+        if (problemScan.length) {
+          if (Array.isArray(scanResult.drafts) && scanResult.drafts.length) {
+            S.field.obs = scanResult.drafts.map((o) => ({ ...o }));
+            const mapped = assignProblemTableIndexes(problemScan, scanResult.rows, S.field.obs, true);
+            S.field.file.problems = mapped.problems;
+            S.field.file.problemRows = mapped.rows;
+          } else {
+            S.field.file.problems = problemScan.map((p) => ({ ...p, tableIndex: null }));
+            S.field.file.problemRows = [];
+          }
+        }
         storePendingFieldCheck(f.name, check, null, oldMsg);
         renderCh2();
         announce(dataCheckAnnouncement(check));
@@ -1054,35 +1100,39 @@ function renderCh2() {
       let text;
       try { text = await f.text(); } catch { return failCheck("Could not read " + f.name + ".", "The file could not be read."); }
       if (S.mode !== "field") return;
+      const scan = scanFieldProblems(text);
       const headerLine = fieldHeaderLine(text);
       if (!headerLine) {
         const oldMsg = "Field data file not loaded: " + (!text.trim() ? "The field data file is empty." : "The field data file has no rows.");
-        return failCheck(oldMsg, "The file could not be read.");
+        return failCheck(oldMsg, "The file could not be read.", scan);
       }
       const miss = missingFieldColumns(text);
       if (miss.length) {
         const oldMsg = `Field data file not loaded: Line ${headerLine}: the header must include ${miss.join(", ")} (optional: stagnation_hours, detection_limit).`;
-        return failCheck(oldMsg, missingColumnsLine(miss));
+        return failCheck(oldMsg, missingColumnsLine(miss), scan);
       }
       let parsed;
       try { parsed = await api(FIELD_FILE_URL, { text }); }
       catch (err) {
         if (S.mode !== "field") return;
         const oldMsg = "Field data file not loaded: " + (err && err.message ? err.message : "unknown error");
-        return failCheck(oldMsg, "The file could not be read.");
+        return failCheck(oldMsg, "The file could not be read.", scan);
       }
       if (S.mode !== "field") return;
       const elapsed = (((typeof performance !== "undefined" && performance.now ? performance.now() : Date.now()) - started) / 1000);
       const check = dataCheckFromParse(f.name, parsed, elapsed);
       if (!check || check.ok !== true) {
         const detail = check && check.detail ? check.detail : "The file could not be read.";
-        return failCheck("Field data file not loaded: " + detail, detail);
+        return failCheck("Field data file not loaded: " + detail, detail, scan);
       }
       const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
       const columns = fieldColumnNames(text);
       S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns };
+      const mapped = assignProblemTableIndexes(scan.problems, scan.rows, S.field.obs, false);
+      S.field.file.problems = mapped.problems;
+      S.field.file.problemRows = mapped.rows;
       storePendingFieldCheck(f.name, check, { ...parsed, warnings }, null, columns);
       renderCh2();
       const line = warningAnnouncement(f.name, warnings);
