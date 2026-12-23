@@ -481,6 +481,8 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 .g-flow b { font-weight: 520; color: var(--ink); }
 .g-now { margin: 0; font-size: calc(14px * var(--display-text-scale, 1)); line-height: 1.5; color: var(--ink-2); }
 .g-now a { color: var(--teal); white-space: nowrap; }
+.run-compare { margin: 8px 0 0; font-size: calc(13.5px * var(--display-text-scale, 1)); line-height: 1.45; color: var(--ink); max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .run-compare { margin-top: 6px; font-size: calc(12.5px * var(--display-text-scale, 1)); } }
 body.cinema .glance { display: none; }
 /* Result chart: small dark-ink canvas under the result numbers, with a remembered toggle. */
 #result-chart-host { min-width: 0; max-width: 100%; }

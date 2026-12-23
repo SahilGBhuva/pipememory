@@ -155,6 +155,8 @@ There you can:
 Opening a case file with a name already in the list does not overwrite the old case. The new card gets the next free name, for example `<name> (2)`, and the panel says so.
 A saved CSV summary row with no stored case rows refuses with `This saved case has no rows or settings.` A file that is not a PipeMemory case file says `This is not a PipeMemory case file.`
 
+When a run finishes and a saved case with the same name is in the saved list, one plain line sits under the answer: `Last saved on <date>: <range> µg/L. This run is higher, lower, wider or narrower by <amount>.` It compares the shown 90% range, using the same low and high figures and unit as the answer, with the latest saved run of that case. Equal shown ranges say `This run is the same as the last saved one.`, and with no same-name saved case or with example data no line shows. The line is screen only and does not change CSV export, the report pack or the print report.
+
 **Run all saved cases** in the header checks and reruns up to 20 saved `.json` files with the normal calculation, one after another, and shows one row per case: case name, day forecast range, test plan count, sample wait and result.
 **Import cases** reads the CSV written by **Export all cases** back into the saved list and skips invalid rows with the reason.
 

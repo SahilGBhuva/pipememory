@@ -25,6 +25,7 @@ import { EXAMPLE_NAME, EXAMPLE_LINE, EXAMPLE_OWN_TEXT, EXAMPLE_CSV, EXAMPLE_FORE
 import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
+import { runCompareLine } from "./run_compare.js";
 
 const $ = (s) => document.querySelector(s);
 const HIST_COLORS = ["#3F7FA6", "#6E5FA6", "#B0567A", "#3E8C74", "#8C7A3A"];
@@ -43,7 +44,7 @@ const S = {
     forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
-    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
+    flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, example: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
   hist: 0, frames: null, frameCache: new Map(), f: 0, playing: false, speed: 1, playSeconds: 14,
   caseBuild: null, caseFileName: null,
 };
@@ -271,7 +272,7 @@ async function loadExampleData() {
   S.field.file = { name: EXAMPLE_NAME, example: true, warnings, check, columns: fieldColumnNames(EXAMPLE_CSV), problems: [], problemRows: [] };
   S.caseBuild = null; S.caseFileName = null; caseNote("", false);
   clearDataCheck(lastRunStorage());
-  renderCh2();
+  renderCh2(); renderGlance();
   const line = EXAMPLE_LINE;
   const checkLine = dataCheckAnnouncement(check);
   S.field.file.startLine = line;
@@ -321,7 +322,7 @@ function applySavedSetup(setup) {
   C.flowRamp = setup.options.flowRamp;
   C.obs = setup.sampleDays.map((d) => ({ t_start: d.flushDay, hours: d.standHours, sampled: d.sampled, result: "", dl: "", source: "user" }));
   C.units = "ug/L"; C.objective = "qoi_var"; C.threshold = 5; C.dataFile = null;
-  C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null; C.sample = false;
+  C.flushLogOk = false; C.notes = []; C.res = null; C.stale = false; C.err = null; C.sample = false; C.example = false;
   C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
 }
 function restoreSavedSetupOnce() {
@@ -1810,8 +1811,9 @@ async function loadCustomExample() {
   C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false;
   const text = await (await fetch("/api/custom/template.csv")).text();
   if (await importCsvText(text)) {
+    C.example = true;
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
-    renderCh2(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
+    renderCh2(); renderGlance(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
     const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
   }
 }
@@ -1824,7 +1826,7 @@ async function loadEpaFig2bExample() {
   C.material = p.material; C.ra = String(p.inner_radius_cm); C.wall = String(p.wall_cm); C.units = p.units;
   C.forecastDay = String(p.forecast_day); C.waitHours = String(p.forecast_stagnation_hours ?? SAMPLE_WAIT_DEFAULT);
   C.budget = String(p.budget); C.objective = p.objective; C.threshold = p.threshold;
-  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false;
+  C.wallUnc = false; C.sigmaEst = false; C.largeEns = false; C.flowUnc = false; C.flowRamp = false; C.sample = false; C.example = false;
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled !== false,
     result: o.sampled === false ? "" : (o.value == null ? "ND" : String(o.value)), dl: o.dl ?? "" }));
   C.notes = [p.note]; C.flushLogOk = false; C.err = null; setupRestored = false; C.dataFile = null;
@@ -1839,7 +1841,7 @@ async function importCsvText(text, fileName = "") {
   catch (e) { C.err = "CSV not imported: " + e.message; renderCh2(); resultChart?.refresh(); announce("Import failed. " + C.err); toast(C.err, true); return false; }
   C.obs = p.observations.map((o) => ({ t_start: o.t_start, hours: +(o.tau * 24).toFixed(4), sampled: o.sampled, result: o.sampled ? (o.value == null ? "ND" : String(o.value)) : "", dl: o.dl ?? "" }));
   C.notes = [`Imported ${p.n_rows} rows. Check that the units below (${UNIT_LABEL(C.units)}) match the file, then confirm the history.`, ...p.notes];
-  C.flushLogOk = false; C.err = null; C.sample = false; C.dataFile = fileName || null; setupRestored = false;
+  C.flushLogOk = false; C.err = null; C.sample = false; C.example = false; C.dataFile = fileName || null; setupRestored = false;
   if (C.res && !C.stale) { C.stale = true; renderCh4(); }
   renderCh2(); toast(`Imported ${p.n_rows} rows from CSV`);
   return true;
@@ -2069,6 +2071,22 @@ function plainWhy(rank) {
   return "In plain words: " + (rank === 1 ? `of all the candidate tests, its result is expected to do most to ${goal}.`
     : `if the test${rank > 2 ? "s" : ""} ranked above ${rank > 2 ? "are" : "is"} also done, this one is expected to add the most of what is left to ${goal}.`) + " (Model estimate.)";
 }
+function savedCasesForCompare() {
+  const local = readSavedCases(customSetupStorage());
+  if (local.length) return local;
+  try { return importCases && typeof importCases.saved === "function" ? importCases.saved() : local; }
+  catch { return local; }
+}
+function compareLastSavedLine(r) {
+  if (!r) return "";
+  if (S.mode === "field" && exampleBlocksCaseFiles()) return "";
+  if (S.mode === "custom" && S.custom && (S.custom.sample || S.custom.example)) return "";
+  const name = typeof S.caseFileName === "string" ? S.caseFileName.trim() : "";
+  if (!name) return "";
+  const q = r.qoi && r.qoi.quantiles;
+  if (!q) return "";
+  return runCompareLine({ name, cases: savedCasesForCompare(), currentLow: q.q05, currentHigh: q.q95, unit: U() });
+}
 function renderGlance() {
   const g = $("#glance"); if (!g) return; const r = R(), epa = S.mode === "epa";
   const flow = `<ol class="g-flow"><li><b>Enter results</b></li><li><b>Forecast the rebound</b></li><li><b>Pick the next test</b></li></ol>`;
@@ -2079,7 +2097,9 @@ function renderGlance() {
   const nx = p ? (epa ? `analyse the <b>day-${p.day}</b> extraction` : `flush on <b>day ${p.t_start}</b>, ${TAU_LABEL(p.tau)} stagnation`) : (noRoom ? "no test fits before the forecast day" : "no test adds information");
   const src = epa ? "real EPA lab data" : S.mode === "custom" ? (S.custom.sample ? "the sample case" : "your measurements") : "a simulated site";
   const dbg = r.debug_timing ? `<p class="debug-timing" id="debug-timing">${esc(r.debug_timing)}</p>` : "";
-  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>${dbg}`;
+  const cmpText = compareLastSavedLine(r);
+  const cmp = cmpText ? `<p class="run-compare" id="run-compare">${esc(cmpText)}</p>` : "";
+  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>${cmp}${dbg}`;
   resultChart?.refresh();
 }
 function renderCh4() {
@@ -2726,7 +2746,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     C.budget = String(inp.budget); C.objective = inp.objective; C.threshold = String(inp.threshold);
     C.flushLogOk = !!opt.flush_log_confirmed; C.wallUnc = !!opt.wall_uncertain; C.sigmaEst = !!opt.adaptive_sigma;
     C.largeEns = !!opt.large_ensemble; C.flowUnc = !!opt.flow_uncertain; C.flowRamp = !!opt.flow_ramp;
-    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = fromLastRun ? !!c.sample : false;
+    C.res = c.results; C.stale = false; C.err = null; C.notes = []; C.sample = fromLastRun ? !!c.sample : false; C.example = false;
     C.dataFile = fromLastRun && c.data_file ? String(c.data_file) : null; C.wallCheckSeq = (C.wallCheckSeq || 0) + 1;
   }
   S.caseBuild = { saved: c.saved_build || null, note: c.build_note || null };
