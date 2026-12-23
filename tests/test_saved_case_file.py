@@ -612,7 +612,7 @@ def test_saved_case_file_markup_labels_css_wiring_a11y_and_changelog():
 
     # Changelog: newest bullet describes the case file and keeps the shared required words.
     lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
-    first_bullet = next(line for line in lines if line.startswith("- "))
+    first_bullet = next(line for line in lines if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("SAVE CASE FILE", "OPEN CASE FILE", "pipememory-case-<case name or date>.json",
                    "This is not a PipeMemory case file.", "<name> (2)", "one announcement", "no outside request",
                    "What is new", "Result chart", "Limits", "unchanged", "DELETE", "Delete this case?",

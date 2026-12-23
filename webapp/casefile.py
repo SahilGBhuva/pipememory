@@ -382,7 +382,7 @@ def parse_case_text(text: str) -> dict:
     fv = data.get("format_version")
     if isinstance(fv, bool) or not isinstance(fv, int) or fv != CASE_FORMAT_VERSION:
         _fail(f"Field format_version must be {CASE_FORMAT_VERSION}; got {_show(fv)}.")
-    version = _text(data, "version", "version", "text, for example 0.1", max_len=40)
+    version = _text(data, "version", "version", "text, for example 0.2", max_len=40)
     build = _text(data, "build", "build", "1 to 64 letters, numbers, dots or hyphens", max_len=64)
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", build):
         _fail(f"Field build must be 1 to 64 letters, numbers, dots or hyphens; got {_show(build)}.")

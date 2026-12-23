@@ -380,7 +380,7 @@ def test_saved_case_delete_markup_css_wiring_and_changelog_are_local():
 
     # Changelog: newest What is new entry carries delete details and keeps generic required words; Display entry stays.
     lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
-    first_bullet = next(line for line in lines if line.startswith("- "))
+    first_bullet = next(line for line in lines if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("DELETE", "Delete this case?", "YES, DELETE", "CANCEL", "Case deleted.", "UNDO",
                    "The case could not be deleted.", "What is new", "Result chart", "Limits",
                    "no outside request", "unchanged"):

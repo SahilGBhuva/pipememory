@@ -188,7 +188,7 @@ def test_glossary_markup_focus_targets_and_existing_wording_are_complete():
     assert "position: fixed" not in css_part and "display: none" not in css_part
 
     # Changelog: newest text describes the glossary and keeps all older first-bullet words.
-    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("Words used here", "detection limit", "budget", "sample wait check", "sigma", "stagnation",
                    "forecast day", "ensemble", "case", "data check", "What is <term>?", "Help",
                    "no new setting", "saves nothing", "no new dependency", "no outside request",

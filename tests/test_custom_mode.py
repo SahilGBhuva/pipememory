@@ -1675,7 +1675,7 @@ def test_print_report_custom_matches_screen_answer_and_order(client):
              "Full warning list", "Model limits"]
     pos = [text.index(h) for h in heads]
     assert pos == sorted(pos)
-    assert text.index("PIPEMEMORY version 0.1") > pos[-1]
+    assert text.index(f"PIPEMEMORY version {S.APP_VERSION}") > pos[-1]
     assert "Made with build abc1234" in text
     assert "Generated 2026-12-20" in text
     # Entered pipe, rows, detection limits and options.

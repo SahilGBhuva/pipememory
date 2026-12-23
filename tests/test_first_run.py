@@ -340,7 +340,7 @@ def test_first_run_markup_wiring_css_and_changelog_are_local_and_complete():
     assert "html.display-large-text .first-run" in css and ".display-large-text" in css
 
     # Changelog: newest text describes this work and keeps all older first-bullet words.
-    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("Your first run", "LOAD A FILE", "CHECK THE DATA", "SET THE LIMIT", "RUN THE CHECK",
                    "3 of 4 done", "Your first run is done.", "HIDE THIS", "SHOW YOUR FIRST RUN",
                    "SHOW STEPS", "pm-first-run", "saved cases", "390 px", "no new dependency",

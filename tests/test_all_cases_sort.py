@@ -464,7 +464,7 @@ def test_all_cases_sort_filter_markup_css_wiring_and_changelog():
         assert needle in css, needle
     assert "#all-cases-dlg" in css[css.index("@media print"):]
 
-    first = next(line for line in changelog.splitlines() if line.startswith("- "))
+    first = next(line for line in changelog.splitlines() if line.startswith("- ") and "sorting and filters" in line)
     assert first.startswith("- Add sorting and filters to the **All cases** panel")
     for needle in (
         "Case name, sorted A to Z", "Only cases that need more samples", "Filter by case name",

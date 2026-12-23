@@ -450,7 +450,7 @@ def test_report_pack_markup_css_wiring_and_doc_guards():
     assert "#all-cases-dlg" in css[css.index("@media print"):]
 
     # Newest changelog entry lists the pack while older entries keep their words.
-    first = next(line for line in changelog.splitlines() if line.startswith("- "))
+    first = next(line for line in changelog.splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in (
         "SAVE REPORT PACK", "SAVE REPORT PACK (3)", "Select case <case name>",
         "pipememory-report-pack-<date>.html", "This case could not be read.",

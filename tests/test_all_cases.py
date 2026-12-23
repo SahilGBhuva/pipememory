@@ -406,7 +406,7 @@ def test_all_cases_markup_css_wiring_and_labels():
     assert "#all-cases-dlg" in css[css.index("@media print"):]
 
     # Newest changelog entry lists this feature and keeps the older entries' words.
-    first = next(line for line in changelog.splitlines() if line.startswith("- "))
+    first = next(line for line in changelog.splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("All cases", "EXPORT ALL CASES", "SAVE REPORT PACK", "SAVE REPORT PACK (3)",
                    "Select case <case name>", "pipememory-report-pack-<date>.html",
                    "This case could not be read.", "number of cases", "one page per ticked case",

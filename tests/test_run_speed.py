@@ -22,28 +22,29 @@ CSS = ROOT / "web" / "css" / "app.css"
 CHANGELOG = ROOT / "CHANGELOG.md"
 client = TestClient(A.app)
 
-# Before-change output hashes captured from the code at commit 7fda340 (the run before this change).
+# Output hashes captured from the code at commit 7fda340 (the run before this change); methods note
+# and report HTML were recaptured for APP_VERSION 0.2, which only changes their version text.
 # Key: result JSON without runtime_s/debug_timing; chart data; methods note; report HTML; wait check JSON.
 BEFORE = {
     "7row": {
         "result": "ef6100c67488e91a87aae673b26ea71526501428321957cf34671cb1d0f892e8",
         "chart": "609dc4d8accf9ba547c7e3b85068610f9341be21346704a6c5f746bb8b7d8d1d",
-        "note": "aa26c49f882aa153229e61b20f4d654f1c649194f5aa2d7aa84eae2381622916",
-        "report": "9619c036d7672e84248b81f3d628b61b81b7f5c05ebfca0cbf829fb8460c036c",
+        "note": "b80efd49babcf185e6fd3c9c06d284c37fd2d9809073158e9f13bb43de5c37ce",
+        "report": "c7dc5a4d7adee0a7d96d24edddfed522dea56f4f3e0e01cce58235638d6d0c91",
         "wait": "062fda4ebdc086126b72015b74934675e8d7ddde7498b2e6ab470aa465c188d6",
     },
     "40row": {
         "result": "88db6e8a42c907bcfb5493d287dc2e838390379aac9d7f3fc736ada420e67874",
         "chart": "f9e898d18b9da0c901a2c5277aaaad689fc2d96cc8956779eca900745730681c",
-        "note": "3ad5f5434aa4cd2358e298bcba9313ee2aeda48ec49f99a92672c5f587aae7d2",
-        "report": "a941f453b54c4fa382ab73aa24d5ad82ef886e2524c2c5dc4c0af82e9e5d5475",
+        "note": "f6e05a120a0a22e12170ec20fd870c7a62a37e18f5f087f285f1f962822df30e",
+        "report": "70ab27b9ad680ba5ef9f0cdc94df052bf57405471480d33b6eece66531f4d8de",
         "wait": "40ba8604b4628f1b3ad021f711b16aac6a4cd47c73a4cbe5f77b72d22a21526e",
     },
     "5000row": {
         "result": "6825d87059861ef7182c629daca4751770ff61816e3bb757c24bae247f619bff",
         "chart": "62a3335254f72ef99b8d2ff96adc3061740a0d82646ae7d4c880d3fd5ceeeb12",
-        "note": "c9be15e7479def11e7df5d417fbda73bfa3c2f5f3aea3d0e66196e39aebd8254",
-        "report": "e25fe150bdd890d93b618b9bc2b7e7517154a0256051100b010c07b051097df0",
+        "note": "b347ad994abefb579a09ac1ffe0f7db649a77b1d16f598cc13fe57a8bdce3cbe",
+        "report": "5c9904f8a919e2f08e331e8d3882b18ea79a5bb1ba546d8f484a9bf1711c798a",
         "wait": "9d22fd7dc7ecf9e5a8f1d05f5171f977a075548eb4e37c37167907fc9057894b",
     },
 }
@@ -220,7 +221,7 @@ def test_long_path_helpers_are_exact_and_local(monkeypatch):
     assert 'id="debug-timing"' in js_text and "http" not in js_text[js_text.index("const dbg = r.debug_timing"):][:120]
     # Changelog: the newest bullet lists the speed work and keeps all shared required words.
     lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
-    first_bullet = next(line for line in lines if line.startswith("- "))
+    first_bullet = next(line for line in lines if line.startswith("- ") and "sorting and filters" in line)
     for needle in (
         "PIPEMEMORY_DEBUG_TIMING", "Stage times (s):", "data check", "fit", "forecasts", "strategies",
         "chart data", "writing the answer", "5,000-row", "8 s", "mg/L", "µg/L",

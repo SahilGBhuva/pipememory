@@ -210,6 +210,7 @@ DOC_FILES_WITHOUT_COUNTS = (
     "README.md",
     "lab_kit/INSTALL.md",
     "docs/QUICK-GUIDE.md",
+    "docs/Using PipeMemory.md",
     "CLAUDE.md",
     "PROGRESS.md",
     "results/summary.md",
@@ -236,3 +237,68 @@ def test_docs_have_no_hard_test_count_or_sha():
                 if match:
                     bad.append(f"{rel}:{line_no} ({label}: {match.group(0)!r})")
     assert not bad, "Hard number in docs: " + "; ".join(bad)
+
+
+def test_app_version_is_one_place_and_current(client):
+    from webapp import service as S
+
+    assert S.APP_VERSION == "0.2"
+    assignments = []
+    for path in [ROOT / "app.py", *sorted((ROOT / "webapp").glob("*.py"))]:
+        for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.match(r"^APP_VERSION\s*=", line):
+                assignments.append((path.relative_to(ROOT).as_posix(), line_no))
+    assert len(assignments) == 1 and assignments[0][0] == "webapp/service.py", assignments
+    for path in sorted((WEB / "js").glob("*.js")):
+        assert not re.search(r"\bAPP_VERSION\s*=", path.read_text(encoding="utf-8")), path
+
+    assert client.get("/api/meta").json()["version"] == "0.2"
+    check = client.get("/api/selfcheck").json()
+    assert check["version"] == "0.2"
+    assert "version 0.2" in check["fail_message"]
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "PIPEMEMORY version 0.2" in readme and "version 0.1" not in readme
+
+
+def test_using_pipe_memory_doc_is_linked_from_readme_and_help(client):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docs/Using PipeMemory.md" in readme
+    assert "docs/Using%20PipeMemory.md" in readme
+    help_match = re.search(r'<dialog[^>]*id="help-dlg".*?</dialog>', client.get("/app").text, re.S)
+    assert help_match, "Help panel is missing"
+    help_html = help_match.group(0)
+    assert 'id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md"' in help_html
+    assert ">Using PipeMemory</a>" in help_html
+    doc_path = ROOT / "docs" / "Using PipeMemory.md"
+    doc = doc_path.read_text(encoding="utf-8")
+    for heading in ("## Field table", "## Limits and units", "## Sample wait check",
+                    "## Cases, case files and saved cases", "## All cases table", "## Report pack",
+                    "## Data check, warnings and problems at a glance", "## Display options",
+                    "## What the tool cannot do"):
+        assert heading in doc, heading
+    response = client.get("/docs/Using%20PipeMemory.md")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == doc
+    assert not re.search(r"https?://", help_html)
+
+
+def test_every_picture_named_in_docs_exists():
+    checked = 0
+    md_files = []
+    for path in sorted(ROOT.rglob("*.md")):
+        if any(part in (".git", ".venv", "node_modules", ".pytest_cache") for part in path.parts):
+            continue
+        md_files.append(path)
+    for md in md_files:
+        text = md.read_text(encoding="utf-8")
+        for _alt, target in re.findall(r"!\[([^\]]*)\]\(([^)\s]+)", text):
+            assert not target.startswith(("http://", "https://", "//")), (md, target)
+            picture = (md.parent / target).resolve()
+            assert picture.is_file() and picture.stat().st_size > 0, f"{md}: missing picture {target}"
+            checked += 1
+    assert checked >= 5, checked
+    html = (WEB / "app.html").read_text(encoding="utf-8")
+    for src in re.findall(r'<img[^>]+src="([^"]+)"', html):
+        assert not src.startswith(("http://", "https://", "//")), src
+        assert (WEB / src.lstrip("/")).is_file(), src

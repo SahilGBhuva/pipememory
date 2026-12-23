@@ -29,7 +29,28 @@ Pull request #14 adds this guide. If that pull request is not merged yet, clone 
 Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.
 
-## First answer
+## Start here
+
+PIPEMEMORY is decision support for benzene in polyethylene water pipes after a wildfire. It fits possible contamination histories to lab results, gives a simulated 90% range for the first-draw benzene on a chosen day, and ranks the next stagnation tests. All forecasts, histories and plans are simulated model output, not measurements. It does not certify water as safe.
+
+**First answer in five steps**
+
+1. Open `http://localhost:8010/app` and choose **Field scenario**.
+2. In **Your first run**, press **TRY AN EXAMPLE**. It loads 40 made-up rows and shows `This is example data. It is not your own data.` beside **LOAD YOUR OWN FILE**. For real data, press **LOAD A FILE** instead.
+3. Check **Data check**, **Data warnings** and, when shown, **Data problems**. Use **FIX THIS ROW** to correct a row in a small file.
+4. Check the **Detection limits** panel and its **Unit** select (`µg/L` or `mg/L`), then press **Recompute**.
+5. Read the answer: day-300 forecast **0.027–0.288 µg/L** (90% interval, simulated) and next test **flush on day 294, 3 d stagnation**. The **Sample wait check** and **Methods note** sit below step 3.
+
+**The four main panels**
+
+- **EPA lab evidence** — real public EPA lab measurements, with **Explore the EPA example** and the 7-step guided demo.
+- **Field scenario** — the Field table, **Your first run**, **Data check**, **Data warnings**, **Data problems**, **Detection limits**, **Sample wait check** and **Recompute**.
+- **Custom investigation** — your pipe and lab rows, the five option switches, **Try a sample case**, **Load an example** and **Run analysis**.
+- **All cases** — the saved cases table with sort, filter, **EXPORT ALL CASES** and **SAVE REPORT PACK**. Open it from **All cases** in the **Import cases** panel.
+
+**Help** opens the quick guide, the **Words used here** glossary and the `?` links beside Field labels. The full guide with the Field table, limits, cases, report pack, data problems, display options and what the tool cannot do is [Using PipeMemory](docs/Using%20PipeMemory.md) (`docs/Using PipeMemory.md`).
+
+## EPA lab example
 
 The app opens in **EPA lab evidence** mode with real public EPA lab measurements.
 On your first visit a welcome panel appears. Click **Explore the EPA example**.
@@ -41,8 +62,13 @@ The model sees the first four measured days only (days 0, 1, 2, 3). The later da
 Use **Take the guided demo · 7 steps** for a guided tour of the same example.
 The landing page is at `http://localhost:8010/`.
 
+## Run speed
+
 On a normal laptop, a new forecast takes about 1 second (0.7 to 1.1 seconds), and a repeated warm forecast takes 0.03 to 0.8 seconds.
-For comparison, the footer has an off-by-default **Use old slow path (comparison only)** switch that runs the old slow code. The measurements and profile are in [`results/forecast_timing.md`](results/forecast_timing.md).
+A 5,000-row Field run takes about 2.7–3.0 seconds direct, down from 7.9–9.7 seconds before the speed fix. A 5,000-row sample wait check takes about 1.6–2.0 seconds direct, down from 3.5–4.9 seconds. The browser check measured 2.7–6.1 seconds for the 5,000-row Field run at 1280 px, under the 8 s target on that machine.
+When a run or a wait check takes more than 1 second, a working line counts real seconds (`Working. 3 s.`) with a **CANCEL** button. **CANCEL** stops that run, hides the working line and leaves the old result, chart, methods note and last run as they were.
+Start the server with `PIPEMEMORY_DEBUG_TIMING=1` to add one result line: `Stage times (s): data check ...; fit ...; forecasts ...; strategies ...; chart data ...; writing the answer ...; total ...`. It is off unless the variable is `1`, `true`, `yes` or `on`.
+For comparison, the footer has an off-by-default **Use old slow path (comparison only)** switch that runs the old slow code. The measurements and profile are in [`results/forecast_timing.md`](results/forecast_timing.md) and [`reports/run_speed.md`](reports/run_speed.md).
 
 ## Check this copy
 
@@ -51,8 +77,8 @@ It runs four fixed cases: the EPA Fig2b example, the Custom example, and two pla
 Each line shows the answer, the reference stored in this copy, the expected range, PASS or FAIL, and the gap in percent.
 The two published examples use a 5% expected range around the reference; the plain finite-difference cases use 1%.
 A short line at the top says: `A check passes when the answer is inside the expected range for this copy.`
-The footer shows the version and the short build commit, in the form `PIPEMEMORY version 0.1 · build <short commit>`.
-If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.1, build <short commit>, and a screenshot of this page.`
+The footer shows the version and the short build commit, in the form `PIPEMEMORY version 0.2 · build <short commit>`.
+If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.2, build <short commit>, and a screenshot of this page.`
 The build commit is read from `PIPEMEMORY_COMMIT` (or `VERCEL_GIT_COMMIT_SHA`) when set, then from `git rev-parse --short=7 HEAD`, and is `unknown` if neither is present.
 The page does not use or change your data, and it does not change the page address.
 The header link opens it in a new tab, so your own data and the app address stay as they are.
@@ -147,6 +173,10 @@ An opened case file prints the same report; the footer names the build that made
 It works in EPA, Field and Custom modes; the Export plan Markdown remains available separately.
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
+The **Methods note** section under step 3 builds one plain paragraph for a lab notebook. It starts with `PIPEMEMORY version 0.2.` and gives the data source and file name (if any), number of points, Field rows read and used, sample wait, Field detection limit (with unit when entered in mg/L), forecast day, options on or blocked, top warnings, and the simulated forecast range. It makes no claim about water or health. **Copy note** copies the paragraph and changes to **COPIED**; if the browser blocks copy, a read-only box holds the text selected. The same paragraph appears under **Methods note** in the print report and saved report file.
+
+**SAVE REPORT FILE** sits beside **Print report** on a finished run. It downloads the same one-page report as one self-contained HTML file named `pipememory-report-<case name or date>.html`, with no script and no outside request. The **Report** button in the header and **Print report** still open the browser print view.
+
 These rows are placeholders, not real data.
 The app sends your entries to the local server only to compute the result. It does not store them.
 
@@ -154,10 +184,48 @@ To hand a case to another lab, click **Save case** in the header, choose a clear
 
 ## Field scenario
 
+Choose **Field scenario** at the top. Chapter 02 holds the **Your first run** guide, **Load field data file**, **Detection limits**, **Data check**, **Data warnings**, **Data problems** and the Field table. The finished answer and the **Sample wait check** and **Methods note** sections are in chapter 03.
+
+**Your first run.** This panel has four steps: **Load a data file**, **Check the data**, **Set the detection limit** and **Run the check**. Its buttons **LOAD A FILE**, **CHECK THE DATA**, **SET THE LIMIT** and **RUN THE CHECK** only move focus to the matching control; they never tick a step or start a run. Step 1 has **TRY AN EXAMPLE** first and **LOAD A FILE** second. A count line shows `N of 4 done`; when all four are done the panel says `Your first run is done.` and shows **HIDE THIS**. Hiding stores a choice for this guide only, under its own local key. **RESET DISPLAY** does not bring it back; **SHOW YOUR FIRST RUN** in **Help** does, and closes Help first. A user with saved cases sees the panel hidden at first. At 390 px it collapses to **SHOW STEPS** and **HIDE STEPS**.
+
+**TRY AN EXAMPLE.** The example button loads the built-in teaching file `Example data (40 made-up rows)` with forecast day 300. A notice above the Field table says `This is example data. It is not your own data.` beside **LOAD YOUR OWN FILE**. While the example or its result is in use, **Save case** and **SAVE REPORT PACK** are off and give a screen-reader reason. **Recompute** gives day-300 forecast `0.027–0.288 µg/L` (90% interval, simulated) and next test `flush on day 294, 3 d stagnation`. Loading a real file replaces the example; reload starts again with the usual default row.
+
+**Field data file.** **Load a data file** accepts CSV or TXT. Required columns are a day column (`day`, `sample_day`, `flush_day` and related names) and a value column in µg/L (`value`, `result`, `benzene_ug_l` and related names); optional columns are `stagnation_hours` (default 72) and `detection_limit` (default 0.5 µg/L). `#` comment lines are ignored. A Field file can be up to 900 kB and the tool reads the first 5,000 rows. A longer file is accepted with `This file is long. The tool reads the first 5,000 rows.` Files with more than 200 rows show all rows read-only; 200 rows or fewer stay editable.
+
+**Data check.** A chosen file shows a read-only **Data check** block: the file name, `Rows read: N · First day: X · Last day: Y`, the read time (`Read N rows in X s.`), `Data looks ready.` or `This file cannot be used.` with the reason, and a table of the first 5 rows under `day` and `value (µg/L)`. **Data warnings** is a separate plain list with a count line such as `4 data warnings`. It flags fewer than 6 points, a gap over 60 days, a day listed twice, a value of zero or below zero, every value the same, and a first day after a last day. Warnings never stop a run.
+
+**Data problems.** When a chosen file has unusable rows, a **Data problems** panel opens under the Field table. Its headings are **Row**, **Time**, **Value** and **What is wrong**. The problem words are `Empty cell.`, `Time is not a number.`, `Value is not a number.`, `Negative value.`, `Time is not later than the one above.` and `File is too short to use.` The count says `1 row needs a fix.` or `N rows need a fix.` For small files each row has **FIX THIS ROW**, which puts focus on that row's value box. For long files the panel shows `Long files are read-only. To fix a value, use a smaller file.` The table shows at most 200 problem rows and says `Showing the first 200 of N problem rows.` above that. **EXPORT PROBLEM ROWS** downloads `pipememory-problems-<date>.csv` with every problem row, including rows beyond the first 200. Data problems never block a run.
+
+**Detection limits and units.** The **Detection limits** panel above the Field table shows the current limit in the chosen unit, such as `0.5 µg/L on all 7 rows`. Its **Unit** select has `µg/L` (default) and `mg/L`, and the note says `Data is in µg/L. The limit can be entered in mg/L.` Values in the `µg/L` column, chart, Data check, warnings, report and methods note stay in µg/L and are never converted. The limit is converted at `1 mg/L = 1000 µg/L`. The accepted range is `1e-6` to `1.79e6 µg/L`, or `1e-9` to `1790 mg/L`. A bad limit keeps the old value and shows the reason. The chosen unit is kept in the case file, methods note, print report and saved report file.
+
+**Field table.** Columns are **flush day**, **stagnation**, **sampled**, **µg/L**, **DL** and **source**. Stagnation choices are 8 h, 1 d, 2 d and 3 d. Leave a value blank or enter `ND` for a non-detect; it is censored below the detection limit, not zero. **+ Add measurement** adds a row; **Reset to simulated defaults** restores the synthetic start. On an editable row, click the value or press Enter to change it. Saving a value edit shows `Row changed.` and adding a row shows `Row added.`, each with **UNDO** for 10 seconds; both clear the old result until **Recompute**. The **source** column shows `simulated` or `user` (and `example` for the teaching rows). Tick **Every flush since day 0 is entered above, including flushes that were not sampled** before a real run; without it the app shows `Flush log not confirmed: forecasts are provisional.`
+
 Field scenario also has **How long the water stands before you take the sample** in step 02.
 It is a whole number of hours from 1 to 2000 (default 72), starting on day 57.
-The same rule applies: waits above 168 hours show the short warning.
+Waits above 168 hours show the short warning.
 EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the paper.
+
+## Case files, saved cases and All cases
+
+**Save case** in the header asks for a file name and note, downloads one plain-text `.json` file (default name `pipememory-field-case.json` or the matching scenario name), and adds the case to **Saved cases on this device** in local storage. **Open case** in the header picks a saved case file and reruns it. The other lab opens the same file the same way. A matching rerun has no build line; a difference over 0.1% in any quantile, `p_exceed` or plan row shows one line naming both builds and the largest difference. A damaged or out-of-range file is refused before the page changes, with the bad field and its allowed range, and shows no build line.
+
+Saved cases are listed in the **Import cases** panel: choose a CSV written by **Export all cases** to open it, then see **Saved cases on this device**. There you can search by case name or note, edit a note, delete with **Delete this case?** / **YES, DELETE** and **UNDO**, and use **SAVE CASE FILE** to download `pipememory-case-<case name or date>.json` or **OPEN CASE FILE** to add a `.json` case file to the saved list without changing the current result. A name already in the list gets ` (2)`. Opening a case from that list reruns it.
+
+**All cases** opens the table of every saved case on this device, newest first. The columns are **Case name**, **Date saved**, **Rows**, **Detection limit**, **Wait check** and **Data check**. Press a column heading to sort by it; press it again to flip the direction. A missing `-` stays at the bottom. A **Filter by case name** box and **Only cases that need more samples** tick box work together. The count line reads `Showing X of Y cases.` and adds hidden ticks, for example `8 ticked.` With no saved cases it says `No saved cases yet.`; no filter match says `No case matches that.` Click a row or case name to open that case. **EXPORT ALL CASES** saves `pipememory-all-cases-<date>.csv` with the six columns plus the full **Note**, in shown order. **SAVE REPORT PACK (N)** saves `pipememory-report-pack-<date>.html` for the ticked shown cases: a cover page with the date, case count and table, then one page per ticked case with that case's single report text. The pack has no script and makes no outside request. An unreadable case page says `This case could not be read.` **SAVE REPORT PACK** is off while example data is loaded.
+
+**Run all saved cases** in the header checks and reruns up to 20 saved `.json` files with the normal calculation and shows one table row per case. **Import cases** reads a CSV written by **Export all cases** back into the saved list and skips invalid rows with the reason.
+
+## Display options
+
+At the top of chapter 01, **Display** has two checkboxes, **LARGER TEXT** and **HIGH CONTRAST**, both off by default, and a **RESET DISPLAY** button.
+**LARGER TEXT** makes screen text about 25% larger; **HIGH CONTRAST** uses a white background, black ink, dark accents and solid focus outlines.
+Both choices are remembered on this device. **RESET DISPLAY** turns both off and announces once.
+These options change the screen only. The print report, saved report file, report pack, methods note and results keep their usual layout and numbers, and the Display section is hidden in print. **RESET DISPLAY** does not change **Your first run** or the Result chart toggle.
+
+## Help and glossary
+
+**Help** in the header opens **PIPEMEMORY quick guide** with the 10-step Custom walkthrough and four local pictures. The Help header also has **Check this copy**, **What is new**, **Limits**, **SHOW YOUR FIRST RUN** and **Close**. The body has **Try a sample case**, a link to [Using PipeMemory](docs/Using%20PipeMemory.md), and **Words used here** with nine terms: detection limit, budget, sample wait check, sigma, stagnation, forecast day, ensemble, case and data check. The `?` links beside the Field table and **Detection limits** labels open Help at the matching word; each has a screen-reader name `What is <term>?`.
+The **Limits** panel holds fixed words under **What the tool does**, **What it assumes**, **What it cannot tell you** and **When to look again**, with no case data. **What is new** shows the first section of `CHANGELOG.md`. All of Help, its pictures and the guide link work offline with no outside request.
 
 ## What the answer numbers mean
 
@@ -184,6 +252,11 @@ EPA lab evidence stays on its day-27 extraction (3-day stagnation), fixed by the
   Every history, forecast and plan computed from them is **simulated model output**.
 
 ## Sample wait check
+
+After a finished Field or Custom run, the **Sample wait check** section below step 3 reruns the same case at its own wait, then +24, +72 and +168 hours, and at the 2000-hour cap. Every wait stops at 2000 hours. The table has the headings **Sample wait (hours)**, **Day forecast range** and **Change from own wait (low / high)**, and marks the case's own wait row. The help line says a shift under 0.05 µg/L at both ends makes no real difference to these numbers. **Download table (CSV)** saves `pipememory_sample_wait_check.csv` with the same rows.
+The check does not change the main forecast. A 5,000-row Field check uses the first 5,000 rows and says so; its working line appears after 1 second with **CANCEL**. EPA lab evidence has no Sample wait check section.
+
+## Sample wait check validation
 
 Plain finite-difference answer (N=80, dt=0.00125 days) against the app with lab budget 0 and the default seed (seed 0).
 Values are in µg/L, except the short-exposure exposure time is 5 days instead of 21 days.
@@ -288,7 +361,7 @@ Final matrix numbers are in [`results/summary_matrix.json`](results/summary_matr
   The app physics at the true values matched the plain finite-difference answer within 0.30% at every wait (0.03% at 2000 hours).
   One-change tests of the time step, wall boundary/grid, outside boundary, sample mixing and decay did not produce the seed 0 low middle; the full suspect tables are in [`results/long_wait_median_study.md`](results/long_wait_median_study.md).
   The off-by-default **Use a larger history ensemble** option moves seed 0 closer to the plain answer at every wait (thin wall 2000 hours: 0.918 to 1.127 µg/L, plain 1.121).
-  Waits above 168 hours show the short warning. The full table with the long-stagnation case is in **Sample wait check** above.
+  Waits above 168 hours show the short warning. The full table with the long-stagnation case is in **Sample wait check validation** above.
 - **This is not a safety determination.**
   PIPEMEMORY does not certify water as safe, recommend lifting advisories, or replace required regulatory sampling.
   A non-detect is not proof of absence.

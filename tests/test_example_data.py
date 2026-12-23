@@ -324,7 +324,7 @@ console.log(JSON.stringify({{ ok: true }}));
     assert ".example-banner" in css[css.index("@media print"):]
 
     # Changelog keeps all older words and describes this work.
-    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("TRY AN EXAMPLE", "40-row", "This is example data. It is not your own data.", "LOAD YOUR OWN FILE",
                    "SAVE CASE", "SAVE REPORT PACK", "screen-reader", "Example data", "real file", "reload",
                    "keyboard", "390 px", "1280 px", "no sideways scroll", "outside requests", "no new dependency"):

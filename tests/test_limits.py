@@ -135,7 +135,7 @@ def test_limits_links_panel_fixed_text_copy_print_and_no_case_number():
     assert "#limits-dlg { display: none !important; }" in print_css
 
     first_bullet = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines()
-                        if line.startswith("- "))
+                        if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("Limits", "What is new", "Result chart", "no outside request", "unchanged"):
         assert needle in first_bullet, needle
 

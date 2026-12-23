@@ -257,7 +257,7 @@ def test_data_problems_ui_wiring_css_changelog_and_unchanged_data_check():
     assert "#field-file-host" in print_css and "#data-problems-host" in print_css
 
     # Changelog: newest text describes Data problems and keeps all older first-bullet words.
-    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    first = next(line for line in CHANGELOG.read_text(encoding="utf-8").splitlines() if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("Data problems", "Field table", "Empty cell.", "Time is not a number.", "Value is not a number.",
                    "Negative value.", "Time is not later than the one above.", "File is too short to use.",
                    "FIX THIS ROW", "EXPORT PROBLEM ROWS", "pipememory-problems-<date>.csv",

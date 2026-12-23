@@ -274,7 +274,7 @@ The scratch copy was removed after the test; no GitHub merge or base-branch push
 The changed checkbox is **Estimate the lab noise level from my results**. I opened Custom investigation in a
 browser at 500 px width and read the full expanded text (screenshot below; checkbox off by default).
 
-![Changed checkbox text](screenshots/custom-sigma-checkbox.png)
+![Changed checkbox text](../screenshots/custom-sigma-checkbox.png)
 
 The words are clear: the text first explains what leave-one-out means in plain words ("compare each detected
 result with a fit that leaves that result out"), then names it, states the time cost (64 ms vs 59 ms in the

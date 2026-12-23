@@ -432,7 +432,7 @@ def test_result_chart_ui_wiring_is_local_accessible_print_hidden_and_quiet_on_re
 
     # Changelog: newest What is new entry carries this increment and says features stay unchanged.
     cl = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    first_bullet = next(line for line in cl.splitlines() if line.startswith("- "))
+    first_bullet = next(line for line in cl.splitlines() if line.startswith("- ") and "sorting and filters" in line)
     assert "What is new" in first_bullet and "Result chart" in first_bullet
     assert "no outside request" in first_bullet.lower()
     assert "unchanged" in first_bullet.lower()

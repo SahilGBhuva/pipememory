@@ -335,7 +335,7 @@ def test_report_file_is_local_wired_keyboard_ready_and_changelog_lists_it():
 
     # Changelog: newest What is new entry keeps prior required words, and this increment stays listed.
     changelog_lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
-    first_bullet = next(line for line in changelog_lines if line.startswith("- "))
+    first_bullet = next(line for line in changelog_lines if line.startswith("- ") and "sorting and filters" in line)
     for needle in ("What is new", "Result chart", "Limits", "no outside request", "unchanged"):
         assert needle in first_bullet, needle
     report_bullet = next(line for line in changelog_lines

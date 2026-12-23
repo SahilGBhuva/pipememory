@@ -606,4 +606,10 @@ def selfcheck_page():
     return FileResponse(WEB / "selfcheck.html")
 
 
+@app.get("/docs/Using PipeMemory.md")
+def using_pipe_memory_doc():
+    """Serve the plain-text guide linked from README and Help, with no outside request."""
+    return PlainTextResponse((ROOT / "docs" / "Using PipeMemory.md").read_text(encoding="utf-8"))
+
+
 app.mount("/", StaticFiles(directory=WEB), name="web")
