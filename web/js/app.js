@@ -9,8 +9,9 @@ import { CHECK_CASE_URL, wireCheckCopy } from "./check_copy.js";
 import { SAMPLE_RESET_TEXT, resetCustomFields, sampleNoteHtml, shouldSaveSetup, startSampleCase } from "./sample_case.js";
 import { nextLiveLine, runFinishedLine } from "./a11y.js";
 import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
-import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
+import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, CASE_FILE_NO_TEXT, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
+import { wireAllCases } from "./cases_all.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 import { FIELD_FILE_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, VALUE_CHANGED_ANNOUNCE, VALUE_UNDONE_ANNOUNCE, ROW_TIME_READONLY_LINE, addRowRefusal, validateAddRow, validateRowValue, dataCheckAfterAdd, dataCheckAfterValueChange, applyEditedValue, restoreEditedRow, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
@@ -55,6 +56,7 @@ let resultChart = null;
 let reportFile = null;
 let displayOptions = null;
 let importCases = null;
+let allCases = null;
 const RESTORED_RESULTS = new WeakSet(); // finished results restored from the last-run record
 
 // ------------------------------------------------------------------ utils
@@ -2524,6 +2526,27 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
   await saveLastRunIfFinished(seq, sc, c.results);
   return true;
 }
+// Open a saved case from the All cases table through the normal Open case path.
+async function openStoredCase(record) {
+  if (importCases && typeof importCases.close === "function") importCases.close();
+  const text = typeof record?.case_text === "string" ? record.case_text : "";
+  if (!text.trim()) {
+    announce(CASE_FILE_NO_TEXT);
+    toast(CASE_FILE_NO_TEXT, true);
+    return false;
+  }
+  try {
+    const c = await api("/api/case/open", { text });
+    c.file_name = String(record?.case_name ?? "").trim() || "case file";
+    return await applyOpenedCase(c);
+  } catch (error) {
+    const line = "Case failed to open: " + (error && error.message ? error.message : "unknown error");
+    announce(line);
+    toast(line, true);
+    return false;
+  }
+}
+
 function casesExportLine(exported, skipped) {
   return `${exported} case${exported === 1 ? "" : "s"} exported, ${skipped} skipped`;
 }
@@ -2606,6 +2629,18 @@ importCases = wireImportCases({
     return res.json();
   },
   saveFile: (text, filename) => download(new Blob([text], { type: "application/json" }), filename),
+});
+
+// All cases: one table of every saved case on this device, with a row click to open
+// that case and one CSV export with the same columns plus the full note column.
+allCases = wireAllCases({
+  dialog: $("#all-cases-dlg"), tbody: $("#all-cases-rows"), emptyNote: $("#all-cases-empty"),
+  exportButton: $("#all-cases-export"), openButton: $("#btn-all-cases"), closeButton: $("#all-cases-close"),
+  getCases: () => (importCases ? importCases.saved() : readSavedCases(customSetupStorage())),
+  onOpen: (record) => openStoredCase(record),
+  announce,
+  notify: (line, isError) => toast(line, isError),
+  saveCsv: (csv, filename) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename),
 });
 
 // Run all saved cases: choose saved .json case files, rerun each with the normal calculation,
