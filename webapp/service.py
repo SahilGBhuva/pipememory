@@ -720,7 +720,7 @@ def field_default_observations(geom: str = FIELD_GEOMETRY):
 
 
 def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor: float = 1.0,
-                     require_dl: bool = False, max_rows: int = 40):
+                     require_dl: bool = False, max_rows: int = 40, dl_multiplier: float = 1.0):
     """Validate measurements. `factor` converts entered values and detection limits to ug/L (1 for ug/L,
     1000 for mg/L). With require_dl, every sampled row must state its own detection limit (custom mode)."""
     obs = []
@@ -758,7 +758,7 @@ def _parse_field_obs(observations, qoi_start: float = FIELD_QOI.t_start, factor:
         if not math.isfinite(dl) or dl <= 0:
             raise ValueError(f"Row {n}: the detection limit must be a positive number (for example 0.5).")
         v = None if v is None else v * factor
-        dl = dl * factor
+        dl = dl * factor * dl_multiplier
         if v is not None and not math.isfinite(v):
             raise ValueError(f"Row {n}: measured value is too large. Check the units.")
         if not math.isfinite(dl):
@@ -797,7 +797,7 @@ def _check_field_forecast_day(day) -> float:
 def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                   geometry: str | None = None, forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
                   forecast_day: float = FIELD_QOI.t_start,
-                  n_phys: int = 300, seed: int = 0, slow_path: bool = False) -> dict:
+                  n_phys: int = 300, seed: int = 0, slow_path: bool = False, dl_multiplier: float = 1.0) -> dict:
     t0 = time.perf_counter()
     timing = {} if debug_timing_on() else None
     geom = geometry or FIELD_GEOMETRY
@@ -807,7 +807,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
     qday = _check_field_forecast_day(forecast_day)
     if observations is None:
         observations = field_default_observations(geom)
-    obs = _parse_field_obs(observations, qoi_start=qday, max_rows=FIELD_FILE_MAX_ROWS)
+    obs = _parse_field_obs(observations, qoi_start=qday, max_rows=FIELD_FILE_MAX_ROWS, dl_multiplier=dl_multiplier)
     budget, threshold = _check_design_inputs(obs, objective, budget, threshold)
     qoi = _sample_wait_qoi(qday, hours)
     window_end = qday - 3.0
@@ -1958,6 +1958,8 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
             except (TypeError, ValueError):
                 c = 0
             parts.append(f"Detection limit: {c} of {points} sampled rows had their own limit.")
+    if mode == "field":
+        parts.append("Range check: ranges from the same file with one setting changed.")
     day = _methods_day(state)
     if day is not None:
         parts.append(f"Forecast day: day {_field_data_num(day)}.")

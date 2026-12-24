@@ -29,12 +29,12 @@ ROWS_CSV = "day,value\n0,1.5\n4,2.5\n8,3.5\n12,4.5\n16,5.5\n20,6.5\n24,7.5\n"
 NOTE_UG_BEFORE = (
     "PIPEMEMORY version 0.2. Data source: Field scenario; default rows are simulated unless you entered them "
     "(not verified); no data file. Number of points: 7. Sample wait check: 7 rows used. Sample wait: 72 hours. "
-    "Forecast day: day 57. Settings on: none (this mode has no option switches). "
+    "Range check: ranges from the same file with one setting changed. Forecast day: day 57. Settings on: none (this mode has no option switches). "
     "Day-57 forecast range: 0.000308–3.02 µg/L (90% range, simulated model output)."
 )
 # Hashes taken from the code before this change for the same 7-row case with 50 µg/L.
 RESULT_SHA_BEFORE = "93b0d25ce4af5d87bf23ca17b442f4cbf74d9852d7b298a9fa709005aba7a7e3"
-REPORT_SHA_BEFORE = "8acc0c7fbc8cdf93bf5f960cac07c0d1aa33a01efc8b85c0cb732eb90add3319"
+REPORT_SHA_BEFORE = "596cfe447d29284e622d361bb6c0e1289f4084e4af25b63dbae5ad5a1eec4473"
 QUANTILES_BEFORE = {"q05": 0.0003079, "q25": 0.002915, "q50": 0.03338, "q75": 0.3845, "q95": 3.019}
 PLAN_BEFORE = [(27.0, 3.0), (51.0, 3.0), (48.0, 3.0)]
 LIMIT_NOTE = "Data is in µg/L. The limit can be entered in mg/L."

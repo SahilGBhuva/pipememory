@@ -1147,6 +1147,7 @@ html.display-high-contrast .data-problems-table td { border-bottom-color: #00000
 }
 @media print {
   #methods-note-host { display: none !important; }
+  #range-check-host { display: none !important; }
 }
 
 /* Limits panel: fixed plain-English sections with print and copy actions. */

@@ -1,5 +1,7 @@
 # Using PipeMemory
 
+After a finished Field run, `HOW SOLID IS THIS RANGE?` repeats the file three times with one setting changed and shows the forecast ranges at day 300 in µg/L.
+
 Without a terminal, double-click `START PipeMemory.command` on Mac or `START PipeMemory.bat` on Windows at the top of the project. The file checks for Python 3, makes `.venv`, installs the packages, starts the server, opens the browser, and prints `PipeMemory is running. Close this window to stop it.`
 
 PIPEMEMORY is decision support for benzene in polyethylene water service lines after a wildfire.

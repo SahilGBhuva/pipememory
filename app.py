@@ -148,6 +148,7 @@ class FieldReq(BaseModel):
     forecast_day: float = Field(S.FIELD_QOI.t_start, ge=1, le=365, **Fin)
     forecast_stagnation_hours: int = Field(S.SAMPLE_WAIT_DEFAULT_HOURS, ge=1, le=2000)
     slow_path: bool = False
+    dl_multiplier: float = Field(1.0, ge=0.1, le=10, **Fin)
 
 
 class RevealReq(BaseModel):
@@ -449,7 +450,7 @@ def field_analyze(req: FieldReq):
     obs = None if req.observations is None else [o.model_dump() for o in req.observations]
     return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry,
                   forecast_stagnation_hours=req.forecast_stagnation_hours, forecast_day=req.forecast_day,
-                  slow_path=req.slow_path)
+                  slow_path=req.slow_path, dl_multiplier=req.dl_multiplier)
 
 
 @app.post("/api/field/reveal")

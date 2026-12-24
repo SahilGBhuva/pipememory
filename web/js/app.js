@@ -48,7 +48,8 @@ const SAMPLE_WAIT_WARNING = "Past 168 hours the middle can sit low in one run. I
 const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
-  field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
+     field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
+     rangeRunning: false, rangeProgress: 0, rangeRows: [], rangeLine: "", rangeError: null, rangeCtrl: null,
     forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
@@ -280,6 +281,7 @@ async function loadExampleData() {
   S.field.waitHours = String(SAMPLE_WAIT_DEFAULT);
   S.field.limitUnit = "ug/L";
   S.field.flushLogOk = false;
+  S.field.rangeRunning = false; S.field.rangeRows = []; S.field.rangeLine = ""; S.field.rangeError = null;
   S.field.file = { name: EXAMPLE_NAME, example: true, warnings, check, columns: fieldColumnNames(EXAMPLE_CSV), problems: [], problemRows: [] };
   S.caseBuild = null; S.caseFileName = null; caseNote("", false);
   clearDataCheck(lastRunStorage());
@@ -2204,6 +2206,7 @@ function renderGlance() {
 }
 function renderCh4() {
   renderGlance();
+  renderRangeCheck();
   const r = R(), epa = S.mode === "epa";
   $("#budget").value = epa ? S.epa.budget : LS().budget; $("#budget-v").textContent = $("#budget").value;
   const q = r.qoi.quantiles;
@@ -3434,3 +3437,97 @@ if (CINEMA) document.body.classList.add("cinema");
     else if (BOOT_Q.has("custom") && S.mode !== "custom") { await setMode("custom"); document.getElementById("ch-2")?.scrollIntoView({ block: "start" }); }
   } catch (e) { const msg = "Backend unavailable: " + e.message; $("#pipe-loading").textContent = msg; announce(msg); toast(e.message, true); }
 })();
+
+function renderRangeCheck() {
+  const host = $("#range-check-host"); if (!host) return;
+  const r = R();
+  if (S.mode !== "field" || !r) { host.innerHTML = ""; return; }
+  const q = r.qoi.quantiles;
+  const threshold = +S.field.threshold;
+  const rows = S.field.rangeRows || [];
+  const running = !!S.field.rangeRunning;
+  let html = `<div class="range-check" id="range-check"><h3 id="range-check-h">How solid is this range?</h3>`;
+  html += `<p><button class="btn" id="range-check-btn" type="button" ${running ? "disabled" : ""}>HOW SOLID IS THIS RANGE?</button>`;
+  if (running) html += ` <button class="btn" id="range-check-cancel" type="button">CANCEL</button>`;
+  html += `</p>`;
+  if (running) {
+    const prog = S.field.rangeProgress || 1;
+    html += `<p class="small" id="range-check-progress">Working. ${prog} of 3.</p>`;
+  }
+  if (S.field.rangeLine && !running) html += `<p class="small" id="range-check-pre">${esc(S.field.rangeLine)}</p>`;
+  if (S.field.rangeError) html += `<p class="callout warn" role="alert">${esc(S.field.rangeError)}</p>`;
+  if (rows.length) {
+    html += `<table class="data" id="range-check-table" aria-label="Range check"><thead><tr><th>case</th><th>low µg/L</th><th>high µg/L</th></tr></thead><tbody>`;
+    for (const row of rows) {
+      const cross = row.q.q95 >= threshold;
+      html += `<tr ${cross ? 'class="range-cross"' : ""}><td>${esc(row.label)}${cross ? " (crosses)" : ""}</td><td>${fmt(row.q.q05)}</td><td>${fmt(row.q.q95)}</td></tr>`;
+    }
+    html += `</tbody></table>`;
+    const lows = rows.map((x) => x.q.q05);
+    const highs = rows.map((x) => x.q.q95);
+    const minLow = Math.min(...lows);
+    const maxHigh = Math.max(...highs);
+    html += `<p id="range-check-line">The range moves from ${fmt(minLow)} to ${fmt(maxHigh)} µg/L when these change.</p>`;
+    const allUnder = rows.every((x) => x.q.q95 < threshold);
+    html += `<p id="range-check-verdict">${allUnder ? "All three stay under the test limit." : "One of these crosses the test limit."}</p>`;
+    const copyText = rows.map((x) => `${x.label}: ${fmt(x.q.q05)}–${fmt(x.q.q95)} µg/L`).join("; ") + `; moves from ${fmt(minLow)} to ${fmt(maxHigh)} µg/L.`;
+    html += `<p><button class="btn" id="range-check-copy" type="button" data-copy="${esc(copyText)}">COPY THIS CHECK</button></p>`;
+  }
+  html += `</div>`;
+  host.innerHTML = html;
+  const btn = $("#range-check-btn");
+  if (btn) btn.onclick = () => runRangeCheck();
+  const cancel = $("#range-check-cancel");
+  if (cancel) cancel.onclick = () => { if (S.field.rangeCtrl) S.field.rangeCtrl.abort(); };
+  const copy = $("#range-check-copy");
+  if (copy) copy.onclick = () => {
+    const t = copy.getAttribute("data-copy") || "";
+    if (navigator.clipboard) navigator.clipboard.writeText(t);
+    announce("Copied.");
+  };
+}
+
+async function runRangeCheck() {
+  if (S.field.rangeRunning) return;
+  const r = R(); if (!r || S.mode !== "field") return;
+  const big = (S.field.obs?.length || 0) > 5000;
+  S.field.rangeRunning = true;
+  S.field.rangeProgress = 0;
+  S.field.rangeRows = [];
+  S.field.rangeLine = big ? "This check runs the file three times and takes about 30 s." : "";
+  S.field.rangeError = null;
+  const ctrl = new AbortController();
+  S.field.rangeCtrl = ctrl;
+  renderRangeCheck();
+  const baseWait = +S.field.waitHours;
+  const threshold = +S.field.threshold;
+  const common = { observations: S.field.obs, budget: S.field.budget, objective: S.field.objective, threshold: S.field.threshold, geometry: S.field.geometry, forecast_day: 300, slow_path: false };
+  const rows = [];
+  try {
+    S.field.rangeProgress = 1;
+    renderRangeCheck();
+    let res = await api("/api/field/analyze", { ...common, forecast_stagnation_hours: baseWait, dl_multiplier: 1.0 }, { signal: ctrl.signal });
+    rows.push({ label: "As set", q: res.qoi.quantiles });
+    if (baseWait + 24 >= 1 && baseWait + 24 <= 2000) {
+      S.field.rangeProgress = 2;
+      renderRangeCheck();
+      res = await api("/api/field/analyze", { ...common, forecast_stagnation_hours: baseWait + 24, dl_multiplier: 1.0 }, { signal: ctrl.signal });
+      rows.push({ label: "Sample wait 24 h more", q: res.qoi.quantiles });
+    }
+    S.field.rangeProgress = 3;
+    renderRangeCheck();
+    res = await api("/api/field/analyze", { ...common, forecast_stagnation_hours: baseWait, dl_multiplier: 2.0 }, { signal: ctrl.signal });
+    rows.push({ label: "Detection limit doubled", q: res.qoi.quantiles });
+  } catch (e) {
+    if (e && e.name === "AbortError") { S.field.rangeError = "Run cancelled."; }
+    else { S.field.rangeError = e && e.message ? e.message : "Run failed."; }
+  }
+  S.field.rangeRunning = false;
+  S.field.rangeProgress = 0;
+  S.field.rangeCtrl = null;
+  S.field.rangeRows = rows;
+  S.field.rangeLine = "";
+  renderRangeCheck();
+}
+
+
