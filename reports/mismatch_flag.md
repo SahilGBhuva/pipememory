@@ -27,3 +27,21 @@ Because it uses the best-fitting history and a 99.9% threshold, one large miss o
 ## Proposed change (not coded)
 
 Lower the threshold from 99.9% to 99%. A threshold sweep on the same data gives control 1%, flowing use 65%, and 2x noise 40%, at a control false-alarm cost of about 1 in 100 cases.
+
+## Calibration against clean data (500 runs, 6 observations)
+
+Measured 99% point of best-of-many chi-square: 13.64. Textbook 99% value: 16.81. Measured 99.9% point: 16.23. Textbook 99.9% value: 22.46.
+
+Catch rates with the threshold at the measured 99% point:
+
+- control: 2%
+- flowing use: 73%
+- 2x noise: 49%
+
+Second test, largest single point miss in its own predicted spread, threshold at its measured 99% point (2.56):
+
+- control: 1%
+- flowing use: 82%
+- 2x noise: 50%
+
+Keep the second test: it catches more mismatched cases at the same control false-alarm rate.
