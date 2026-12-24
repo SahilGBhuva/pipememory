@@ -227,7 +227,9 @@ At the top of chapter 01, **Display** has two labelled checkboxes and a reset bu
 - **HIGH CONTRAST** uses a white background, black ink, dark accents and dark borders, makes focus outlines solid 3 px, and switches the pipe stage to a black background.
 - **RESET DISPLAY** turns both back off and announces `Display reset: larger text off, high contrast off.`
 
-Both toggles are off by default and remembered on this device under `pm-display`. Missing, blocked or damaged storage falls back to off silently.
+Both toggles are off by default and remembered on this device under `pm-display`.
+
+**Wider range for days far from the last measurement** is off by default. When it is on, the forecast range grows with the distance from the last measurement, because the normal range missed real points on held-out data. Missing, blocked or damaged storage falls back to off silently.
 The options are screen only. The print report, saved report file, report pack, methods note and results keep their usual layout and numbers. Display controls are hidden in print. **RESET DISPLAY** does not change **Your first run** or the Result chart toggle.
 
 ## Help, glossary and `?` links

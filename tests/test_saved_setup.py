@@ -34,7 +34,7 @@ const limits = {{ inner_radius_cm: [0.3, 3.0], wall_cm: [0.1, 1.0], forecast_day
 const materials = ["HDPE", "PEX"];
 const C = {{
   material: "PEX", ra: "1.05", wall: "0.24", forecastDay: "90", waitHours: "120", budget: "4",
-  wallUnc: true, sigmaEst: false, largeEns: true, flowUnc: false, flowRamp: false,
+  wallUnc: true, sigmaEst: false, largeEns: true, flowUnc: false, flowRamp: false, wideRange: false,
   units: "mg/L", objective: "eig", threshold: 1, flushLogOk: true, notes: ["from a file"],
   obs: [
     {{ t_start: "0", hours: "24", sampled: true, result: "12.5", dl: "0.5", source: "user" }},
@@ -49,7 +49,7 @@ const parsed = JSON.parse(raw);
 check(Object.keys(parsed).sort().join(",") === "budget,forecastDay,options,pipeSize,sampleDays,version,waitHours", "top-level keys");
 check(Object.keys(parsed.pipeSize).sort().join(",") === "innerRadiusCm,material,wallCm", "pipe size keys");
 check(Object.keys(parsed.sampleDays[0]).sort().join(",") === "flushDay,sampled,standHours", "sample day keys");
-check(Object.keys(parsed.options).sort().join(",") === "flowRamp,flowUnc,largeEns,sigmaEst,wallUnc", "option keys");
+check(Object.keys(parsed.options).sort().join(",") === "flowRamp,flowUnc,largeEns,sigmaEst,wallUnc,wideRange", "option keys");
 for (const leaked of ["result", "dl", "12.5", "from a file", "notes", "units", "threshold", "objective"]) {{
   check(!raw.includes(leaked), "stored setup must not contain " + leaked);
 }}

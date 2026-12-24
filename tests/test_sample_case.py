@@ -193,7 +193,7 @@ const materials = ["HDPE", "PEX"];
 // A saved case setup on this device must stay unchanged by the sample.
 const storage = new MemoryStorage();
 const savedCase = { material: "PEX", ra: "1.05", wall: "0.24", forecastDay: "90", waitHours: "120", budget: "4",
-  wallUnc: false, sigmaEst: false, largeEns: true, flowUnc: false, flowRamp: false,
+  wallUnc: false, sigmaEst: false, largeEns: true, flowUnc: false, flowRamp: false, wideRange: false,
   obs: [{ t_start: "4", hours: "48", sampled: true }] };
 check(store.writeSavedSetup(storage, savedCase, limits, materials), "saved setup must exist first");
 const savedRaw = storage.getItem(store.SETUP_KEY);
@@ -201,7 +201,7 @@ const savedRaw = storage.getItem(store.SETUP_KEY);
 // Existing Custom state with old values and an old result.
 const C = { material: "PEX", ra: "9", wall: "0.2", forecastDay: "30", waitHours: "24", budget: "0",
   objective: "eig", threshold: 1, units: "mg/L", flushLogOk: false, wallUnc: true, sigmaEst: true,
-  largeEns: true, flowUnc: true, flowRamp: false, sample: false,
+  largeEns: true, flowUnc: true, flowRamp: false, wideRange: false, sample: false,
   obs: [{ t_start: "0", hours: "24", sampled: true, result: "1", dl: "1" }],
   res: { old: true }, stale: true, err: "old", notes: ["old"], wallCheckSeq: 3 };
 const status = { innerHTML: "" };

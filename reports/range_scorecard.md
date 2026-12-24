@@ -2,6 +2,8 @@
 
 For each real example series, the last three measured points were hidden in the first check. The forecast was run from the points before them, and the hidden measured values were compared with the range the tool gives.
 
+## With the normal range (wide_range off)
+
 | Series | Hidden points | Inside 50% | Inside 95% | Outside 95% |
 |---|---:|---:|---:|---:|
 | Fig2a | 3 | 1 of 3 | 1 of 3 | 2 of 3 |
@@ -35,3 +37,23 @@ Hidden points that fell outside the 95% range:
 - Fig2b, day 22, with 4 hidden points: measured 1.600 mg/L, range 1.820-2.234 mg/L, below by 0.220 mg/L.
 
 As more points are hidden, the count inside the 95% range falls for Fig2a and stays high for Fig2b. The range gets worse for points further from the data you fitted: every miss is one of the last two hidden points of its series.
+
+## With the wider range (wide_range on)
+
+The wider range uses an extra 2.0 (200%) of the range width for each day after the last measured point. The middle value stays the same.
+
+| Series | Hidden points | Inside 50% | Inside 95% | Outside 95% |
+|---|---:|---:|---:|---:|
+| Fig2a | 1 | 0 of 1 | 1 of 1 | 0 of 1 |
+| Fig2a | 2 | 1 of 2 | 1 of 2 | 1 of 2 |
+| Fig2a | 3 | 1 of 3 | 3 of 3 | 0 of 3 |
+| Fig2a | 4 | 2 of 4 | 4 of 4 | 0 of 4 |
+| Fig2b | 1 | 1 of 1 | 1 of 1 | 0 of 1 |
+| Fig2b | 2 | 1 of 2 | 2 of 2 | 0 of 2 |
+| Fig2b | 3 | 1 of 3 | 3 of 3 | 0 of 3 |
+| Fig2b | 4 | 1 of 4 | 4 of 4 | 0 of 4 |
+| All | 20 checks | 8 of 20 | 19 of 20 | 1 of 20 |
+
+With the wider range, 19 of 20 fell inside the 95% range, up from 13 of 20.
+
+The wider amount was chosen using these two real series, so this is a fit to them, and the check on more real series is still open.

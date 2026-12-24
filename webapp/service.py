@@ -56,6 +56,16 @@ N_CONC = 90  # concentration levels per physics draw in the default custom ensem
 LARGE_ENSEMBLE = (900, 270)  # opt-in finer prior ensemble (900 physics draws x 270 levels = 243,000 scenarios)
 QUANTS = (0.05, 0.25, 0.5, 0.75, 0.95)
 QKEYS = ["q05", "q25", "q50", "q75", "q95"]
+WIDE_RANGE_EXTRA_PER_DAY = 2.0
+
+
+def _wide_range_bounds(median, lo, hi, days_after):
+    """Widen a range for days far from the last measured point."""
+    if days_after <= 0 or hi <= lo or median <= 0:
+        return lo, hi
+    half = math.log(hi / lo) / 2.0
+    new_half = half * (1.0 + WIDE_RANGE_EXTRA_PER_DAY * float(days_after))
+    return median / math.exp(new_half), median * math.exp(new_half)
 SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
 SAMPLE_WAIT_DEFAULT_HOURS = 72
 SAMPLE_WAIT_LIMITS = (1, 2000)
@@ -372,19 +382,21 @@ def _epa_setup(sheet, observed_days, n_phys, seed):
 
 
 def epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
-                reveal_target: bool = False, slow_path: bool = False) -> dict:
+                reveal_target: bool = False, slow_path: bool = False, wide_range: bool = False) -> dict:
     """Deterministic (fixed seeds), so results are memoised by arguments; a deep copy is returned."""
     od = None if observed_days is None else tuple(sorted(set(int(d) for d in observed_days)))
-    return json.loads(_epa_analyze_cached(sheet, od, int(budget), n_phys, seed, bool(reveal_target), bool(slow_path)))
+    return json.loads(_epa_analyze_cached(sheet, od, int(budget), n_phys, seed, bool(reveal_target), bool(slow_path),
+                                         bool(wide_range)))
 
 
 @lru_cache(maxsize=256)
-def _epa_analyze_cached(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path) -> str:
-    return json.dumps(_epa_analyze(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path=slow_path))
+def _epa_analyze_cached(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path, wide_range) -> str:
+    return json.dumps(_epa_analyze(sheet, observed_days, budget, n_phys, seed, reveal_target, slow_path=slow_path,
+                                   wide_range=wide_range))
 
 
 def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_phys: int = 300, seed: int = 0,
-                 reveal_target: bool = False, slow_path: bool = False) -> dict:
+                 reveal_target: bool = False, slow_path: bool = False, wide_range: bool = False) -> dict:
     t0 = time.perf_counter()
     case = epa_case(sheet)
     days = case["days"]
@@ -457,9 +469,15 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
                             note="Table 1 values (C0 and D were fitted by the paper); shown only for comparison."),
         histories=_histories(ens, U),
         candidates=candidates, plan=plan_out, plan_meta=plan_meta, budget=budget, strategies=strategies,
-        holdout_eval=_holdout_eval(P, w, days, meas, observed_days),
+        holdout_eval=_holdout_eval(P, w, days, meas, observed_days, wide_range=wide_range),
         runtime_s=_r(time.perf_counter() - t0, 3),
     )
+    if wide_range:
+        last_observed = max(observed_days) if observed_days else 0
+        delta = EPA_QOI_DAY - last_observed
+        if delta > 0:
+            q = out["qoi"]["quantiles"]
+            q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
     out["answer_rests_on"] = _build_answer_rests_on(out)
     out["what_this_means"] = _plain_meaning(out)
     return out
@@ -478,14 +496,18 @@ def _explain_lab(day, tau, k, step, corr):
     return s
 
 
-def _holdout_eval(P, w, days, meas, observed_days):
+def _holdout_eval(P, w, days, meas, observed_days, wide_range: bool = False):
     rows = []
+    last_observed = max(observed_days) if observed_days else 0
     for i, d in enumerate(days):
         if d in observed_days:
             continue
         q = weighted_quantiles(P[:, :, i], w, (0.05, 0.5, 0.95))
-        rows.append(dict(day=d, measured=_r(meas[i]), median=_r(q[1]), lo90=_r(q[0]), hi90=_r(q[2]),
-                         log_err=_r(math.log(q[1] / meas[i])), covered=bool(q[0] <= meas[i] <= q[2])))
+        lo, hi = q[0], q[2]
+        if wide_range:
+            lo, hi = _wide_range_bounds(q[1], lo, hi, d - last_observed)
+        rows.append(dict(day=d, measured=_r(meas[i]), median=_r(q[1]), lo90=_r(lo), hi90=_r(hi),
+                         log_err=_r(math.log(q[1] / meas[i])), covered=bool(lo <= meas[i] <= hi)))
     if not rows:
         return dict(rows=[], rms_log=None, coverage90=None, n=0)
     le = np.array([r["log_err"] for r in rows])
@@ -798,7 +820,8 @@ def _check_field_forecast_day(day) -> float:
 def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var", threshold: float = MCL_FED_UGL,
                   geometry: str | None = None, forecast_stagnation_hours=SAMPLE_WAIT_DEFAULT_HOURS,
                   forecast_day: float = FIELD_QOI.t_start,
-                  n_phys: int = 300, seed: int = 0, slow_path: bool = False, dl_multiplier: float = 1.0) -> dict:
+                  n_phys: int = 300, seed: int = 0, slow_path: bool = False, dl_multiplier: float = 1.0,
+                  wide_range: bool = False) -> dict:
     t0 = time.perf_counter()
     timing = {} if debug_timing_on() else None
     geom = geometry or FIELD_GEOMETRY
@@ -818,6 +841,12 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
         timing["data check"] = time.perf_counter() - t0
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end,
                         starts, FIELD_DL_UGL, seed, t0, slow_path=slow_path, timing=timing)
+    if wide_range:
+        last_measured = max(o[0] for o in obs)
+        delta = qday - last_measured
+        if delta > 0:
+            q = out["qoi"]["quantiles"]
+            q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
     if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
         out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
@@ -2101,7 +2130,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                    forecast_stagnation_hours: int = SAMPLE_WAIT_DEFAULT_HOURS, wall_uncertain: bool = False,
                    adaptive_sigma: bool = False, large_ensemble: bool = False, flow_uncertain: bool = False,
                    flow_ramp: bool = False, n_phys: int = 300, seed: int = 0, defer_wall_check: bool = False,
-                   defer_sensitivity: bool = False, slow_path: bool = False) -> dict:
+                   defer_sensitivity: bool = False, slow_path: bool = False, wide_range: bool = False) -> dict:
     """User-provided measurements on a user-specified polyethylene line. Results are reported in ug/L.
 
     wall_uncertain=False (default) keeps the fixed nominal wall. True lets the wall thickness vary log-uniformly
@@ -2220,6 +2249,12 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
                                      flow_uncertain=flow_uncertain_used, flow_ramp=flow_ramp_used))
     out = _line_analyze(ens, obs, observations, budget, objective, threshold, qoi, window_end, starts, dl_future,
                         seed, t0, adaptive_sigma=adaptive_sigma_used, slow_path=slow_path)
+    if wide_range:
+        last_measured = max(o[0] for o in obs)
+        delta = qday - last_measured
+        if delta > 0:
+            q = out["qoi"]["quantiles"]
+            q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
     out["diagnostics"]["flow_blocked"] = flow_blocked
     out["diagnostics"]["options_not_used"] = dict(options_not_used)
     if wall_uncertain_used:

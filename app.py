@@ -123,6 +123,7 @@ class EpaReq(BaseModel):
     budget: int = Field(3, ge=0, le=10)
     reveal_target: bool = False
     slow_path: bool = False
+    wide_range: bool = False
 
 
 class Obs(BaseModel):
@@ -149,6 +150,7 @@ class FieldReq(BaseModel):
     forecast_stagnation_hours: int = Field(S.SAMPLE_WAIT_DEFAULT_HOURS, ge=1, le=2000)
     slow_path: bool = False
     dl_multiplier: float = Field(1.0, ge=0.1, le=10, **Fin)
+    wide_range: bool = False
 
 
 class RevealReq(BaseModel):
@@ -195,6 +197,7 @@ class CustomReq(BaseModel):
     defer_wall_check: bool = False
     defer_sensitivity: bool = False
     slow_path: bool = False
+    wide_range: bool = False
 
 
 class CustomFramesReq(_FramesBase):
@@ -433,7 +436,7 @@ def case_open(req: CaseOpenReq):
 @app.post("/api/epa/analyze")
 def epa_analyze(req: EpaReq):
     return _guard(S.epa_analyze, req.sheet, req.observed_days, req.budget, reveal_target=req.reveal_target,
-                  slow_path=req.slow_path)
+                  slow_path=req.slow_path, wide_range=req.wide_range)
 
 
 @app.get("/api/epa/benchmark")
@@ -451,7 +454,7 @@ def field_analyze(req: FieldReq):
     obs = None if req.observations is None else [o.model_dump() for o in req.observations]
     return _guard(S.field_analyze, obs, req.budget, req.objective, req.threshold, req.geometry,
                   forecast_stagnation_hours=req.forecast_stagnation_hours, forecast_day=req.forecast_day,
-                  slow_path=req.slow_path, dl_multiplier=req.dl_multiplier)
+                  slow_path=req.slow_path, dl_multiplier=req.dl_multiplier, wide_range=req.wide_range)
 
 
 @app.post("/api/field/reveal")
@@ -472,7 +475,7 @@ def custom_analyze(req: CustomReq):
                   wall_uncertain=req.wall_uncertain, adaptive_sigma=req.adaptive_sigma,
                   large_ensemble=req.large_ensemble, flow_uncertain=req.flow_uncertain,
                   flow_ramp=req.flow_ramp, defer_wall_check=req.defer_wall_check,
-                  defer_sensitivity=req.defer_sensitivity, slow_path=req.slow_path)
+                  defer_sensitivity=req.defer_sensitivity, slow_path=req.slow_path, wide_range=req.wide_range)
 
 
 @app.post("/api/custom/sensitivity")

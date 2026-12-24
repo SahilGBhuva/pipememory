@@ -1,5 +1,8 @@
 """First-time merged walk-through fixes."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import webapp.service as S
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
@@ -60,6 +63,32 @@ def test_help_matches_range_scorecard():
 
 def test_help_block_after_walkthrough():
     assert HTML.index("How well does the range hold up?") > HTML.index("Type <code>9</code>")
+
+
+def test_wide_range_off_numbers_unchanged():
+    report = (ROOT / "reports" / "range_scorecard.md").read_text(encoding="utf-8")
+    assert "13 of 20" in report
+    assert "8 of 20" in report
+
+
+def test_wide_range_on_wider_same_middle():
+    off = S.epa_analyze("Fig2a", observed_days=[0, 1, 2, 3], budget=0, wide_range=False)
+    on = S.epa_analyze("Fig2a", observed_days=[0, 1, 2, 3], budget=0, wide_range=True)
+    qoff = off["qoi"]["quantiles"]
+    qon = on["qoi"]["quantiles"]
+    assert qon["q50"] == qoff["q50"]
+    assert qon["q05"] <= qoff["q05"]
+    assert qon["q95"] >= qoff["q95"]
+
+
+def test_scorecard_runs_both_modes():
+    off = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=False)
+    on = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=True)
+    assert off["holdout_eval"]["n"] == on["holdout_eval"]["n"]
+
+
+def test_help_shows_wide_range_setting():
+    assert "wider range setting" in HTML
 
 
 def test_extended_scorecard_counts():

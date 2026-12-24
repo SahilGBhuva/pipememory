@@ -2,7 +2,7 @@
 export const SETUP_KEY = "pm-custom-setup";
 export const SETUP_RESTORED_TEXT = "Form filled from your last setup";
 export const SETUP_START_FRESH_TEXT = "Start fresh. Form reset to its starting values.";
-export const SETUP_OPTION_KEYS = ["wallUnc", "sigmaEst", "largeEns", "flowUnc", "flowRamp"];
+export const SETUP_OPTION_KEYS = ["wallUnc", "sigmaEst", "largeEns", "flowUnc", "flowRamp", "wideRange"];
 
 const FALLBACK_LIMITS = {
   inner_radius_cm: [0.3, 3.0],

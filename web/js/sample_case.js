@@ -39,6 +39,7 @@ export function sampleFields() {
     wallUnc: false,
     sigmaEst: false,
     largeEns: false,
+    wideRange: false,
     flowUnc: false,
     flowRamp: false,
     flushLogOk: true,
@@ -79,6 +80,7 @@ export function resetCustomFields(C) {
   C.wallUnc = false;
   C.sigmaEst = false;
   C.largeEns = false;
+  C.wideRange = false;
   C.flowUnc = false;
   C.flowRamp = false;
   C.sample = false;
