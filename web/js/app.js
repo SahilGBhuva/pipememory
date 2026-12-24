@@ -3717,7 +3717,7 @@ async function runManyFieldFiles(files) {
     const exportBtn = rows.length ? `<button class="btn" id="field-many-export" type="button">EXPORT THIS TABLE</button>` : "";
     let table = "";
     if (rows.length) {
-      table = `<div class="x-scroll"><table class="data" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-300 range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
+      table = `<div class="x-scroll"><table class="data" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-${S.field.forecastDay} range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
         rows.map((r, i) => `<tr data-many="${i}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td>${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`).join("") +
         `</tbody></table></div>`;
     }
@@ -3813,7 +3813,7 @@ function openManyFieldFile(r) {
 }
 
 function exportManyTable(rows) {
-  const lines = ["file,rows read,day-300 range,wait answer,warning"];
+  const lines = [`file,rows read,day-${S.field.forecastDay} range,wait answer,warning`];
   (rows || []).forEach((r) => {
     const cells = [r.name, r.rows ?? "", r.range || "", r.wait || "", r.reason || (r.mismatch ? "Model mismatch" : "")];
     lines.push(cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","));
@@ -3823,5 +3823,3 @@ function exportManyTable(rows) {
   toast("Table exported.");
 }
 
-// wire the button after render
-const _origRenderCh2ForMany = window.renderCh2;

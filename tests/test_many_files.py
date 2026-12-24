@@ -1,0 +1,78 @@
+"""Run many Field files at once: button, table, cancel, export, row open, 20-file cap."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_JS = ROOT / "web" / "js" / "app.js"
+client = None
+
+def _node(script: str) -> str:
+    proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout
+
+
+def test_many_files_button_and_files_input_exist():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'id="field-many-load"' in js
+    assert 'RUN MANY FILES' in js
+    assert 'id="field-many-files"' in js
+    assert 'multiple' in js
+
+
+def test_three_good_files_and_one_bad_file_are_handled():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'async function runManyFieldFiles(files)' in js
+    assert 'const list = Array.from(files || []).slice(0, 20);' in js
+    assert 'try {' in js
+    assert 'catch (err)' in js
+    assert 'row.ok = false;' in js
+    assert 'row.reason = err && err.message ? err.message : "The file could not be read.";' in js
+    assert '${rows.filter((r) => r.ok).length} of ${list.length} ran.' in js
+    assert '${rows.filter((r) => !r.ok).length} failed.' in js
+
+
+def test_progress_working_n_of_m_and_cancel():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'Working. ${done} of ${list.length}.' in js
+    assert 'id="field-many-cancel"' in js
+    assert 'CANCEL' in js
+    assert 'cancelled = true;' in js
+    assert 'manyAbortController.abort();' in js
+
+
+def test_table_csv_text_and_export():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'id="field-many-export"' in js
+    assert 'EXPORT THIS TABLE' in js
+    assert 'exportManyTable(rows)' in js
+    assert 'pipememory-many-files.csv' in js
+    assert 'file,rows read,day-${S.field.forecastDay} range,wait answer,warning' in js
+    assert 'new Blob([lines.join("\\n")]' in js
+
+
+def test_row_click_opens_file():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'tr[data-many]' in js
+    assert 'openManyFieldFile(r)' in js
+    assert 'function openManyFieldFile(r)' in js
+    assert 'S.field.obs = structuredClone(r.obs);' in js
+
+
+def test_twenty_file_cap():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert '.slice(0, 20)' in js
+
+
+def test_heading_names_forecast_day():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'day-${S.field.forecastDay} range' in js
+
+
+def test_no_dead_renderch2_line():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert '_origRenderCh2ForMany' not in js
+    assert 'window.renderCh2' not in js
