@@ -15,4 +15,10 @@ Files left alone and why:
 - All other `web/js/` and `web/css/` files: referenced by `web/app.html` or by another module.
 - All files in `reports/`: kept as project history.
 
-Merged tree test result: 613 passed, 2 xfailed, 1 warning.
+Merged tree test result: 650 passed, 2 xfailed, 1 warning (tip 6896873, pushed 2026-12-24T14:28:45Z).
+
+## Update 2026-12-24
+- Tip commit: 6896873 (merge of main 569f56f into branch).
+- Main moved: yes (added MIT License); merged cleanly, no conflicts.
+- Suite: 650 passed, 2 xfailed, 1 warning.
+- GitHub: mergeable true, state unstable; Vercel preview check success; 139 commits.

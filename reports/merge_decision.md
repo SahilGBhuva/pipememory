@@ -21,9 +21,9 @@ This note is for someone who has not followed the work.
 
 ## Test result
 
-- Full suite: 646 passed, 2 xfailed, 1 warning.
+- Full suite: 650 passed, 2 xfailed, 1 warning (tip 6896873, pushed 2026-12-24T14:28:45Z).
 - Doc guards: 10 passed.
-- Branch merges cleanly into its base.
+- PR #14: mergeable true, state unstable; Vercel preview check success; 139 commits. Main moved and merged cleanly.
 
 ## Recommendation
 
