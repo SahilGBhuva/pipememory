@@ -654,6 +654,13 @@ def normalise_obs(obs):
     return out
 
 
+# Mismatch test: largest standardized residual among the observations, for the
+# best-fitting history.  Threshold is the measured 99th percentile of that
+# statistic on 500 clean simulated runs with 6 observations (see
+# scripts/mismatch_calibration.py and reports/mismatch_flag.md); the textbook
+# chi-square table is not used because the best of many histories is biased low.
+MISMATCH_POINT_MISS_THRESHOLD = 2.558
+
 @dataclass
 class FitDiagnostics:
     n_obs: int
@@ -768,6 +775,7 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     sched = obs_tests + [t for t in (executed or []) if t not in seen_tests]
     lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
+    maxsq = np.zeros_like(lw)
     if obs:
         if len(obs) > 40 and not adaptive_sigma:
             # Long Field records: stream one observation at a time from the (P, N) unit
@@ -794,21 +802,29 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                     if likelihood == "student_t":
                         lw += obs_loglik(p, v, dl, sigma, likelihood, df)
                         if v is not None:
-                            chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
+                            z = (np.log(v) - lp) / mismatch_sigma
+                            chi += z ** 2
+                            maxsq = np.maximum(maxsq, z ** 2)
                         else:
                             z = (lp - np.log(dl)) / mismatch_sigma
-                            chi += np.where(z > 0, z ** 2, 0.0)
+                            sq = np.where(z > 0, z ** 2, 0.0)
+                            chi += sq
+                            maxsq = np.maximum(maxsq, sq)
                     elif v is not None:
                         lv = np.log(v)
                         z = (lv - lp) / sigma
                         z2 = z ** 2
                         lw += -0.5 * z2 - log_norm - lv
-                        chi += z2 if mismatch_sigma == sigma else ((lv - lp) / mismatch_sigma) ** 2
+                        r = (lv - lp) / mismatch_sigma
+                        chi += r ** 2
+                        maxsq = np.maximum(maxsq, r ** 2)
                     else:
                         ldl = np.log(dl)
                         lw += log_ndtr((ldl - lp) / sigma)
                         z = (lp - ldl) / mismatch_sigma
-                        chi += np.where(z > 0, z ** 2, 0.0)
+                        sq = np.where(z > 0, z ** 2, 0.0)
+                        chi += sq
+                        maxsq = np.maximum(maxsq, sq)
         else:
             P = ens.predict(sched)
             if adaptive_sigma:
@@ -827,17 +843,26 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                 lw += obs_loglik(p, v, dl, sigma, likelihood, df)
                 lp = np.log(np.maximum(p, PRED_FLOOR))
                 if v is not None:
-                    chi += ((np.log(v) - lp) / mismatch_sigma) ** 2
+                    z = (np.log(v) - lp) / mismatch_sigma
+                    chi += z ** 2
+                    maxsq = np.maximum(maxsq, z ** 2)
                 else:
                     z = (lp - np.log(dl)) / mismatch_sigma
-                    chi += np.where(z > 0, z ** 2, 0.0)
+                    sq = np.where(z > 0, z ** 2, 0.0)
+                    chi += sq
+                    maxsq = np.maximum(maxsq, sq)
     ens.log_w = lw
     w = ens.weights()
     ess_grid = float(1.0 / np.sum(w ** 2))
     ess = float(1.0 / np.sum(w.sum(axis=1) ** 2))
-    best = float(chi.min()) if obs else 0.0
-    thr = float(chi2.ppf(0.999, max(len(obs), 1)))
-    mismatch = bool(obs) and best > thr
+    if obs:
+        best_idx = int(np.argmin(chi))
+        max_point_miss = float(np.sqrt(maxsq.flat[best_idx]))
+    else:
+        max_point_miss = 0.0
+    best = max_point_miss
+    thr = MISMATCH_POINT_MISS_THRESHOLD
+    mismatch = bool(obs) and max_point_miss > thr
     if mismatch:
         warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations at the starting noise "
                      f"level (sigma = {mismatch_sigma:g}); best chi-square {best:.1f} > 99.9% threshold "

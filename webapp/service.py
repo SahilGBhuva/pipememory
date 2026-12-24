@@ -3053,7 +3053,7 @@ def export_markdown(state: dict) -> str:
           f"- {flow_txt[0].upper() + flow_txt[1:]}.",
           f"- Sigma: forecast sigma = {d['sigma']}{opt}; plan sigma = {plan_sigma} (the plan scores candidate "
           f"tests with this value).",
-          f"- Best chi-square {d['best_chi2']} vs 99.9% threshold {d['chi2_threshold']} "
+          f"- Largest point miss {d['best_chi2']} vs threshold {d['chi2_threshold']} "
           f"(mismatch test uses the starting noise level{', not the higher fitted noise estimate' if state.get('adaptive_sigma') else ''}): "
           f"{'MODEL MISMATCH - do not rely on predictions' if d['mismatch'] else 'no mismatch detected'}."]
     if "structures" in d:

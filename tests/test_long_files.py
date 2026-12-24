@@ -34,7 +34,7 @@ SMALL_BEFORE = dict(
     bands_q50=[2.137, 2.207, 2.216, 2.199, 2.167, 2.124, 2.075, 2.018, 1.961, 1.901, 1.842],
     prior_q50=[0.8033, 0.8297, 0.8538, 0.8673, 0.8785, 0.8836, 0.8832, 0.8837, 0.884, 0.8823, 0.8755],
     obs_fit_q50=[8.463, 6.152, 4.835, 3.962, 3.334, 2.855, 2.475],
-    diagnostics=dict(n_obs=7, ess=2.233, best_chi2=270.3, mismatch=True, n_scenarios=27000,
+    diagnostics=dict(n_obs=7, ess=2.233, best_chi2=11.53, mismatch=True, n_scenarios=27000,
                      sigma=0.15, dl=0.5),
 )
 

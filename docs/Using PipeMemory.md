@@ -250,7 +250,7 @@ Help, its pictures and this guide work offline with no outside request.
 - **The history is not identifiable.** Several pasts fit the same results. The app shows competing histories, not a known truth.
 - **No setting reaches 0.90 coverage on every case.** All coverage numbers are simulated. The tool comes out low in hard cases, and all options on is not a guarantee.
 - **No switch adds batch exposure or a sealed outer pipe wall.** A one-time spill or soak and a sealed outside wall stay outside the model; every run shows a `MODEL LIMIT` line.
-- **A model-mismatch warning means do not rely on the forecast or plan.** Options do not remove mismatch. Get another lab test or check for missed flushes or a pipe outside scope.
+- **A model-mismatch warning means do not rely on the forecast or plan.** The check looks for one measurement that the best-fitting history cannot reproduce. Options do not remove mismatch. Get another lab test or check for missed flushes or a pipe outside scope.
 - **The plan is not proven best.** It does not beat the best fixed schedule chosen in hindsight in the simulated benchmark.
 - **The sample wait check describes numbers only.** A shift under 0.05 µg/L makes no real difference to the numbers; it makes no claim about the water.
 - **Data problems and warnings do not validate the lab.** They flag format and consistency issues. They do not verify that a value is real or correct.
