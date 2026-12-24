@@ -50,7 +50,7 @@ const S = {
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
      field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
      rangeRunning: false, rangeProgress: 0, rangeRows: [], rangeLine: "", rangeError: null, rangeCtrl: null, rangeCheck: null,
-    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, dateOrder: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, sample: false, example: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -1060,7 +1060,7 @@ function renderCh2() {
     const fieldDay = +S.field.forecastDay || FIELD_FORECAST_DEFAULT;
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
-      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
+      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><label class="small" for="field-date-order">Dates:</label><select id="field-date-order" aria-label="Date order"><option value="">Not chosen</option><option value="day">Dates are day first</option><option value="month">Dates are month first</option></select><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
@@ -1178,6 +1178,8 @@ function renderCh2() {
     const exampleOwn = $("#example-load-own");
     if (exampleOwn) exampleOwn.onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
+    const fieldDateOrder = $("#field-date-order");
+    if (fieldDateOrder) { fieldDateOrder.value = S.field.dateOrder || ""; fieldDateOrder.onchange = (e) => { S.field.dateOrder = e.target.value || null; }; }
     async function loadFieldXlsxFile(f, prevWasExample, failCheck) {
       if (f.size > FIELD_FILE_MAX_BYTES) return failCheck("Field data file too large (limit 900 kB).", "The file is too large.");
       const started = (typeof performance !== "undefined" && performance.now ? performance.now() : Date.now());
@@ -1276,7 +1278,7 @@ function renderCh2() {
         return failCheck(oldMsg, missingColumnsLine(miss), scan);
       }
       let parsed;
-      try { parsed = await api(FIELD_FILE_URL, { text }); }
+      try { parsed = await api(FIELD_FILE_URL, { text, date_order: S.field.dateOrder }); }
       catch (err) {
         if (S.mode !== "field") return;
         const oldMsg = "Field data file not loaded: " + (err && err.message ? err.message : "unknown error");

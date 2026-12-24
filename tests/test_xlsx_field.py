@@ -352,7 +352,7 @@ def test_xlsx_ui_docs_help_and_example_sheet_link_are_in_place():
     assert "XLSX reads the first sheet" in js and "field-file-bar" in js
     assert "dragover" in js and "drop" in js
     assert "loadFieldXlsxFile" in js and "fieldFileInput.dispatchEvent(new Event(\"change\"))" in js
-    assert "api(FIELD_FILE_URL, { text })" in js
+    assert "api(FIELD_FILE_URL, { text, date_order: S.field.dateOrder })" in js
     assert "help-xlsx" in html and ".xlsx" in html and "Example data" in html
     for doc in (readme, docs):
         for needle in (".xlsx", "first sheet", "MAKE A SHEET FROM THE EXAMPLE",

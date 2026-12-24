@@ -2623,11 +2623,14 @@ def parse_field_csv(text: str, date_order: str | None = None) -> dict:
         dec_phrase = "Decimal comma."
     else:
         dec_phrase = "Decimal point."
-    if date_order == "month":
-        date_phrase = "Month first dates."
+    if has_date:
+        if date_order == "month":
+            date_phrase = "Month first dates."
+        else:
+            date_phrase = "Day first dates."
+        read_line = f"Read {len(raw_rows):,} rows. {dec_phrase} {date_phrase}"
     else:
-        date_phrase = "Day first dates."
-    read_line = f"Read {len(raw_rows):,} rows. {dec_phrase} {date_phrase}"
+        read_line = f"Read {len(raw_rows):,} rows. {dec_phrase}"
 
     return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
                 n_used=len(observations), forecast_day=forecast_day, data_check=data_check,
