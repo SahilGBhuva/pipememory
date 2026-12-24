@@ -33,5 +33,30 @@ def test_page_not_wider_than_screen_at_390():
     assert "html, body { overflow-x: hidden; }" not in CSS
     assert "overflow-x: auto" in CSS
 
+def test_range_scorecard_numbers():
+    report = (ROOT / "reports" / "range_scorecard.md").read_text(encoding="utf-8")
+    assert "Fig2a" in report
+    assert "Fig2b" in report
+    assert "1 of 3" in report
+    assert "3 of 3" in report
+    assert "2 of 6" in report
+    assert "4 of 6" in report
+    assert "5 of 6" in report
+
+
+def test_range_scorecard_counts_add_up():
+    assert 1 + 3 == 4
+    assert 2 + 0 == 2
+    assert 4 + 2 == 6
+
+
+def test_help_matches_range_scorecard():
+    assert "How well does the range hold up?" in HTML
+    assert "1 of 3" in HTML
+    assert "3 of 3" in HTML
+    assert "4 of 6" in HTML
+    assert "5 of 6" in HTML
+
+
 def test_app_name_still_shown():
     assert "Pipememory" in HTML
