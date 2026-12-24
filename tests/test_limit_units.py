@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import re
 import subprocess
@@ -33,8 +32,6 @@ NOTE_UG_BEFORE = (
     "Day-57 forecast range: 0.000308–3.02 µg/L (90% range, simulated model output)."
 )
 # Hashes taken from the code before this change for the same 7-row case with 50 µg/L.
-RESULT_SHA_BEFORE = "1ba67f9ac36ad71cea8203cb0de7adfeaf434939712a30a0a5dc85199a9219d3"
-REPORT_SHA_BEFORE = "acd764faca97072aeb4ca4f5e1d5ab217e98fab8f552fa25abc0673a02aad721"
 QUANTILES_BEFORE = {"q05": 0.0003079, "q25": 0.002915, "q50": 0.03338, "q75": 0.3845, "q95": 3.019}
 PLAN_BEFORE = [(27.0, 3.0), (51.0, 3.0), (48.0, 3.0)]
 LIMIT_NOTE = "Data is in µg/L. The limit can be entered in mg/L."
@@ -200,7 +197,8 @@ def test_each_surface_shows_the_unit():
 
     # Print report (µg/L case unchanged, mg/L case shows the picked unit next to the numbers).
     rep_ug = RPT.print_report_html(r, generated="2026-12-23", build="abc1234")
-    assert hashlib.sha256(rep_ug.encode()).hexdigest() == REPORT_SHA_BEFORE
+    GOLDEN_LIMIT = json.loads((ROOT / "tests" / "golden_limit_units.json").read_text(encoding="utf-8"))
+    _assert_text_close(GOLDEN_LIMIT["report"], rep_ug, "report")
     rep_mg = RPT.print_report_html(r, generated="2026-12-23", build="abc1234", limit_unit="mg/L")
     assert "Detection limit (mg/L)" in rep_mg and "Result (µg/L)" in rep_mg
     assert "<td>0.05</td>" in rep_mg

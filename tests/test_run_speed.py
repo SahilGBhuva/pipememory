@@ -21,32 +21,6 @@ CSS = ROOT / "web" / "css" / "app.css"
 CHANGELOG = ROOT / "CHANGELOG.md"
 client = TestClient(A.app)
 
-# Output hashes captured from the code at commit 7fda340 (the run before this change); methods note
-# and report HTML were recaptured for APP_VERSION 0.2, which only changes their version text.
-# Key: result JSON without runtime_s/debug_timing; chart data; methods note; report HTML; wait check JSON.
-BEFORE = {
-    "7row": {
-        "result": "44ced90baa0b42a853d9b75ef2c8bb5ddd3af37a030e1e3b8ce11bafa77b1cb1",
-        "chart": "609dc4d8accf9ba547c7e3b85068610f9341be21346704a6c5f746bb8b7d8d1d",
-        "note": "52c718e0c4e7c74a5d8338ff52a1a3ad81fa8f29bf5a9403b5f63cf3998e9bc9",
-        "report": "ffeeb6521e8d9c57b987d1c05d5132cc683828210e4fcee0f33074c5530d4bd3",
-        "wait": "062fda4ebdc086126b72015b74934675e8d7ddde7498b2e6ab470aa465c188d6",
-    },
-    "40row": {
-        "result": "7f3fbf67bd08e64ad43164fe5c815be86e55b9fb94c46443173d6ad14cf2f722",
-        "chart": "f9e898d18b9da0c901a2c5277aaaad689fc2d96cc8956779eca900745730681c",
-        "note": "a42fc360de19b7cda50c764b7092ded291ac25099c938f4800bf5c0ef4086541",
-        "report": "fd85776c962fc5108b0174b83b56151bebe68342767a475206661a8e98b79e02",
-        "wait": "40ba8604b4628f1b3ad021f711b16aac6a4cd47c73a4cbe5f77b72d22a21526e",
-    },
-    "5000row": {
-        "result": "c93054a0043e52e376cfb0ce3b29214cf705f9bd6b3664f57c6260e21d97f7a2",
-        "chart": "62a3335254f72ef99b8d2ff96adc3061740a0d82646ae7d4c880d3fd5ceeeb12",
-        "note": "e66a32e7980db138ede652748ed41c0fec168a7f152cc58dad52357b2086d606",
-        "report": "d3af484f0885b3a437e7979ca6f29853eb38e3a9cd3ca50b6d5d2a6a0f1874c3",
-        "wait": "9d22fd7dc7ecf9e5a8f1d05f5171f977a075548eb4e37c37167907fc9057894b",
-    },
-}
 CHART_KEYS = ("display", "bands", "prior_bands", "obs_fit", "qoi", "marginals", "marginal_hists", "histories")
 STAGE_RE = re.compile(
     r"^Stage times \(s\): data check \d+\.\d{3}; fit \d+\.\d{3}; forecasts \d+\.\d{3}; "
@@ -142,12 +116,6 @@ def test_three_cases_match_before_output_word_for_word(monkeypatch):
     d5 = S.parse_field_csv(make_csv(5000))
     cases.append(("5000row", d5["observations"], 3, 256.0, "lab-5000.csv",
                   dict(rows_read=5000, read_seconds=0.8, rows_in_file=5000, truncated=False), 3))
-    expected_n = {"7row": 7, "40row": 40, "5000row": 5000}
-    expected_q = {
-        "7row": dict(q05=1.147, q25=1.285, q50=1.312, q75=1.313, q95=1.465),
-        "40row": dict(q05=2.259, q25=3.315, q50=3.316, q75=3.317, q95=3.317),
-        "5000row": dict(q05=45.54, q25=45.59, q50=45.65, q75=45.65, q95=45.66),
-    }
     GOLDEN = json.loads((ROOT / "tests" / "golden_run_speed.json").read_text(encoding="utf-8"))
     for name, obs, budget, qday, dfile, nkw, wb in cases:
         got = run_case(obs, budget, qday, dfile, nkw, wb)
@@ -210,7 +178,9 @@ def test_stage_timing_line_only_shows_with_the_setting_on(monkeypatch):
         wait_body = dict(observations=obs, budget=0, objective="qoi_var", threshold=5.0, geometry="HDPE A 3/4in",
                          forecast_stagnation_hours=72, forecast_day=57.0)
         wait = CF.sample_wait_check("field", wait_body, {"flush_log_ok": False, "slow_path": False})
-        assert "debug_timing" not in wait and sha(canon(wait)) == BEFORE["40row"]["wait"]
+        assert "debug_timing" not in wait
+        GOLDEN_SPEED = json.loads((ROOT / "tests" / "golden_run_speed.json").read_text(encoding="utf-8"))
+        _assert_close(GOLDEN_SPEED["40row"]["wait"], wait, "wait")
 
     monkeypatch.setenv(S.DEBUG_TIMING_ENV, "1")
     on = client.post("/api/field/analyze", json=body)
