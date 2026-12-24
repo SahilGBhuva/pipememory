@@ -8,121 +8,121 @@
    "pipe": "HDPE",
    "day": 0,
    "measured": 214.0,
-   "pred_central": 367.2052500069279,
-   "band_lo": 265.7261413267111,
+   "pred_central": 367.20525000693146,
+   "band_lo": 265.7261413267376,
    "band_hi": 644.206531372104,
    "inside_band": false,
-   "log_err_central": 0.5399449410267647
+   "log_err_central": 0.5399449410267745
   },
   {
    "pipe": "HDPE",
    "day": 3,
    "measured": 39.6,
-   "pred_central": 139.0723960434704,
+   "pred_central": 139.07239604347131,
    "band_lo": 119.450918940126,
-   "band_hi": 143.7075420820649,
+   "band_hi": 143.70754208206546,
    "inside_band": false,
-   "log_err_central": 1.2561655141279768
+   "log_err_central": 1.2561655141279833
   },
   {
    "pipe": "HDPE",
    "day": 6,
    "measured": 24.2,
-   "pred_central": 73.41690365631375,
-   "band_lo": 41.61139745723827,
-   "band_hi": 74.22571771331468,
+   "pred_central": 73.41690365631393,
+   "band_lo": 41.611397457238276,
+   "band_hi": 74.22571771331089,
    "inside_band": false,
-   "log_err_central": 1.1098015709891422
+   "log_err_central": 1.109801570989145
   },
   {
    "pipe": "HDPE",
    "day": 9,
    "measured": 5.03,
-   "pred_central": 45.90802356867472,
-   "band_lo": 21.1736626590408,
-   "band_hi": 49.25308935148098,
+   "pred_central": 45.90802356867469,
+   "band_lo": 21.173662659040808,
+   "band_hi": 49.25308935148586,
    "inside_band": false,
-   "log_err_central": 2.2112199230959146
+   "log_err_central": 2.211219923095914
   },
   {
    "pipe": "HDPE",
    "day": 15,
    "measured": 2.1,
-   "pred_central": 23.574655930069177,
-   "band_lo": 9.26194378126619,
-   "band_hi": 28.0145125060125,
+   "pred_central": 23.57465593006906,
+   "band_lo": 9.261943781266195,
+   "band_hi": 28.014512506015464,
    "inside_band": false,
-   "log_err_central": 2.4182348889888017
+   "log_err_central": 2.418234888988797
   },
   {
    "pipe": "HDPE",
    "day": 30,
    "measured": 0.25,
-   "pred_central": 8.846610837772472,
-   "band_lo": 3.164299996568354,
-   "band_hi": 11.685207509894898,
+   "pred_central": 8.846610837772383,
+   "band_lo": 3.1642999965682868,
+   "band_hi": 11.685207509896339,
    "inside_band": false,
-   "log_err_central": 3.5663287906093815
+   "log_err_central": 3.5663287906093717
   },
   {
    "pipe": "PEX-B",
    "day": 0,
    "measured": 269.0,
-   "pred_central": 313.26667652491636,
-   "band_lo": 220.5441851061817,
-   "band_hi": 594.8964094997608,
+   "pred_central": 313.266676524916,
+   "band_lo": 220.54418510620752,
+   "band_hi": 594.8964094997607,
    "inside_band": true,
-   "log_err_central": 0.15234344986796075
+   "log_err_central": 0.15234344986795958
   },
   {
    "pipe": "PEX-B",
    "day": 3,
    "measured": 36.0,
-   "pred_central": 131.13986679382225,
-   "band_lo": 108.20384851826645,
-   "band_hi": 143.75067264818762,
+   "pred_central": 131.13986679382288,
+   "band_lo": 108.20384851827053,
+   "band_hi": 143.7506726481878,
    "inside_band": false,
-   "log_err_central": 1.2927455006233362
+   "log_err_central": 1.292745500623341
   },
   {
    "pipe": "PEX-B",
    "day": 6,
    "measured": 25.4,
-   "pred_central": 74.04345962869382,
-   "band_lo": 49.25796465897922,
-   "band_hi": 74.3102827471605,
+   "pred_central": 74.0434596286945,
+   "band_lo": 49.257964658979105,
+   "band_hi": 74.31028274716097,
    "inside_band": false,
-   "log_err_central": 1.069903039070706
+   "log_err_central": 1.0699030390707152
   },
   {
    "pipe": "PEX-B",
    "day": 9,
    "measured": 5.33,
-   "pred_central": 48.41404940547793,
-   "band_lo": 25.87046563938449,
-   "band_hi": 49.13928179705931,
+   "pred_central": 48.414049405478586,
+   "band_lo": 25.87046563938442,
+   "band_hi": 49.13928179706169,
    "inside_band": false,
-   "log_err_central": 2.206438810395308
+   "log_err_central": 2.2064388103953214
   },
   {
    "pipe": "PEX-B",
    "day": 15,
    "measured": 3.01,
-   "pred_central": 26.188291328126294,
-   "band_lo": 11.475521613800023,
-   "band_hi": 28.77783153458915,
+   "pred_central": 26.18829132812682,
+   "band_lo": 11.475521613800007,
+   "band_hi": 28.777831534581342,
    "inside_band": false,
-   "log_err_central": 2.1633723362455033
+   "log_err_central": 2.1633723362455233
   },
   {
    "pipe": "PEX-B",
    "day": 30,
    "measured": 0.54,
-   "pred_central": 10.332730303526484,
-   "band_lo": 3.9320612494745504,
-   "band_hi": 12.774480128939292,
+   "pred_central": 10.332730303526802,
+   "band_lo": 3.9320612494745055,
+   "band_hi": 12.77448012894,
    "inside_band": false,
-   "log_err_central": 2.9515026958147317
+   "log_err_central": 2.9515026958147623
   }
  ],
  "part_b": [
@@ -134,58 +134,60 @@
     6
    ],
    "T_exp_posterior_q05_q50_q95": [
-    1.559686584859,
-    12.578138805541704,
-    51.05145200334569
+    1.5596865848589974,
+    12.578138805541819,
+    51.05145200334581
    ],
    "true_T_exp_days": 3.0,
    "T_exp_interval_contains_truth": true,
    "C_exp_posterior_q05_q50_q95": [
-    255.94236525619743,
-    354.4647257332849,
-    597.4129959929513
+    255.942365256198,
+    354.4647257332844,
+    597.4129959929325
    ],
    "true_C_exp": 935.0,
    "D_posterior": [
-    2.9613982151071066e-10,
-    1.5215316088739515e-09,
-    5.170992697221371e-09
+    2.9613982151071076e-10,
+    1.5215316088739594e-09,
+    5.170992697221386e-09
    ],
-   "ess": 236.27484766437152,
+   "ess": 236.27484766437192,
    "mismatch": false,
-   "best_chi2": 0.0030550766627905662,
-   "warnings": [],
+   "best_chi2": 0.052712318087569564,
+   "warnings": [
+    "Only 2 detected result(s): with fewer than 3, a wrong model usually cannot be detected yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as provisional and take a further sample to check the model."
+   ],
    "sigma_used": 0.15,
    "forecasts": [
     {
      "day": 9,
      "measured": 5.03,
-     "q05": 11.32283316937085,
-     "q50": 15.940257449389433,
-     "q95": 22.354765431680015,
+     "q05": 11.322833169371036,
+     "q50": 15.940257449389795,
+     "q95": 22.354765431679276,
      "covered": false,
-     "log_err_median": 1.1534278402736584
+     "log_err_median": 1.153427840273681
     },
     {
      "day": 15,
      "measured": 2.1,
-     "q05": 5.504073649678901,
-     "q50": 9.308365830130294,
-     "q95": 15.324893462201015,
+     "q05": 5.504073649678762,
+     "q50": 9.308365830130002,
+     "q95": 15.324893462200956,
      "covered": false,
-     "log_err_median": 1.4889762027026547
+     "log_err_median": 1.4889762027026237
     },
     {
      "day": 30,
      "measured": 0.25,
-     "q05": 1.9702778428494419,
-     "q50": 4.091107205638575,
-     "q95": 8.081601346873057,
+     "q05": 1.9702778428495544,
+     "q50": 4.0911072056382185,
+     "q95": 8.081601346871869,
      "covered": false,
-     "log_err_median": 2.795110004964225
+     "log_err_median": 2.7951100049641378
     }
    ],
-   "runtime_s": 0.09
+   "runtime_s": 0.18
   },
   {
    "condition": "0.05pct",
@@ -195,58 +197,60 @@
     6
    ],
    "T_exp_posterior_q05_q50_q95": [
-    1.8124400511262335,
-    15.419613964502583,
-    52.45454660696031
+    1.8124400511262397,
+    15.41961396450261,
+    52.45454660696025
    ],
    "true_T_exp_days": 3.0,
    "T_exp_interval_contains_truth": true,
    "C_exp_posterior_q05_q50_q95": [
-    256.69415584469505,
+    256.69415584469454,
     375.46285564320056,
-    715.8306295511379
+    715.8306295511184
    ],
    "true_C_exp": 935.0,
    "D_posterior": [
-    3.121608176134766e-10,
-    1.9162847582512075e-09,
+    3.12160817613477e-10,
+    1.916284758251219e-09,
     5.375288232072965e-09
    ],
-   "ess": 214.70327899205546,
+   "ess": 214.70327899205523,
    "mismatch": false,
-   "best_chi2": 0.015788367181406766,
-   "warnings": [],
+   "best_chi2": 0.1033759566170378,
+   "warnings": [
+    "Only 2 detected result(s): with fewer than 3, a wrong model usually cannot be detected yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as provisional and take a further sample to check the model."
+   ],
    "sigma_used": 0.15,
    "forecasts": [
     {
      "day": 9,
      "measured": 5.33,
-     "q05": 12.402699733442411,
-     "q50": 17.317524703085528,
-     "q95": 23.596963139629047,
+     "q05": 12.402699733442164,
+     "q50": 17.31752470308598,
+     "q95": 23.596963139631207,
      "covered": false,
-     "log_err_median": 1.1783677392168994
+     "log_err_median": 1.1783677392169252
     },
     {
      "day": 15,
      "measured": 3.01,
-     "q05": 6.459472033225911,
-     "q50": 10.914294524272314,
-     "q95": 16.76162230043892,
+     "q05": 6.459472033226108,
+     "q50": 10.91429452427231,
+     "q95": 16.761622300440475,
      "covered": false,
-     "log_err_median": 1.2881332755537767
+     "log_err_median": 1.2881332755537762
     },
     {
      "day": 30,
      "measured": 0.54,
-     "q05": 2.456883814459668,
-     "q50": 5.246084191404216,
-     "q95": 9.452662490980833,
+     "q05": 2.4568838144597094,
+     "q50": 5.246084191404433,
+     "q95": 9.452662490980602,
      "covered": false,
-     "log_err_median": 2.2736680694252356
+     "log_err_median": 2.2736680694252773
     }
    ],
-   "runtime_s": 0.1
+   "runtime_s": 0.18
   },
   {
    "condition": "0.3pct",
@@ -256,28 +260,28 @@
     6
    ],
    "T_exp_posterior_q05_q50_q95": [
-    1.041404525666041,
-    1.0912229304983059,
-    1.354880313688286
+    1.0414045256660407,
+    1.091222930498305,
+    1.354880313688282
    ],
    "true_T_exp_days": 3.0,
    "T_exp_interval_contains_truth": false,
    "C_exp_posterior_q05_q50_q95": [
-    5427.8671931165245,
-    7028.936781995724,
-    9150.426276895787
+    5427.867193116497,
+    7028.936781995704,
+    9150.42627689577
    ],
    "true_C_exp": null,
    "D_posterior": [
     2.1652155168823023e-10,
-    2.19885852231257e-10,
-    2.5770120666106593e-10
+    2.1988585223125725e-10,
+    2.577012066610659e-10
    ],
-   "ess": 2.418845296053785,
+   "ess": 2.418845296053834,
    "mismatch": true,
-   "best_chi2": 33.60383578912803,
+   "best_chi2": 4.633706785022209,
    "warnings": [
-    "MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 33.6 > 99.9% threshold 13.8). Predictions are not reliable.",
+    "Model mismatch: the measurement on day 0 is further from every modelled history than the model allows. Predictions are not reliable.",
     "Posterior weight piles up at the lower edge of the D range (98% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
     "Posterior weight piles up at the lower edge of the T_exp range (96% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
     "Only ~2 effective physics scenarios remain; results are coarse."
@@ -287,32 +291,32 @@
     {
      "day": 9,
      "measured": 47.4,
-     "q05": 75.1928532167011,
-     "q50": 78.51638043236241,
-     "q95": 94.38791113426319,
+     "q05": 75.19285321670476,
+     "q50": 78.51638043236206,
+     "q95": 94.38791113426261,
      "covered": false,
-     "log_err_median": 0.5046850422473915
+     "log_err_median": 0.504685042247387
     },
     {
      "day": 15,
      "measured": 18.5,
-     "q05": 29.68278410694889,
-     "q50": 30.909782250760045,
-     "q95": 39.00446041852089,
+     "q05": 29.682784106948564,
+     "q50": 30.90978225075921,
+     "q95": 39.004460418521305,
      "covered": false,
-     "log_err_median": 0.5133019794137755
+     "log_err_median": 0.5133019794137486
     },
     {
      "day": 30,
      "measured": 0.28,
-     "q05": 9.497846204735712,
-     "q50": 9.850599755755002,
-     "q95": 12.755173163889385,
+     "q05": 9.497846204736172,
+     "q50": 9.850599755755542,
+     "q95": 12.755173163889717,
      "covered": false,
-     "log_err_median": 3.560498018052368
+     "log_err_median": 3.5604980180524226
     }
    ],
-   "runtime_s": 0.08
+   "runtime_s": 0.12
   },
   {
    "condition": "0.3pct",
@@ -322,28 +326,28 @@
     6
    ],
    "T_exp_posterior_q05_q50_q95": [
-    1.041649990841664,
-    1.0913378148130104,
-    1.2968766241632492
+    1.0416499908416645,
+    1.0913378148130117,
+    1.296876624163249
    ],
    "true_T_exp_days": 3.0,
    "T_exp_interval_contains_truth": false,
    "C_exp_posterior_q05_q50_q95": [
-    3935.550194016974,
-    5110.1289274189985,
-    6492.942483607085
+    3935.5501940169775,
+    5110.128927419003,
+    6492.942483607087
    ],
    "true_C_exp": null,
    "D_posterior": [
     2.1652627493784438e-10,
-    2.1943084697037927e-10,
-    2.574510497664596e-10
+    2.194308469703789e-10,
+    2.574510497664595e-10
    ],
-   "ess": 2.1870864768889953,
+   "ess": 2.187086476888894,
    "mismatch": true,
-   "best_chi2": 47.565519816427155,
+   "best_chi2": 5.253456137479577,
    "warnings": [
-    "MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 47.6 > 99.9% threshold 13.8). Predictions are not reliable.",
+    "Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable.",
     "Posterior weight piles up at the lower edge of the D range (99% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
     "Posterior weight piles up at the lower edge of the T_exp range (97% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
     "Only ~2 effective physics scenarios remain; results are coarse."
@@ -353,32 +357,32 @@
     {
      "day": 9,
      "measured": 37.6,
-     "q05": 67.69029073821368,
-     "q50": 81.13117035046862,
-     "q95": 97.23538636434694,
+     "q05": 67.69029073821292,
+     "q50": 81.1311703504681,
+     "q95": 97.23538636434559,
      "covered": false,
-     "log_err_median": 0.769063181526066
+     "log_err_median": 0.7690631815260597
     },
     {
      "day": 15,
      "measured": 16.5,
-     "q05": 26.940634006862602,
-     "q50": 32.29794279120277,
-     "q95": 38.70386510808219,
+     "q05": 26.940634006864926,
+     "q50": 32.29794279120423,
+     "q95": 38.70386510808493,
      "covered": false,
-     "log_err_median": 0.671643156618902
+     "log_err_median": 0.6716431566189471
     },
     {
      "day": 30,
      "measured": 0.34,
-     "q05": 8.603960838927959,
-     "q50": 10.31220544009496,
-     "q95": 12.359541366242548,
+     "q05": 8.603960838928097,
+     "q50": 10.312205440095047,
+     "q95": 12.35954136624271,
      "covered": false,
-     "log_err_median": 3.412137849240057
+     "log_err_median": 3.4121378492400654
     }
    ],
-   "runtime_s": 0.08
+   "runtime_s": 0.12
   }
  ]
 }

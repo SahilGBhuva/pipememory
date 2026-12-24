@@ -37,10 +37,10 @@ Batch-soak prior, exposure duration 1-60 d and concentration 0.01-1e5 ug/L unkno
 Forecast 90% interval coverage: 0/12.
 
 Warnings per series:
-- 0.05pct HDPE: none
-- 0.05pct PEX-B: none
-- 0.3pct HDPE: MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 33.6 > 99.9% threshold 13.8). Predictions are not reliable. | Posterior weight piles up at the lower edge of the D range (98% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Posterior weight piles up at the lower edge of the T_exp range (96% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Only ~2 effective physics scenarios remain; results are coarse.
-- 0.3pct PEX-B: MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 47.6 > 99.9% threshold 13.8). Predictions are not reliable. | Posterior weight piles up at the lower edge of the D range (99% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Posterior weight piles up at the lower edge of the T_exp range (97% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Only ~2 effective physics scenarios remain; results are coarse.
+- 0.05pct HDPE: Only 2 detected result(s): with fewer than 3, a wrong model usually cannot be detected yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as provisional and take a further sample to check the model.
+- 0.05pct PEX-B: Only 2 detected result(s): with fewer than 3, a wrong model usually cannot be detected yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as provisional and take a further sample to check the model.
+- 0.3pct HDPE: Model mismatch: the measurement on day 0 is further from every modelled history than the model allows. Predictions are not reliable. | Posterior weight piles up at the lower edge of the D range (98% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Posterior weight piles up at the lower edge of the T_exp range (96% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Only ~2 effective physics scenarios remain; results are coarse.
+- 0.3pct PEX-B: Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable. | Posterior weight piles up at the lower edge of the D range (99% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Posterior weight piles up at the lower edge of the T_exp range (97% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased. | Only ~2 effective physics scenarios remain; results are coarse.
 
 ## Caveats
 
@@ -48,43 +48,3 @@ Warnings per series:
 - Wall thickness, temperature and segment length are not reported; values are triplicate means without per-sample data.
 - Day-3 release samples may include residual contaminated water not removed by the ~200 mL rinse.
 - This is a lab test of the model and the inference, not field validation.
-
-## C. Can ANY parameters reproduce Huang? (`scripts/huang2018_parameter_scan.py`)
-
-```
-HDPE rms all 0.64 rel 0.35 D 4.22e-10 K 5 wall 0.05 [np.float64(837.8), np.float64(51.21), np.float64(11.49), np.float64(5.45), np.float64(2.07), np.float64(0.25)]
-HDPE rms all 0.65 rel 0.52 D 7.50e-08 K 24 wall 0.3 [np.float64(73.17), np.float64(36.96), np.float64(19.23), np.float64(10.01), np.float64(2.71), np.float64(0.1)]
-HDPE rms all 0.65 rel 0.66 D 3.16e-08 K 24 wall 0.2 [np.float64(115.83), np.float64(57.7), np.float64(30.06), np.float64(15.69), np.float64(4.27), np.float64(0.17)]
-HDPE shape-only best (C0 free, K24): rms 0.40 D 4.22e-09 wall 0.1
-PEX-B rms all 0.58 rel 0.38 D 3.16e-10 K 5 wall 0.05 [np.float64(830.93), np.float64(54.39), np.float64(12.44), np.float64(5.95), np.float64(2.51), np.float64(0.49)]
-PEX-B rms all 0.60 rel 0.44 D 4.22e-10 K 5 wall 0.05 [np.float64(816.38), np.float64(60.96), np.float64(14.48), np.float64(6.84), np.float64(2.6), np.float64(0.32)]
-PEX-B rms all 0.61 rel 0.45 D 2.37e-09 K 2 wall 0.2 [np.float64(821.16), np.float64(58.35), np.float64(13.68), np.float64(6.55), np.float64(2.88), np.float64(0.96)]
-PEX-B shape-only best (C0 free, K24): rms 0.40 D 3.16e-09 wall 0.1
-```
-
-## D. When does the mismatch flag fire? (`scripts/huang2018_mismatch_onset.py`, 0.05% series, unknown history)
-
-```
-HDPE [3, 6, 9] mismatch True chi2 16.8 thr 16.3 ess 42
-HDPE [3, 6, 9, 15] mismatch True chi2 25.6 thr 18.5 ess 7
-HDPE [3, 6, 9, 15, 30] mismatch True chi2 151.9 thr 20.5 ess 2
-HDPE soak+3,6 mismatch False chi2 2.4 thr 16.3
-PEX-B [3, 6, 9] mismatch True chi2 18.8 thr 16.3 ess 46
-PEX-B [3, 6, 9, 15] mismatch True chi2 21.3 thr 18.5 ess 14
-PEX-B [3, 6, 9, 15, 30] mismatch True chi2 82.9 thr 20.5 ess 2
-PEX-B soak+3,6 mismatch False chi2 8.5 thr 16.3
-```
-
-## Verdict (independent cross-lab test)
-
-- **The EPA model with EPA parameters does NOT transfer to Huang's crude-oil experiment.**
-  - Blind forward prediction: only 1 of 12 points falls inside the EPA-parameter band. Release samples are over-predicted 3–35× (RMS log 2.18), and the measured release decays much faster than the model allows.
-  - Even with D, K and wall all free, no physically consistent set fits both the soak depletion (214 of 935 µg/L remaining) and the low release (best RMS log about 0.6, needing K = 5 and a 0.05 cm wall).
-  - Plausible reasons, none tested: losses not modelled (silicone stoppers, volatilization during drain/refill, the oily film or co-solutes in the crude-oil matrix), a different pipe stock, or unreported temperature.
-  - So the physics is supported only within EPA's own lab setup (pure benzene, sealed segments). It is not validated across labs.
-- **The inference engine fails silently with two samples but flags the failure from the third.**
-  - Calibrating on days 3 and 6 only: no mismatch warning, and 0 of 6 forecasts covered (0.05% series).
-  - Adding day 9: MODEL MISMATCH for both pipes (χ² 16.8 and 18.8 vs a threshold of 16.3).
-  - With the 0.3% series (unknown concentration), mismatch is flagged already from days 3 and 6.
-  - Engine improvement: warn that fewer than 3 detected samples cannot reveal model mismatch, and let the designer value a model-checking sample.
-- **The mismatch flag is the decisive safety feature.** On truly out-of-model data it is what stops a wrong forecast from being trusted.

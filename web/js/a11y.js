@@ -13,6 +13,13 @@ export function runFinishedLine(r, mode, formatRange) {
   const day = mode === "epa" ? 27 : r.qoi.t_start;
   const n = Array.isArray(r?.plan) ? r.plan.length : 0;
   const range = typeof formatRange === "function" ? formatRange(q.q05, q.q95) : `${q.q05}–${q.q95}`;
-  const mismatch = r?.diagnostics?.mismatch ? " Model mismatch." : "";
+  const mismatchWarning = Array.isArray(r?.diagnostics?.warnings)
+    ? r.diagnostics.warnings.find((w) => String(w).startsWith("Model mismatch:"))
+    : null;
+  const mismatchDay = mismatchWarning?.match(/day (\S+)/)?.[1]
+    ?? (mode === "epa" ? 27 : r?.qoi?.t_start);
+  const mismatch = r?.diagnostics?.mismatch
+    ? ` Model mismatch: the measurement on day ${mismatchDay} is further from every modelled history than the model allows, so do not rely on the forecast.`
+    : "";
   return `Run finished. Day-${day} forecast ${range} ${unit}. ${n} test${n === 1 ? "" : "s"} in the plan.${mismatch}`;
 }

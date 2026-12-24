@@ -410,7 +410,7 @@ def run() -> dict:
         huang_all_five_mismatch=hruns["custom_all_five"]["mismatch"],
         huang_adaptive_two_messages=dict(
             noise=[w for w in h_adapt_w if w.startswith("Noise level estimated")],
-            mismatch=[w for w in h_adapt_w if w.startswith("MODEL MISMATCH")]),
+            mismatch=[w for w in h_adapt_w if w.startswith("Model mismatch:")]),
         stagnant_warning=dict(
             text=S.STAGNANT_PROTOCOL_WARNING,
             default_epa=any("STAGNANT PROTOCOL" in w for w in a_default_w),
@@ -500,7 +500,7 @@ def write_markdown(res: dict) -> str:
         "unsampled flushes are included; the target starts on day 27 and is drawn on day 30.",
         "",
         "**Diagnostics definitions.** `sigma` is the log-residual SD used by the fit; `ESS` is effective sample "
-        "size; `chi2` is the best-fit chi-square and the 99.9% threshold sets the MODEL MISMATCH warning. "
+        "size; `chi2` is the largest single-point miss and the 2.558 threshold sets the model-mismatch warning. "
         "Width = `ln(q95/q05)` (lower is narrower). \"NO ROOM FOR NEW TESTS\" appears in all Custom runs because "
         "the last entered test ends on the target forecast day; it is a sampling-plan message, not a model warning.",
         "",
@@ -552,10 +552,10 @@ def write_markdown(res: dict) -> str:
         f"{anl['holdout']['coverage90']:.0%}.",
         "",
         "**What did not improve on EPA Fig2b:** ticking the flow options on this sealed stagnant lab pipe still "
-        f"produces a wrong flow picture. All-five ramp posterior weight {aa['structures']['steady rising flow ramp (start fraction and slope per gap)']:.2f} "
+        f"produces a wrong flow picture. All-five ramp posterior weight { (aa.get('structures') or {}).get('steady rising flow ramp (start fraction and slope per gap)', float('nan')):.2f} "
         f"(before {bf['epa_all_five_forecast']['ramp_weight']:.2f}), mean flowing fraction "
-        f"{aa['mean_flow_fraction']:.2f} (before {bf['epa_all_five_forecast']['mean_flow_fraction']:.2f}), slope "
-        f"{aa['mean_flow_slope']:.3f}. The flow options remain unsafe as flow estimates on this protocol; now the "
+        f"{ (aa.get('mean_flow_fraction') if aa.get('mean_flow_fraction') is not None else float('nan')):.2f} (before {bf['epa_all_five_forecast']['mean_flow_fraction']:.2f}), slope "
+        f"{ (aa.get('mean_flow_slope') if aa.get('mean_flow_slope') is not None else float('nan')):.3f}. The flow options remain unsafe as flow estimates on this protocol; now the "
         f"run carries the stagnant-protocol warning (and the clean-lab recommendation remains all boxes off).",
         "",
         "## 3. Huang 2018: adaptive sigma no longer hides the mismatch",
@@ -587,7 +587,7 @@ def write_markdown(res: dict) -> str:
         f"| chi2 / threshold | {_num(bf['huang_all_five_forecast']['chi2'])} / {_num(ba['chi2_threshold'])} | **{_num(ba['chi2'])} / {_num(ba['chi2_threshold'])}** |",
         f"| MODEL MISMATCH warning | **False (cleared)** | **True (kept)** |",
         f"| Covers measured 0.25 ug/L? | yes (only via very wide interval) | **NO** |",
-        f"| Ramp posterior weight / mean flowing fraction | {bf['huang_all_five_forecast']['ramp_weight']:.2f} / {bf['huang_all_five_forecast']['mean_flow_fraction']:.2f} | **{ba['structures']['steady rising flow ramp (start fraction and slope per gap)']:.2f} / {ba['mean_flow_fraction']:.2f}** |",
+        f"| Ramp posterior weight / mean flowing fraction | {bf['huang_all_five_forecast']['ramp_weight']:.2f} / {bf['huang_all_five_forecast']['mean_flow_fraction']:.2f} | **{(ba.get('structures') or {}).get('steady rising flow ramp (start fraction and slope per gap)', float('nan')):.2f} / { (ba.get('mean_flow_fraction') if ba.get('mean_flow_fraction') is not None else float('nan')):.2f}** |",
         f"| Stagnant-protocol warning | absent | **present** |",
         "",
         f"The all-five run now misses the measured 0.25 ug/L instead of covering it only because the interval "

@@ -46,7 +46,7 @@ In the L19 benchmark the flowing-use truth (`flow_between`) uses clean water bet
 Reading the table:
 - `width/implied` compares the 90% interval width with the width a calibrated Gaussian interval would need for the observed error scatter (2 x 1.645 x error SD). About 1 is calibrated; far below 1 is too narrow.
 - `re-centred cov90` shifts the interval by the group's mean bias, so it asks whether the width would cover if the centre were right. `width-only cov90` keeps the width and centres it on each truth; it measures width adequacy alone.
-- `mismatch` is the engine's chi-square warning; `miss low / high` splits the 10% misses by side.
+- `mismatch` is the engine's model-mismatch warning; `miss low / high` splits the 10% misses by side.
 
 ### Cause (measured)
 
