@@ -91,3 +91,12 @@ Range width for the wider range: median upper/lower ratio 2.69, largest ratio 6.
 Fig2a at day 24: 1.196 mg/L measured, wider range 1.33-2.87 mg/L.
 
 The wider amount was chosen using these two real series, so this is a fit to them, and the check on more real series is still open. At the chosen 1.40, 10 of the 20 checks already hit the widest allowed range, so the cap does most of the widening and the per-day value matters little past 1.25.
+
+## Experiment: grow the low side more than the high side (not in the tool)
+
+Tried growing the low side twice as fast as the current rule while keeping the high side at the current rate. Result: 19 of 20 inside the 95% range, 14 cap hits.
+
+- Fig2a, day 24, with 2 hidden points: 1.196 mg/L measured, new range 1.38-2.37 mg/L, still below by 0.19 mg/L.
+- Fig2a, day 24, with 3 hidden points: 1.196 mg/L measured, new range 1.18-2.87 mg/L, now inside.
+
+No new misses appeared on the upper side, because the high side kept its current growth. This idea does not fix both misses, so it does not work.
