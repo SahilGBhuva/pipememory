@@ -291,16 +291,6 @@
     <p class="small help-more" id="help-xlsx">Field files can be CSV, TXT or Excel <code>.xlsx</code>. CSV and TXT may use a comma or point decimal, <code>;</code> or tab separator, a leading byte-order mark, and ISO, day-first, dotted or <code>4 Mar 2019</code> dates. Unclear dates stop with a plain message; choose <code>Dates are day first</code> or <code>Dates are month first</code> next to the file picker to continue. A read line such as <code>Read 2 rows. Decimal comma.</code> is shown. For an <code>.xlsx</code> file the tool reads the first sheet only, uses its first row as the header, and shows which sheet was read. <strong>MAKE A SHEET FROM THE EXAMPLE</strong> beside <strong>TRY AN EXAMPLE</strong> saves <code>pipememory-example.xlsx</code> (sheet <code>Example data</code>) to practise. The same 20,000-row and 900 kB limits apply. Results include a plain `WHAT THIS MEANS` paragraph in ordinary words. `SAVE A BACKUP` and `RESTORE FROM A BACKUP` move every saved case, run and range check to a new computer. A bad file gives a plain message and the next good file still loads.</p>
     <p class="small help-more" id="help-all-cases-rename">Press <strong>Saved cases</strong> in the header to open the <strong>Saved cases</strong> panel, see saved cases on this device and open <strong>All cases</strong>. The <strong>Import cases</strong> button in the header is only the CSV picker for an Export all cases file. In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
     <p class="small help-more" id="help-run-compare">When a run finishes and a saved case with the same name is on this device, one plain line under the answer compares the shown 90% range with the latest saved run of that case: <code>Last saved on &lt;date&gt;: &lt;range&gt; µg/L. This run is higher, lower, wider or narrower by &lt;amount&gt;.</code> If the shown ranges match, it says <code>This run is the same as the last saved one.</code> No line shows when there is no same-name saved case or with example data. The line is screen only and does not change CSV export, the report pack or the print report.</p>
-    <h3>How well does the range hold up?</h3>
-    <table class="data" aria-label="Range scorecard">
-      <thead><tr><th>Series</th><th>Hidden points</th><th>Inside 50%</th><th>Inside 95%</th><th>Outside 95%</th></tr></thead>
-      <tbody>
-        <tr><td>Fig2a</td><td>3</td><td>1 of 3</td><td>1 of 3</td><td>2 of 3</td></tr>
-        <tr><td>Fig2b</td><td>3</td><td>1 of 3</td><td>3 of 3</td><td>0 of 3</td></tr>
-        <tr><td>All</td><td>6</td><td>2 of 6</td><td>4 of 6</td><td>2 of 6</td></tr>
-      </tbody>
-    </table>
-    <p class="small help-more">A 95% range should hold about 19 of 20 points on average. Across these 6 hidden points, 4 of 6 fell inside the 95% range, so the tool did worse than that. The middle estimate was within 20% of the measured value in 5 of 6 checks.</p>
     <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
     <ol class="help-steps">
       <li>Open PIPEMEMORY in your browser. Ask your lab lead for the address if you do not have it.</li>
@@ -314,6 +304,16 @@
       <li>Press <strong>Compare</strong>, choose <strong>Case A file</strong> and <strong>Case B file</strong>, then press <strong>Compare</strong>. Read the comparison page: rows marked <strong>Differs</strong> changed between the cases, and the top line states the difference.</li>
       <li>Type <code>9</code> in <strong>Inner radius</strong> to see a refusal. See the field turn red, <strong>Run analysis</strong> disable, and the message give the accepted range (0.3–3 cm). Open a damaged file to see the refusal note near the top of chapter 01.</li>
     </ol>
+    <h3>How well does the range hold up?</h3>
+    <table class="data" aria-label="Range scorecard">
+      <thead><tr><th>Series</th><th>Hidden points</th><th>Inside 50%</th><th>Inside 95%</th><th>Outside 95%</th></tr></thead>
+      <tbody>
+        <tr><td>Fig2a</td><td>3</td><td>1 of 3</td><td>1 of 3</td><td>2 of 3</td></tr>
+        <tr><td>Fig2b</td><td>3</td><td>1 of 3</td><td>3 of 3</td><td>0 of 3</td></tr>
+        <tr><td>All</td><td>6</td><td>2 of 6</td><td>4 of 6</td><td>2 of 6</td></tr>
+      </tbody>
+    </table>
+    <p class="small help-more">A 95% range should hold about 19 of 20 points on average. Across these 6 hidden points, 4 of 6 fell inside the 95% range, so the tool did worse than that. The middle estimate was within 20% of the measured value in 5 of 6 checks.</p>
     <div class="help-figures">
       <figure>
         <figcaption>Form</figcaption>

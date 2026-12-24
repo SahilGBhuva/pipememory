@@ -41,7 +41,7 @@ def test_range_scorecard_numbers():
     assert "3 of 3" in report
     assert "2 of 6" in report
     assert "4 of 6" in report
-    assert "5 of 6" in report
+    assert "16 of 20" in report
 
 
 def test_range_scorecard_counts_add_up():
@@ -56,6 +56,18 @@ def test_help_matches_range_scorecard():
     assert "3 of 3" in HTML
     assert "4 of 6" in HTML
     assert "5 of 6" in HTML
+
+
+def test_help_block_after_walkthrough():
+    assert HTML.index("How well does the range hold up?") > HTML.index("Type <code>9</code>")
+
+
+def test_extended_scorecard_counts():
+    report = (ROOT / "reports" / "range_scorecard.md").read_text(encoding="utf-8")
+    assert "13 of 20" in report
+    assert "7 of 20" in report
+    assert "8 of 20" in report
+    assert "below by 0.585 mg/L" in report
 
 
 def test_app_name_still_shown():
