@@ -14,7 +14,7 @@ import time
 from webapp import casefile as CF
 from webapp.service import (APP_VERSION, FIG2_CSV, MCL_FED_UGL, OPTION_SPECS, SAMPLE_WAIT_LABEL,
                             SAMPLE_WAIT_MODEL_LIMIT, _build_answer_rests_on, _methods_data_file,
-                            _plain_num, _plain_range, field_limit_unit, methods_note_text)
+                            _plain_meaning, _plain_num, _plain_range, field_limit_unit, methods_note_text)
 
 P_EXCEED_MISSING_REASON = (
     "EPA lab evidence has no drinking-water threshold and uses the lab-soak mg/L scale, "
@@ -748,6 +748,7 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
                       f'{_html.escape(unit)}</dd></div>')
     rng = _plain_range(q.get("q05"), q.get("q95"))
     range_check_html = _range_check_html(range_check)
+    what_this_means = _plain_meaning(state, range_check)
     pe_raw = qoi.get("p_exceed")
     pe_why = ""
     if pe_raw is None:
@@ -889,6 +890,10 @@ table.data thead { display: table-header-group; }
     <h2 id="answer-heading">The answer</h2>
     <dl class="answer quantiles">{"".join(q_rows)}</dl>
     <p class="range-line"><b>90% range</b> {_html.escape(rng)} {_html.escape(unit)} (5th to 95th percentile).</p>{range_check_html and (chr(10) + "    " + range_check_html) or ""}
+    <section id="what-this-means" aria-labelledby="what-this-means-heading">
+      <h2 id="what-this-means-heading">WHAT THIS MEANS</h2>
+      <p>{_html.escape(_report_units(what_this_means))}</p>
+    </section>
     <dl class="metrics">
       <div id="p-exceed"><dt>{_html.escape(pe_label)}</dt>
         <dd><span class="p-val">{_html.escape(pe_text)}</span>{_html.escape(pe_note)}</dd></div>

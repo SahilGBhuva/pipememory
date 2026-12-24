@@ -33,8 +33,8 @@ NOTE_UG_BEFORE = (
     "Day-57 forecast range: 0.000308–3.02 µg/L (90% range, simulated model output)."
 )
 # Hashes taken from the code before this change for the same 7-row case with 50 µg/L.
-RESULT_SHA_BEFORE = "93b0d25ce4af5d87bf23ca17b442f4cbf74d9852d7b298a9fa709005aba7a7e3"
-REPORT_SHA_BEFORE = "ec2818ad6f20b1613c278b5f1f484f9a4dce83cd613ea4809ca204e96ad23ef9"
+RESULT_SHA_BEFORE = "1ba67f9ac36ad71cea8203cb0de7adfeaf434939712a30a0a5dc85199a9219d3"
+REPORT_SHA_BEFORE = "acd764faca97072aeb4ca4f5e1d5ab217e98fab8f552fa25abc0673a02aad721"
 QUANTILES_BEFORE = {"q05": 0.0003079, "q25": 0.002915, "q50": 0.03338, "q75": 0.3845, "q95": 3.019}
 PLAN_BEFORE = [(27.0, 3.0), (51.0, 3.0), (48.0, 3.0)]
 LIMIT_NOTE = "Data is in µg/L. The limit can be entered in mg/L."

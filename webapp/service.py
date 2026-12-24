@@ -461,6 +461,7 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
         runtime_s=_r(time.perf_counter() - t0, 3),
     )
     out["answer_rests_on"] = _build_answer_rests_on(out)
+    out["what_this_means"] = _plain_meaning(out)
     return out
 
 
@@ -824,6 +825,7 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
                kind="SIMULATED SITE (synthetic hidden truth; values are not real measurements)", units="ug/L",
                geometry=dict(name=geom, inner_radius_cm=GEOMETRY_PRESETS[geom][0], wall_cm=GEOMETRY_PRESETS[geom][1]))
     out["answer_rests_on"] = _build_answer_rests_on(out)
+    out["what_this_means"] = _plain_meaning(out)
     if timing is not None:
         total = time.perf_counter() - t0
         timing["writing the answer"] = time.perf_counter() - timing.pop("_answer_start", time.perf_counter())
@@ -1424,6 +1426,60 @@ OPTION_SPECS = (
 _EDGE_WARN_RE = re.compile(
     r"^Posterior weight piles up at the (lower|upper) edge of the (D|T_exp(?:_days)?|C_exp|K) range "
     r"\((\d+)% of weight in the outer 10%\)")
+
+
+def _plain3(v) -> str:
+    """Plain number with at most three decimal places."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return "–"
+    if not math.isfinite(x):
+        return "–"
+    s = f"{x:.3f}"
+    s = s.rstrip("0").rstrip(".")
+    return s if s else "0"
+
+
+def _plain_meaning(r: dict, range_check=None) -> str:
+    """One plain paragraph of what the result means."""
+    mode = r.get("mode")
+    q = (r.get("qoi") or {}).get("quantiles") or {}
+    q05, q50, q95 = q.get("q05"), q.get("q50"), q.get("q95")
+    if mode == "epa":
+        day = (r.get("qoi") or {}).get("day", EPA_QOI_DAY)
+    else:
+        day = r.get("forecast_day", (r.get("qoi") or {}).get("t_start", 57))
+    units = r.get("units", "")
+    unit = "µg/L" if units == "ug/L" else units
+    p = (r.get("qoi") or {}).get("p_exceed")
+    if p is None:
+        chance = "unknown"
+    elif p <= 0.01:
+        chance = "under 1 in 100"
+    elif p >= 0.99:
+        chance = "over 99 in 100"
+    else:
+        chance = f"about {round(100 * float(p))} in 100"
+    plan = r.get("plan") or []
+    wait = None
+    if plan:
+        wait = plan[0].get("t_start", plan[0].get("day"))
+    parts = [f"On day {_plain3(day)} the middle estimate is {_plain3(q50)} {unit}.",
+             f"The true value is likely between {_plain3(q05)} and {_plain3(q95)} {unit}.",
+             f"The chance of going above the limit is {chance}."]
+    if wait is not None:
+        parts.append(f"The plan waits {_plain3(wait)} days before the first check.")
+    para = " ".join(parts)
+    if isinstance(range_check, dict):
+        rows = range_check.get("rows")
+        if isinstance(rows, list) and rows:
+            first = rows[0] or {}
+            low = first.get("low", first.get("q05"))
+            high = first.get("high", first.get("q95"))
+            para += (f" If the settings change, the range moves to {_plain3(low)} to {_plain3(high)} {unit} "
+                     f"on the first setting.")
+    return para
 
 
 def _plain_num(v) -> str:
@@ -2216,6 +2272,7 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
         sensitivity = _option_sensitivity_payload(geom, obs, sampled_rows, qday, n_phys=n_phys, seed=seed,
                                                   forecast_stagnation_hours=hours)
     out["answer_rests_on"] = _build_answer_rests_on(out, sensitivity)
+    out["what_this_means"] = _plain_meaning(out)
     return out
 
 

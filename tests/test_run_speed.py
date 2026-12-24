@@ -26,24 +26,24 @@ client = TestClient(A.app)
 # Key: result JSON without runtime_s/debug_timing; chart data; methods note; report HTML; wait check JSON.
 BEFORE = {
     "7row": {
-        "result": "ef6100c67488e91a87aae673b26ea71526501428321957cf34671cb1d0f892e8",
+        "result": "44ced90baa0b42a853d9b75ef2c8bb5ddd3af37a030e1e3b8ce11bafa77b1cb1",
         "chart": "609dc4d8accf9ba547c7e3b85068610f9341be21346704a6c5f746bb8b7d8d1d",
         "note": "52c718e0c4e7c74a5d8338ff52a1a3ad81fa8f29bf5a9403b5f63cf3998e9bc9",
-        "report": "0d4a8bcf42e2980ad4492b876aa1bcf5b6c7b6a479e1ee8993898fa2a9a8177f",
+        "report": "ffeeb6521e8d9c57b987d1c05d5132cc683828210e4fcee0f33074c5530d4bd3",
         "wait": "062fda4ebdc086126b72015b74934675e8d7ddde7498b2e6ab470aa465c188d6",
     },
     "40row": {
-        "result": "88db6e8a42c907bcfb5493d287dc2e838390379aac9d7f3fc736ada420e67874",
+        "result": "7f3fbf67bd08e64ad43164fe5c815be86e55b9fb94c46443173d6ad14cf2f722",
         "chart": "f9e898d18b9da0c901a2c5277aaaad689fc2d96cc8956779eca900745730681c",
         "note": "a42fc360de19b7cda50c764b7092ded291ac25099c938f4800bf5c0ef4086541",
-        "report": "81e712b12a0fbaa02db016b01410320589ebf821e363c9c97f074c6bcda565b1",
+        "report": "fd85776c962fc5108b0174b83b56151bebe68342767a475206661a8e98b79e02",
         "wait": "40ba8604b4628f1b3ad021f711b16aac6a4cd47c73a4cbe5f77b72d22a21526e",
     },
     "5000row": {
-        "result": "6825d87059861ef7182c629daca4751770ff61816e3bb757c24bae247f619bff",
+        "result": "c93054a0043e52e376cfb0ce3b29214cf705f9bd6b3664f57c6260e21d97f7a2",
         "chart": "62a3335254f72ef99b8d2ff96adc3061740a0d82646ae7d4c880d3fd5ceeeb12",
         "note": "e66a32e7980db138ede652748ed41c0fec168a7f152cc58dad52357b2086d606",
-        "report": "06f19bfdd9664a2205a181a2afa8d08ed165bec6fe1b2af0e8d280af2fdd2222",
+        "report": "d3af484f0885b3a437e7979ca6f29853eb38e3a9cd3ca50b6d5d2a6a0f1874c3",
         "wait": "9d22fd7dc7ecf9e5a8f1d05f5171f977a075548eb4e37c37167907fc9057894b",
     },
 }

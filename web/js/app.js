@@ -1992,11 +1992,44 @@ function ringCanvas(cv, Cp, fr, scaleMax, size = 58) {
 }
 function startFrame(fr) { return fr.frames.find((x) => x.t >= -fr.t_offset - 1e-9 && x.phase !== "start") || fr.frames.at(-1); }
 function roText(t) { return esc(String(t ?? "").replace(/ug\/L/g, "µg/L")); }
+function pm3(v) { const x = +v; if (!isFinite(x)) return "–"; let s = x.toFixed(3); s = s.replace(/0+$/, "").replace(/\.$/, ""); return s || "0"; }
+function plainMeaning(r, rangeCheck) {
+  const q = r?.qoi?.quantiles || {};
+  const mode = r?.mode;
+  const day = mode === "epa" ? (r?.qoi?.day ?? 27) : (r?.forecast_day ?? r?.qoi?.t_start ?? 57);
+  const units = r?.units || "";
+  const unit = units === "ug/L" ? "µg/L" : units;
+  const p = r?.qoi?.p_exceed;
+  let chance = "unknown";
+  if (p != null && isFinite(p)) {
+    if (p <= 0.01) chance = "under 1 in 100";
+    else if (p >= 0.99) chance = "over 99 in 100";
+    else chance = "about " + Math.round(100 * p) + " in 100";
+  }
+  const plan = r?.plan || [];
+  const wait = plan.length ? (plan[0].t_start ?? plan[0].day) : null;
+  const parts = [
+    `On day ${pm3(day)} the middle estimate is ${pm3(q.q50)} ${unit}.`,
+    `The true value is likely between ${pm3(q.q05)} and ${pm3(q.q95)} ${unit}.`,
+    `The chance of going above the limit is ${chance}.`,
+  ];
+  if (wait != null) parts.push(`The plan waits ${pm3(wait)} days before the first check.`);
+  let para = parts.join(" ");
+  const rows = rangeCheck?.rows;
+  if (Array.isArray(rows) && rows.length) {
+    const first = rows[0] || {};
+    const low = first.low ?? first.q05;
+    const high = first.high ?? first.q95;
+    para += ` If the settings change, the range moves to ${pm3(low)} to ${pm3(high)} ${unit} on the first setting.`;
+  }
+  return para;
+}
 function restsOnHtml(r) {
   const ro = r?.answer_rests_on; if (!ro) return "";
   const sens = ro.sensitivity || {};
   return `<section class="rests-on" aria-label="What this answer rests on">
     <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><span class="ro-acts"><button class="btn ro-print" id="btn-print-report" type="button">Print report</button><button class="btn ro-print" id="btn-save-report-file" type="button">${esc("SAVE REPORT FILE")}</button></span></div>
+    <section class="what-this-means" aria-label="WHAT THIS MEANS"><h3>WHAT THIS MEANS</h3><p>${esc(plainMeaning(r, S.field.rangeCheck))}</p></section>
     <p><b>Forecast:</b> ${roText(ro.forecast_line)}${resultHelp("forecast")}</p>
     <p>${roText(ro.options_used_line)}</p>
     <p>${roText(ro.options_blocked_line)}</p>
