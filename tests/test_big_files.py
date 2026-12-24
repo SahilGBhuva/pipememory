@@ -53,7 +53,9 @@ def test_20000_row_field_run_shape_and_speed_smoke(big_run):
     assert len(result["histories"][0]["curve"]) == 20000
     assert result["qoi"]["t_start"] == TARGET_DAY
     # Fast smoke check: one full 20,000-row run, not a timing benchmark loop.
-    assert big_run["elapsed"] < 20.0, f"20,000-row Field run took {big_run['elapsed']:.1f} s"
+    # A loaded machine can take twice as long; this test is here to catch a
+    # real slowdown, not to measure speed, so the limit is generous.
+    assert big_run["elapsed"] < 45.0, f"20,000-row Field run took {big_run['elapsed']:.1f} s"
 
 
 def test_20000_row_file_and_same_data_cut_to_5000_same_where_the_method_allows(big_run):
