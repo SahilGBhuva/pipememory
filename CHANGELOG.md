@@ -4,6 +4,7 @@ Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
 
+- Add `RUN MANY FILES` beside `LOAD A FILE`: run up to 20 CSV, TXT or XLSX files at once with the settings on screen, show one table with rows read, day-300 forecast range, wait answer and warning mark, allow cancel, export the table as CSV, and open any row as the current file.
 - Make the model-mismatch warning use the largest single point miss instead of the best-of-many chi-square: the threshold is the measured 99th percentile (2.558) from 500 clean simulated runs, giving about 1% false alarms on clean data and raising catch rates to about 82% for flowing use and 50% for 2x noise.
 - Lab walkthrough fixes: reject mg/L detection-limit headers in Field files with a conversion message, announce the unconfirmed flush-log warning, show `Showing the first 5 of N rows.` in the Data check, and add `days since the fire` to the file day error.
 - Add `HOW SOLID IS THIS RANGE?` button: repeats the Field file three times with one setting changed and shows forecast ranges at day 300 in µg/L, with a plain move line, a test-limit verdict, progress `Working. N of 3.` and `COPY THIS CHECK`.

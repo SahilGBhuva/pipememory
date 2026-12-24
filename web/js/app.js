@@ -1067,8 +1067,9 @@ function renderCh2() {
     const fieldDay = +S.field.forecastDay || FIELD_FORECAST_DEFAULT;
     body.innerHTML = `
       <div class="callout"><b>Simulated site.</b> No real field dataset is public. The default results are generated from a hidden synthetic history plus lab noise, and they are labelled simulated. Type over them with your own lab results to use real data.</div>
-      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><label class="small" for="field-date-order">Dates:</label><select id="field-date-order" aria-label="Date order"><option value="">Not chosen</option><option value="day">Dates are day first</option><option value="month">Dates are month first</option></select><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
+      <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><button class="btn" id="field-many-load" type="button">RUN MANY FILES</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><input type="file" id="field-many-files" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden multiple aria-label="Run many field data files"><label class="small" for="field-date-order">Dates:</label><select id="field-date-order" aria-label="Date order"><option value="">Not chosen</option><option value="day">Dates are day first</option><option value="month">Dates are month first</option></select><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
+      <div id="field-many-host"></div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
       ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Run analysis to run all rows.</p>` : ""}
       <div class="field-limits" id="field-limits" role="group" aria-labelledby="field-limits-h">
@@ -1146,6 +1147,16 @@ function renderCh2() {
       const sel = $("#field-data-unit"); if (sel) sel.focus({ preventScroll: true });
       announce(`Data unit: ${S.field.dataUnit === "mg/L" ? "mg/L" : "µg/L"}.`);
     };
+    const manyBtn = body.querySelector("#field-many-load");
+    const manyInput = body.querySelector("#field-many-files");
+    if (manyBtn && manyInput) {
+      manyBtn.onclick = () => { manyInput.value = ""; manyInput.click(); };
+      manyInput.onchange = async (e) => {
+        const files = e.target.files ? Array.from(e.target.files) : [];
+        e.target.value = "";
+        if (files.length) await runManyFieldFiles(files);
+      };
+    }
     const obsTable = body.querySelector("#obs-table");
     if (obsTable) {
       obsTable.onchange = (ev) => {
@@ -3688,3 +3699,129 @@ document.addEventListener("click", (e) => {
   if (item) { menu.open = false; return; }
   if (!menu.contains(e.target)) menu.open = false;
 });
+
+// ------------------------------------------------------------------ run many files
+let manyAbortController = null;
+async function runManyFieldFiles(files) {
+  const list = Array.from(files || []).slice(0, 20);
+  if (!list.length) return;
+  manyAbortController = new AbortController();
+  const signal = manyAbortController.signal;
+  let cancelled = false;
+  const rows = [];
+  const host = document.querySelector("#field-many-host");
+  function render(done) {
+    if (!host) return;
+    const progress = done < list.length ? `<p>Working. ${done} of ${list.length}.</p>` : "";
+    const cancelBtn = done < list.length ? `<button class="btn" id="field-many-cancel" type="button">CANCEL</button> ` : "";
+    const exportBtn = rows.length ? `<button class="btn" id="field-many-export" type="button">EXPORT THIS TABLE</button>` : "";
+    let table = "";
+    if (rows.length) {
+      table = `<div class="x-scroll"><table class="data" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-300 range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
+        rows.map((r, i) => `<tr data-many="${i}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td>${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`).join("") +
+        `</tbody></table></div>`;
+    }
+    const summary = done >= list.length ? `<p>${rows.filter((r) => r.ok).length} of ${list.length} ran. ${rows.filter((r) => !r.ok).length} failed.</p>` : "";
+    host.innerHTML = progress + summary + table + `<div style="margin-top:6px">${cancelBtn}${exportBtn}</div>`;
+    const cb = host.querySelector("#field-many-cancel");
+    if (cb) cb.onclick = () => { cancelled = true; try { manyAbortController.abort(); } catch {} };
+    const eb = host.querySelector("#field-many-export");
+    if (eb) eb.onclick = () => exportManyTable(rows);
+    host.querySelectorAll("tr[data-many]").forEach((tr) => {
+      tr.onclick = () => {
+        const idx = Number(tr.dataset.many);
+        const r = rows[idx];
+        if (r && r.ok) openManyFieldFile(r);
+      };
+    });
+  }
+  render(0);
+  for (let i = 0; i < list.length; i++) {
+    if (cancelled) break;
+    const f = list[i];
+    const row = { name: f.name, ok: false, rows: null, range: "-", wait: "-", mismatch: false, reason: "" };
+    rows.push(row);
+    try {
+      let parsed, columns;
+      if (/\.xlsx$/i.test(f.name || "")) {
+        const bytes = await f.arrayBuffer();
+        const resp = await fetch(FIELD_XLSX_URL, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes, signal });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The file could not be read.");
+        parsed = data;
+        columns = parsed.columns && typeof parsed.columns === "object" ? { day: String(parsed.columns.day || "day"), value: String(parsed.columns.value || "value") } : { day: "day", value: "value" };
+      } else {
+        const text = await f.text();
+        const resp = await fetch(FIELD_FILE_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, date_order: S.field.dateOrder }), signal });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The file could not be read.");
+        parsed = data;
+        columns = fieldColumnNames(text);
+      }
+      const factor = S.field.dataUnit === "mg/L" ? 1000 : 1;
+      const obs = (parsed.observations || []).map((o) => {
+        if (factor === 1) return { ...o };
+        const own = !!(parsed.has_own_limits);
+        return {
+          ...o,
+          value: o.value == null ? null : Number((+o.value * factor).toPrecision(12)),
+          dl: (own || o.value != null) ? o.dl : (o.dl == null ? null : Number((+o.dl * factor).toPrecision(12))),
+        };
+      });
+      const res = await api("/api/field/analyze", {
+        observations: obs, budget: +S.field.budget, objective: S.field.objective, threshold: +S.field.threshold,
+        geometry: S.field.geometry, forecast_stagnation_hours: +S.field.waitHours, forecast_day: +S.field.forecastDay, slow_path: !!S.slowPath,
+      }, { signal });
+      const q = res.qoi && res.qoi.quantiles ? res.qoi.quantiles : {};
+      row.ok = true;
+      row.rows = parsed.n_used ?? obs.length;
+      row.range = `${fmt(q.q05)}–${fmt(q.q95)} µg/L`;
+      row.wait = (res.plan && res.plan.length) ? `flush on day ${res.plan[0].t_start}, ${Math.round(res.plan[0].tau * 24)} h stagnation` : "no plan";
+      row.mismatch = !!(res.diagnostics && res.diagnostics.mismatch);
+      row.reason = row.mismatch ? "Model mismatch" : "";
+      row.obs = obs;
+      row.parsed = parsed;
+      row.columns = columns;
+      row.warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+      row.check = dataCheckFromParse(f.name, parsed, 0);
+      row.res = res;
+    } catch (err) {
+      row.ok = false;
+      row.reason = err && err.message ? err.message : "The file could not be read.";
+    }
+    render(i + 1);
+  }
+  if (cancelled) {
+    const h = document.querySelector("#field-many-host");
+    if (h) h.insertAdjacentHTML("afterbegin", `<p>Cancelled. ${rows.filter((r) => r.ok).length} of ${list.length} ran.</p>`);
+  }
+  manyAbortController = null;
+}
+
+function openManyFieldFile(r) {
+  if (!r || !r.ok) return;
+  resetFieldRowUndo();
+  S.field.obs = structuredClone(r.obs);
+  S.field.forecastDay = String(r.parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
+  S.field.file = { name: r.name, warnings: r.warnings, check: r.check, columns: r.columns || { day: "day", value: "value" } };
+  S.field.file.has_own_limits = !!(r.parsed.has_own_limits || (r.check && r.check.has_own_limits));
+  S.field.file.own_limit_min = r.parsed.own_limit_min != null ? r.parsed.own_limit_min : (r.check && r.check.own_limit_min);
+  S.field.file.own_limit_max = r.parsed.own_limit_max != null ? r.parsed.own_limit_max : (r.check && r.check.own_limit_max);
+  storePendingFieldCheck(r.name, r.check, { ...r.parsed, warnings: r.warnings }, null, r.columns);
+  renderCh2();
+  announce(`Opened ${r.name}.`);
+}
+
+function exportManyTable(rows) {
+  const lines = ["file,rows read,day-300 range,wait answer,warning"];
+  (rows || []).forEach((r) => {
+    const cells = [r.name, r.rows ?? "", r.range || "", r.wait || "", r.reason || (r.mismatch ? "Model mismatch" : "")];
+    lines.push(cells.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  download(blob, "pipememory-many-files.csv");
+  toast("Table exported.");
+}
+
+// wire the button after render
+const _origRenderCh2ForMany = window.renderCh2;
