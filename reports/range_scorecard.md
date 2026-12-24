@@ -46,20 +46,20 @@ The wider range grows with the distance from the last measured point. It may not
 
 Candidate values for the extra width per day (cap 5 times normal width):
 
-| Extra width per day | Inside 95% | Median range ratio | Largest range ratio |
-|---:|---:|---:|---:|
-| 0.10 | 14 of 20 | 1.32 | 1.75 |
-| 0.20 | 14 of 20 | 1.40 | 2.11 |
-| 0.30 | 15 of 20 | 1.48 | 2.54 |
-| 0.50 | 15 of 20 | 1.65 | 3.69 |
-| 0.75 | 15 of 20 | 1.90 | 5.87 |
-| 1.00 | 16 of 20 | 2.20 | 6.45 |
-| 1.25 | 17 of 20 | 2.53 | 6.45 |
-| 1.40 | 18 of 20 | 2.69 | 6.45 |
-| 1.50 | 18 of 20 | 2.74 | 6.45 |
-| 2.00 | 19 of 20 | 3.04 | 6.45 |
+| Extra width per day | Inside 95% | Cap hits | Median range ratio | Largest range ratio |
+|---:|---:|---:|---:|---:|
+| 0.10 | 14 of 20 | 0 | 1.32 | 1.75 |
+| 0.20 | 14 of 20 | 0 | 1.40 | 2.11 |
+| 0.30 | 15 of 20 | 0 | 1.48 | 2.54 |
+| 0.50 | 15 of 20 | 0 | 1.65 | 3.69 |
+| 0.75 | 15 of 20 | 2 | 1.90 | 5.87 |
+| 1.00 | 16 of 20 | 4 | 2.20 | 6.45 |
+| 1.25 | 17 of 20 | 6 | 2.53 | 6.45 |
+| 1.40 | 18 of 20 | 10 | 2.69 | 6.45 |
+| 1.50 | 18 of 20 | 10 | 2.74 | 6.45 |
+| 2.00 | 19 of 20 | 10 | 3.04 | 6.45 |
 
-The chosen value is 1.40, because it is the smallest value that gets at least 18 of 20 inside the 95% range without going past the cap. At that value, 10 of the 20 checks hit the cap.
+The chosen value is 1.40, because it is the smallest value that gets at least 18 of 20 inside the 95% range without going past the cap. At that value, 10 of the 20 checks hit the cap. Most of the widening comes from the cap, not from the value.
 
 Result with the chosen value:
 
@@ -76,6 +76,13 @@ Result with the chosen value:
 | All | 20 checks | 8 of 20 | 18 of 20 | 2 of 20 |
 
 With the wider range, 18 of 20 fell inside the 95% range, up from 13 of 20.
+
+Two points still fall outside the 95% range with the chosen value, and both are below the range:
+
+- Fig2a, day 24, with 2 hidden points: 1.196 mg/L measured, wider range 1.56-2.37 mg/L, below by 0.37 mg/L.
+- Fig2a, day 24, with 3 hidden points: 1.196 mg/L measured, wider range 1.33-2.87 mg/L, below by 0.14 mg/L.
+
+Both are below the range, so the forecast runs high at the last days of Fig2a.
 
 Range width for the wider range: median upper/lower ratio 2.69, largest ratio 6.45.
 

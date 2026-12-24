@@ -122,6 +122,23 @@ def test_chosen_value_gives_18_of_20():
     assert total == 20
 
 
+def test_wide_range_cap_line_only_when_cap_hit():
+    case = S.epa_case("Fig2a")
+    days = case["days"]
+    # No cap hit when the forecast day is close to the last measurement.
+    close_obs = [{"t_start": 9.0, "tau": 1.0, "value": 13.0, "dl": 0.5, "source": "simulated"}]
+    on_close = S.field_analyze(observations=close_obs, forecast_day=10, wide_range=True)
+    off_close = S.field_analyze(observations=close_obs, forecast_day=10, wide_range=False)
+    assert on_close["qoi"].get("wide_range_capped") is not True
+    assert off_close["qoi"].get("wide_range_capped") is not True
+    # Cap hit when the forecast day is far from the last measurement.
+    far_obs = [{"t_start": 0.0, "tau": 1.0, "value": 13.0, "dl": 0.5, "source": "simulated"}]
+    on_far = S.field_analyze(observations=far_obs, forecast_day=10, wide_range=True)
+    off_far = S.field_analyze(observations=far_obs, forecast_day=10, wide_range=False)
+    assert on_far["qoi"].get("wide_range_capped") is True
+    assert off_far["qoi"].get("wide_range_capped") is not True
+
+
 def test_scorecard_runs_both_modes():
     off = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=False)
     on = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=True)
@@ -129,7 +146,7 @@ def test_scorecard_runs_both_modes():
 
 
 def test_help_shows_wide_range_setting():
-    assert "wider range setting" in HTML
+    assert "wider range is a fit" in HTML
 
 
 def test_extended_scorecard_counts():

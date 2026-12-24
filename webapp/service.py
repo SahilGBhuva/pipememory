@@ -60,6 +60,10 @@ WIDE_RANGE_EXTRA_PER_DAY = 1.4
 WIDE_RANGE_MAX_MULTIPLIER = 5.0
 
 
+def _wide_range_cap_hit(days_after):
+    return (days_after > 0 and
+            (1.0 + WIDE_RANGE_EXTRA_PER_DAY * float(days_after)) > WIDE_RANGE_MAX_MULTIPLIER)
+
 def _wide_range_bounds(median, lo, hi, days_after):
     """Widen a range for days far from the last measured point, with a cap."""
     if days_after <= 0 or hi <= lo or median <= 0:
@@ -481,6 +485,8 @@ def _epa_analyze(sheet: str = "Fig2a", observed_days=None, budget: int = 3, n_ph
         if delta > 0:
             q = out["qoi"]["quantiles"]
             q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
+        if delta > 0:
+            out["qoi"]["wide_range_capped"] = _wide_range_cap_hit(delta)
     out["answer_rests_on"] = _build_answer_rests_on(out)
     out["what_this_means"] = _plain_meaning(out)
     return out
@@ -850,6 +856,8 @@ def field_analyze(observations=None, budget: int = 3, objective: str = "qoi_var"
         if delta > 0:
             q = out["qoi"]["quantiles"]
             q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
+        if delta > 0:
+            out["qoi"]["wide_range_capped"] = _wide_range_cap_hit(delta)
     if hours > SAMPLE_WAIT_WARN_ABOVE_HOURS:
         out["diagnostics"]["warnings"].append(_sample_wait_warning(hours))
     out["diagnostics"]["warnings"].append(MODEL_LIMIT_LINE)
@@ -2258,6 +2266,8 @@ def custom_analyze(observations, budget: int = 3, objective: str = "qoi_var", th
         if delta > 0:
             q = out["qoi"]["quantiles"]
             q["q05"], q["q95"] = _wide_range_bounds(q["q50"], q["q05"], q["q95"], delta)
+        if delta > 0:
+            out["qoi"]["wide_range_capped"] = _wide_range_cap_hit(delta)
     out["diagnostics"]["flow_blocked"] = flow_blocked
     out["diagnostics"]["options_not_used"] = dict(options_not_used)
     if wall_uncertain_used:
