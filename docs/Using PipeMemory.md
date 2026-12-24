@@ -116,7 +116,7 @@ Data problems never block a run. A clean valid file closes the panel.
 ### Detection limit unit in Field
 
 The **Detection limits** panel above the Field table shows the current limit in the picked unit, for example `0.05 mg/L on all 7 rows` or `0.05 mg/L (row 1); 0.1 mg/L (rows 2, 3, 4)`. If the file has a detection-limit column (`detection limit`, `detection_limit`, `dl`, `reporting limit` or `reporting_limit`), each row uses its own limit; a blank or 0 row uses the field limit and shows `Row n: no detection limit. Using the field limit.` in Data problems, and the panel says `This file has its own detection limits.` with the range, for example `1 to 10 µg/L`. A file without that column uses the single field limit, and answers stay the same when every row carries the same limit as the field value.
-The labelled **Unit** select has `µg/L` (default) and `mg/L`. The note says once: `Data is in µg/L. The limit can be entered in mg/L.`
+The labelled **Unit** select has `µg/L` (default) and `mg/L`. The note says once: `Data is in µg/L. The limit can be entered in mg/L.` A Field file's values can be in µg/L or mg/L: pick the **Data unit** select before loading and mg/L values are multiplied by 1000 and shown as µg/L.
 
 Data values, the chart axis, Data check, Data warnings, the report result column and the model stay in µg/L. Data values are never converted.
 When `mg/L` is picked, the page converts the limit to µg/L at `1 mg/L = 1000 µg/L` before the run. The model always works in µg/L.

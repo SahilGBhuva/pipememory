@@ -222,6 +222,7 @@ class ReportReq(BaseModel):
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False
     limit_unit: str | None = Field(default=None, max_length=8)
+    data_unit: str | None = Field(default=None, max_length=8)
     range_check: dict | None = None
 
 
@@ -234,6 +235,7 @@ class MethodsNoteReq(BaseModel):
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False
     limit_unit: str | None = Field(default=None, max_length=8)
+    data_unit: str | None = Field(default=None, max_length=8)
     limit_source: str | None = Field(default=None, max_length=8)
     detection_limit_source: str | None = Field(default=None, max_length=8)
     rows_with_own_limit: int | None = Field(default=None, ge=0, le=10_000_000)
@@ -615,6 +617,7 @@ def methods_note(req: MethodsNoteReq):
                                rows_read=req.rows_read, read_seconds=req.read_seconds,
                                rows_in_file=req.rows_in_file, truncated=req.truncated,
                                limit_unit=req.limit_unit, limit_source=req.limit_source,
+                               data_unit=req.data_unit,
                                detection_limit_source=req.detection_limit_source,
                                rows_with_own_limit=req.rows_with_own_limit,
                                own_limit_count=req.own_limit_count,

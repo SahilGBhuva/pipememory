@@ -51,7 +51,7 @@ const S = {
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
      field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
      rangeRunning: false, rangeProgress: 0, rangeRows: [], rangeLine: "", rangeError: null, rangeCtrl: null, rangeCheck: null,
-    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, dateOrder: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
+    forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, dateOrder: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", dataUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
     flushLogOk: false, wallUnc: false, sigmaEst: false, largeEns: false, flowUnc: false, flowRamp: false, wideRange: false, sample: false, example: false, dataFile: null, res: null, stale: false, err: null, notes: [], wallCheckSeq: 0 },
@@ -179,6 +179,7 @@ function storePendingFieldCheck(name, check, parsed = null, error = null, column
     forecast_day: parsed && check && check.ok ? parsed.forecast_day : null,
     error, columns: columns || (S.field.file && S.field.file.columns) || null,
     limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L",
+    data_unit: S.field.dataUnit === "mg/L" ? "mg/L" : "ug/L",
     has_own_limits: parsed && parsed.has_own_limits === true,
     own_limit_min: parsed ? parsed.own_limit_min : null,
     own_limit_max: parsed ? parsed.own_limit_max : null,
@@ -696,6 +697,10 @@ function fieldLimitNum(v) {
 function fieldLimitDisplay(ug, unit = S.field.limitUnit) {
   return fieldLimitNum(Number(ug) / fieldLimitFactor(unit));
 }
+function maxFieldObsValue() {
+  const vals = (S.field.obs || []).map((o) => Number(o && o.value)).filter((x) => Number.isFinite(x));
+  return vals.length ? Math.max(...vals) : Infinity;
+}
 function fieldLimitToUg(raw, unit = S.field.limitUnit) {
   const s = String(raw ?? "").trim();
   if (s === "") return NaN;
@@ -1071,8 +1076,12 @@ function renderCh2() {
         <span class="field-limits-value" id="field-limits-value">${esc(fieldLimitsValueText())}</span>
         <label class="field-limits-unit" for="field-dl-unit">Unit <select id="field-dl-unit" aria-describedby="field-dl-note"><option value="ug/L" ${S.field.limitUnit === "ug/L" ? "selected" : ""}>µg/L</option><option value="mg/L" ${S.field.limitUnit === "mg/L" ? "selected" : ""}>mg/L</option></select></label>
         <span class="small field-dl-note" id="field-dl-note">Data is in µg/L. The limit can be entered in mg/L.</span>
+        <label class="field-limits-unit" for="field-data-unit">Data unit <select id="field-data-unit" aria-describedby="field-data-unit-note"><option value="ug/L" ${S.field.dataUnit === "ug/L" ? "selected" : ""}>µg/L</option><option value="mg/L" ${S.field.dataUnit === "mg/L" ? "selected" : ""}>mg/L</option></select></label>
+        <span class="small field-data-unit-note" id="field-data-unit-note">Values are read in this unit and changed to µg/L.</span>
       </div>
       ${exampleNoticeShown() ? `<div class="example-banner" id="example-banner" role="note" aria-label="Example data notice"><p class="example-line" id="example-line">${esc(EXAMPLE_LINE)}</p><button class="btn example-load-own" id="example-load-own" type="button">${esc(EXAMPLE_OWN_TEXT)}</button></div>` : ""}
+      ${S.field.file && S.field.dataUnit === "mg/L" ? `<p class="small" id="field-data-unit-conversion">Your file is in mg/L. Values were changed to µg/L.</p>` : ""}
+      ${S.field.file && S.field.dataUnit === "mg/L" && maxFieldObsValue() < 0.001 ? `<p class="small" id="field-data-unit-warn">These values look very small for mg/L. Check the unit.</p>` : ""}
       <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
       <div id="data-problems-host">${dataProblemsHtml(S.field.file?.problems || [], { rowsCount: Math.max(Array.isArray(S.field.file?.problemRows) ? S.field.file.problemRows.length : 0, Number(S.field.file?.check?.rows_read) || 0) })}</div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
@@ -1124,6 +1133,18 @@ function renderCh2() {
       methodsNote?.refresh();
       const sel = $("#field-dl-unit"); if (sel) sel.focus({ preventScroll: true });
       announce(`Detection limit unit: ${fieldLimitUnitLabel(S.field.limitUnit)}. Data stays in µg/L.`);
+    };
+    const dataUnitSelect = body.querySelector("#field-data-unit");
+    if (dataUnitSelect) dataUnitSelect.onchange = (e) => {
+      S.field.dataUnit = e.target.value === "mg/L" ? "mg/L" : "ug/L";
+      if (S.field.file && S.field.file.check) {
+        storePendingFieldCheck(S.field.file.name, S.field.file.check,
+          { observations: S.field.obs, warnings: S.field.file.warnings, forecast_day: S.field.forecastDay }, null, S.field.file.columns);
+      }
+      renderCh2();
+      methodsNote?.refresh();
+      const sel = $("#field-data-unit"); if (sel) sel.focus({ preventScroll: true });
+      announce(`Data unit: ${S.field.dataUnit === "mg/L" ? "mg/L" : "µg/L"}.`);
     };
     const obsTable = body.querySelector("#obs-table");
     if (obsTable) {
@@ -1212,7 +1233,16 @@ function renderCh2() {
       const columns = parsed.columns && typeof parsed.columns === "object"
         ? { day: String(parsed.columns.day || "day"), value: String(parsed.columns.value || "value") }
         : { day: "day", value: "value" };
-      S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
+      const __duFactor = S.field.dataUnit === "mg/L" ? 1000 : 1;
+      S.field.obs = (parsed.observations || []).map((o) => {
+        if (__duFactor === 1) return { ...o };
+        const own = !!(parsed.has_own_limits);
+        return {
+          ...o,
+          value: o.value == null ? null : Number((+o.value * __duFactor).toPrecision(12)),
+          dl: (own || o.value != null) ? o.dl : (o.dl == null ? null : Number((+o.dl * __duFactor).toPrecision(12))),
+        };
+      });
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns, problems: [], problemRows: [] };
       S.field.file.has_own_limits = !!(parsed.has_own_limits || check.has_own_limits);
@@ -1295,7 +1325,16 @@ function renderCh2() {
       }
       const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
       const columns = fieldColumnNames(text);
-      S.field.obs = (parsed.observations || []).map((o) => ({ ...o }));
+      const __duFactor2 = S.field.dataUnit === "mg/L" ? 1000 : 1;
+      S.field.obs = (parsed.observations || []).map((o) => {
+        if (__duFactor2 === 1) return { ...o };
+        const own = !!(parsed.has_own_limits);
+        return {
+          ...o,
+          value: o.value == null ? null : Number((+o.value * __duFactor2).toPrecision(12)),
+          dl: (own || o.value != null) ? o.dl : (o.dl == null ? null : Number((+o.dl * __duFactor2).toPrecision(12))),
+        };
+      });
       S.field.forecastDay = String(parsed.forecast_day ?? FIELD_FORECAST_DEFAULT);
       S.field.file = { name: f.name, warnings, check, columns };
       S.field.file.has_own_limits = !!(parsed.has_own_limits || check.has_own_limits);
@@ -2470,7 +2509,7 @@ function casePayload() {
     return { scenario: "field",
       inputs: { observations, geometry: S.field.geometry, budget: +S.field.budget, objective: S.field.objective,
         threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours,
-        forecast_day: +S.field.forecastDay, limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L" },
+        forecast_day: +S.field.forecastDay, limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L", data_unit: S.field.dataUnit === "mg/L" ? "mg/L" : "ug/L" },
       options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r,
       range_check: S.field.rangeCheck || null };
   }
@@ -2533,9 +2572,10 @@ function methodsNoteSource() {
   const ctx = noteContextFor(r);
   const restored = RESTORED_RESULTS.has(r);
   const limitUnit = S.mode === "field" ? (S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L") : null;
+  const dataUnit = S.mode === "field" ? (S.field.dataUnit === "mg/L" ? "mg/L" : "ug/L") : null;
   return {
-    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.example ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}|${limitUnit || ""}`,
-    state: r, data_file: ctx.data_file, sample: ctx.sample, limit_unit: limitUnit,
+    key: `${noteKeyFor(r)}|${ctx.data_file || ""}|${ctx.sample ? 1 : 0}|${ctx.example ? 1 : 0}|${ctx.rows_read ?? ""}|${ctx.read_seconds ?? ""}|${ctx.rows_in_file ?? ""}|${ctx.truncated ? 1 : 0}|${limitUnit || ""}|${dataUnit || ""}`,
+    state: r, data_file: ctx.data_file, sample: ctx.sample, limit_unit: limitUnit, data_unit: dataUnit,
     rows_read: ctx.rows_read ?? null, read_seconds: ctx.read_seconds ?? null,
     rows_in_file: ctx.rows_in_file ?? null, truncated: !!ctx.truncated,
     note: restored ? ctx.note || null : null,
@@ -2618,6 +2658,7 @@ function restorePendingDataCheck() {
   if (Array.isArray(rec.observations) && rec.observations.length) S.field.obs = structuredClone(rec.observations);
   if (rec.forecast_day != null) S.field.forecastDay = String(rec.forecast_day);
   S.field.limitUnit = rec.limit_unit === "mg/L" ? "mg/L" : "ug/L";
+  S.field.dataUnit = rec.data_unit === "mg/L" ? "mg/L" : "ug/L";
   S.field.file = { name: rec.name, check, warnings: Array.isArray(rec.warnings) ? rec.warnings : [], columns: rec.columns || { day: "day", value: "value" } };
   S.field.file.has_own_limits = !!(rec.has_own_limits || check.has_own_limits);
   S.field.file.own_limit_min = rec.own_limit_min != null ? rec.own_limit_min : check.own_limit_min;
@@ -2901,6 +2942,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     S.field.threshold = inp.threshold; S.field.waitHours = String(inp.forecast_stagnation_hours);
     S.field.forecastDay = String(inp.forecast_day ?? c.results?.qoi?.t_start ?? FIELD_FORECAST_DEFAULT);
     S.field.limitUnit = inp.limit_unit === "mg/L" ? "mg/L" : "ug/L";
+    S.field.dataUnit = inp.data_unit === "mg/L" ? "mg/L" : "ug/L";
     S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false; S.field.userRan = true;
     resetFieldRowUndo();
     S.field.rangeCheck = c.range_check || null;
@@ -2991,6 +3033,7 @@ async function savedCaseReportHtml(record) {
     case_build: c.saved_build || null, case_note: c.build_note || null,
   };
   if (c.scenario === "field" && c.inputs?.limit_unit === "mg/L") payload.limit_unit = "mg/L";
+  if (c.scenario === "field" && c.inputs?.data_unit === "mg/L") payload.data_unit = "mg/L";
   const res = await fetch(REPORT_FILE_URL, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
   });
@@ -3201,6 +3244,7 @@ methodsNote = wireMethodsNote({
     if (payload.note) return { text: payload.note };
     const body = { state: payload.state, data_file: payload.data_file || null, sample: !!payload.sample };
     if (payload.limit_unit) body.limit_unit = payload.limit_unit;
+    if (payload.data_unit) body.data_unit = payload.data_unit;
     if (payload.rows_read != null) body.rows_read = payload.rows_read;
     if (payload.read_seconds != null) body.read_seconds = payload.read_seconds;
     if (payload.rows_in_file != null) body.rows_in_file = payload.rows_in_file;

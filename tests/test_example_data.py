@@ -243,7 +243,7 @@ def test_example_notice_blocks_real_file_clearing_reload_and_pack_rules():
     assert 'EXAMPLE_OWN_TEXT = "LOAD YOUR OWN FILE"' in mod
     assert 'id="example-line">${esc(EXAMPLE_LINE)}</p>' in js
     assert 'id="example-load-own" type="button">${esc(EXAMPLE_OWN_TEXT)}</button>' in js
-    field_render = js[js.index("function renderCh2()"):js.index("function renderCh2()") + 7000]
+    field_render = js[js.index("function renderCh2()"):js.index("function renderCh2()") + 7600]
     assert 'exampleNoticeShown()' in field_render and 'example-banner' in field_render
     assert field_render.index("field-limits") < field_render.index("example-banner") < field_render.index('id="obs-table"')
     assert 'exampleOwn.onclick' in js and 'fieldFileInput.click()' in js

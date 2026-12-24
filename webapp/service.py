@@ -1973,7 +1973,8 @@ def _methods_limit_line(state: dict, limit_unit=None) -> str | None:
 def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, sample: bool = False,
                       rows_read=None, read_seconds=None, rows_in_file=None, truncated: bool = False,
                       limit_unit=None, limit_source=None, detection_limit_source=None,
-                      rows_with_own_limit=None, own_limit_count=None, has_own_limits=None) -> str:
+                      rows_with_own_limit=None, own_limit_count=None, has_own_limits=None,
+                      data_unit=None) -> str:
     """One plain paragraph for a lab notebook, built from the result that ran.
 
     It names only the data source, file name and options that were actually used.
@@ -2044,6 +2045,8 @@ def methods_note_text(state: dict, version: str = APP_VERSION, data_file=None, s
         limit_line = _methods_limit_line(state, limit_unit)
         if limit_line:
             parts.append(limit_line)
+        if str(data_unit).strip().lower() == "mg/l":
+            parts.append("Values in the file were in mg/L and were converted to µg/L.")
         src = detection_limit_source or limit_source
         count_val = rows_with_own_limit if rows_with_own_limit is not None else own_limit_count
         if src == "field" or has_own_limits is False:
