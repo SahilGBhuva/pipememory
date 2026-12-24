@@ -147,3 +147,9 @@ Forecasts and plans are simulated model output, not measurements.
 ## Checks
 
 - 434 tests pass (2 expected failures, 1 warning), `node --check` passes for all JS files in `web/js`, `/selfcheck` passes all 4 cases, and the browser walk passes at 1280 and 390 px.
+
+## Version 0.2 — PR #14 reviewer summary
+
+- PR #14 groups 170 commits since `main` into user-facing changes; see `reports/pr14_summary.md` for the one-page summary, five-minute review checklist, and test steps.
+- Science-code changes: mismatch test now uses the largest single-point miss (threshold 2.558); Custom bad inputs are refused; Field mg/L detection-limit headers are refused with a conversion message; all option switches stay off by default.
+- Forecasts for clean cases are unchanged; full suite: 650 passed, 2 xfailed, 1 warning.
