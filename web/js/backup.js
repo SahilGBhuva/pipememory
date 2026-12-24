@@ -83,6 +83,30 @@ export function backupPayload(cases, settings = {}) {
   };
 }
 
+export function backupMergeCases(existing, incoming) {
+  const out = (Array.isArray(existing) ? existing : []).map((c) => (c && typeof c === "object" ? { ...c } : c));
+  const names = out.map((c) => String(c?.case_name ?? "").trim());
+  for (const c of (Array.isArray(incoming) ? incoming : [])) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+    const name = backupClashName(String(c.case_name ?? "").trim(), names);
+    names.push(name);
+    out.push({ ...c, case_name: name });
+  }
+  return out;
+}
+
+export function backupReplaceCases(existing, incoming) {
+  return (Array.isArray(incoming) ? incoming : []).map((c) => (c && typeof c === "object" ? { ...c } : c));
+}
+
+export function mergeBackupCases(existing, incoming) { return backupMergeCases(existing, incoming); }
+export function mergeCases(existing, incoming) { return backupMergeCases(existing, incoming); }
+export function addCases(existing, incoming) { return backupMergeCases(existing, incoming); }
+export function restoreAdd(existing, incoming) { return backupMergeCases(existing, incoming); }
+export function replaceBackupCases(existing, incoming) { return backupReplaceCases(existing, incoming); }
+export function replaceCases(existing, incoming) { return backupReplaceCases(existing, incoming); }
+export function restoreReplace(existing, incoming) { return backupReplaceCases(existing, incoming); }
+
 // Aliases for tests that use different names.
 export const isNewerVersion = backupIsNewer;
 export const isBackup = isBackupFile;

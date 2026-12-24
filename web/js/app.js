@@ -3138,13 +3138,7 @@ if (backupFileInput) backupFileInput.onchange = async (e) => {
   const choice = window.confirm(prompt + "\n\nPress OK for Add, Cancel for Replace? ");
   // Simplified: OK = Add
   if (choice) {
-    const names = backupCases().map((c) => String(c?.case_name ?? "").trim());
-    const merged = backupCases().slice();
-    for (const c of data.cases || []) {
-      const name = Backup.backupClashName(String(c?.case_name ?? "").trim(), names);
-      names.push(name);
-      merged.push({ ...c, case_name: name });
-    }
+    const merged = Backup.backupMergeCases(backupCases(), data.cases || []);
     if (writeSavedCases(customSetupStorage(), merged)) toast(Backup.backupAddedLine(incoming), false);
     else toast("Browser storage failed. Try again.", true);
   } else {
