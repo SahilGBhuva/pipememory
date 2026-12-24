@@ -499,6 +499,7 @@ def custom_wall_check(req: CustomReq):
 
 class CsvReq(BaseModel):
     text: str = Field(max_length=900_000)
+    date_order: str | None = Field(default=None, max_length=8)
 
 
 @app.post("/api/custom/parse_csv")
@@ -508,7 +509,7 @@ def custom_parse_csv(req: CsvReq):
 
 @app.post("/api/field/parse_csv")
 def field_parse_csv(req: CsvReq):
-    return _guard(S.parse_field_csv, req.text)
+    return _guard(S.parse_field_csv, req.text, date_order=req.date_order)
 
 
 @app.post("/api/field/parse_xlsx")

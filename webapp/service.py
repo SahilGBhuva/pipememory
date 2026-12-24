@@ -2349,28 +2349,38 @@ FIELD_FILE_DL_MG_COLUMNS = ("detection_limit_mg_l", "dl_mg_l", "reporting_limit_
                             "detection_limit_mg_per_l")
 
 
-def parse_field_csv(text: str) -> dict:
-    """Read a field data CSV into Field measurements and plain data warnings.
-
-    Required columns: day (or an accepted day alias) and value (or result). Values are
-    in µg/L. Optional: stagnation_hours (default 72) and detection_limit (default 0.5).
-    Comments start with #. Blank/ND/<DL values are non-detects. Duplicate days keep the
-    first value for the single-pipe schedule and produce one plain warning. Negative
-    values produce one plain warning and run as 0 µg/L. Warnings never alter the
-    returned observations for the same file.
-    """
+def parse_field_csv(text: str, date_order: str | None = None) -> dict:
     import csv
-    import io
+    import datetime
+    import re
     t0 = time.perf_counter()
     if not isinstance(text, str) or not text.strip():
         raise ValueError("The field data file is empty.")
     if len(text) > FIELD_FILE_MAX_CHARS:
         raise ValueError(f"The field data file is too large (limit {FIELD_FILE_MAX_CHARS // 1000} kB).")
-    lines = [(i + 1, ln) for i, ln in enumerate(text.lstrip("\ufeff").splitlines())
+    text = text.lstrip("\ufeff")
+    if date_order not in (None, "day", "month"):
+        raise ValueError("date_order must be 'day', 'month' or None.")
+
+    first_data_line = None
+    for ln in text.splitlines():
+        if ln.strip() and not ln.lstrip().startswith("#"):
+            first_data_line = ln
+            break
+    if first_data_line is None:
+        raise ValueError("The field data file has no rows.")
+    if "\t" in first_data_line:
+        sep = "\t"
+    elif ";" in first_data_line:
+        sep = ";"
+    else:
+        sep = ","
+
+    lines = [(i + 1, ln) for i, ln in enumerate(text.splitlines())
              if ln.strip() and not ln.lstrip().startswith("#")]
     if not lines:
         raise ValueError("The field data file has no rows.")
-    rows_csv = list(csv.reader([ln for _, ln in lines]))
+    rows_csv = list(csv.reader([ln for _, ln in lines], delimiter=sep))
     header = [h.strip().lower().replace(" ", "_").replace("-", "_") for h in rows_csv[0]]
     col = {h: i for i, h in enumerate(header) if h}
 
@@ -2392,8 +2402,101 @@ def parse_field_csv(text: str) -> dict:
     if missing:
         raise ValueError(f"Line {lines[0][0]}: the header must include {', '.join(missing)} "
                          "(optional: stagnation_hours, detection_limit).")
+
     rows_in_file = max(0, len(rows_csv) - 1)
     truncated = rows_in_file > FIELD_FILE_MAX_ROWS
+
+    decimal_cells = []
+    for row in rows_csv[1:1 + FIELD_FILE_MAX_ROWS]:
+        for name in (day_col, value_col, hours_col, dl_col):
+            if name is None:
+                continue
+            idx = col.get(name)
+            if idx is not None and idx < len(row):
+                decimal_cells.append(row[idx].strip())
+    comma_count = 0
+    dot_count = 0
+    for c in decimal_cells:
+        if c == "":
+            continue
+        if "," in c and "." not in c:
+            comma_count += 1
+        elif "." in c and "," not in c:
+            dot_count += 1
+        elif "," in c and "." in c:
+            if c.rfind(",") > c.rfind("."):
+                comma_count += 1
+            else:
+                dot_count += 1
+    has_space_comma = any((" " in c and "," in c and "." not in c) for c in decimal_cells)
+    if has_space_comma:
+        decimal_sep = "comma"
+    else:
+        decimal_sep = "comma" if comma_count > dot_count else "point"
+
+    def to_number(s):
+        s = s.strip()
+        if s == "":
+            return None
+        if decimal_sep == "comma":
+            s2 = s.replace(" ", "")
+            if "." in s2 and "," in s2:
+                s2 = s2.replace(".", "")
+            if s2.count(",") > 1:
+                raise ValueError("bad")
+            s2 = s2.replace(",", ".")
+            return float(s2)
+        else:
+            s2 = s.replace(" ", "")
+            if "," in s2 and "." in s2:
+                s2 = s2.replace(",", "")
+            if s2.count(".") > 1:
+                raise ValueError("bad")
+            return float(s2)
+
+    def parse_date(s):
+        s = s.strip()
+        if not s:
+            return None
+        for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d %b %Y", "%d %B %Y"):
+            try:
+                return datetime.datetime.strptime(s, fmt).date()
+            except ValueError:
+                pass
+        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", s)
+        if m:
+            a, b, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if a > 12 and b <= 12:
+                return datetime.date(y, b, a)
+            if b > 12 and a <= 12:
+                return datetime.date(y, a, b)
+            return ("ambiguous", a, b, y)
+        return None
+
+    day_texts = []
+    for (line_no, _), row in zip(lines[1:1 + FIELD_FILE_MAX_ROWS], rows_csv[1:1 + FIELD_FILE_MAX_ROWS]):
+        idx = col.get(day_col)
+        val = row[idx].strip() if idx is not None and idx < len(row) else ""
+        day_texts.append((line_no, val))
+
+    ambiguous_rows = []
+    parsed_dates = []
+    has_date = False
+    for line_no, val in day_texts:
+        d = parse_date(val)
+        if isinstance(d, tuple) and d and d[0] == "ambiguous":
+            ambiguous_rows.append(line_no)
+        elif isinstance(d, datetime.date):
+            has_date = True
+            parsed_dates.append(d)
+
+    if ambiguous_rows and date_order is None:
+        first3 = ambiguous_rows[:3]
+        raise ValueError("This file has dates that could be day first or month first. Tell us which one, then try again. "
+                         "First three such rows: " + ", ".join(str(x) for x in first3) + ".")
+
+    first_date = min(parsed_dates) if parsed_dates else None
+
     raw_rows = []
     for (line_no, _), row in zip(lines[1:1 + FIELD_FILE_MAX_ROWS], rows_csv[1:1 + FIELD_FILE_MAX_ROWS]):
         if len(row) > len(header):
@@ -2404,22 +2507,43 @@ def parse_field_csv(text: str) -> dict:
             return row[idx].strip() if name and idx is not None and idx < len(row) else ""
 
         day_text = cell(day_col)
-        try:
-            day = float(day_text)
-        except ValueError:
+        dd = parse_date(day_text)
+        day_date = None
+        if isinstance(dd, tuple) and dd and dd[0] == "ambiguous":
+            a, b, y = dd[1], dd[2], dd[3]
+            if date_order == "day":
+                day_date = datetime.date(y, b, a)
+            else:
+                day_date = datetime.date(y, a, b)
+        elif isinstance(dd, datetime.date):
+            day_date = dd
+
+        if day_date is not None:
+            has_date = True
+            if first_date is None:
+                first_date = day_date
+            day = float((day_date - first_date).days)
+        else:
+            try:
+                day = to_number(day_text)
+            except ValueError:
+                raise ValueError(f"Line {line_no}: day {day_text!r} is not a number.")
+        if day is None:
             raise ValueError(f"Line {line_no}: day {day_text!r} is not a number.")
         if not math.isfinite(day) or not 0 <= day <= 365:
             raise ValueError(f"Line {line_no}: day must be between 0 and 365 days (days since the fire).")
+
         hours_text = cell(hours_col) if hours_col else ""
         if hours_text == "":
             hours = FIELD_FILE_DEFAULT_HOURS
         else:
             try:
-                hours = float(hours_text)
+                hours = to_number(hours_text)
             except ValueError:
                 raise ValueError(f"Line {line_no}: stagnation_hours {hours_text!r} is not a number.")
-            if not math.isfinite(hours) or not 0 < hours <= 720:
+            if hours is None or not math.isfinite(hours) or not 0 < hours <= 720:
                 raise ValueError(f"Line {line_no}: stagnation_hours must be more than 0 and at most 720.")
+
         value_text = cell(value_col)
         low = value_text.lower()
         value = None
@@ -2428,40 +2552,45 @@ def parse_field_csv(text: str) -> dict:
             value = None
         elif value_text.startswith("<"):
             try:
-                lt = float(value_text[1:].strip())
+                lt = to_number(value_text[1:].strip())
             except ValueError:
                 raise ValueError(f"Line {line_no}: value {value_text!r} is not a number, ND or <DL.")
-            if not math.isfinite(lt) or lt <= 0:
+            if lt is None or not math.isfinite(lt) or lt <= 0:
                 raise ValueError(f"Line {line_no}: value {value_text!r} must be a positive number after <.")
             value = None
         else:
             try:
-                value = float(value_text)
+                value = to_number(value_text)
             except ValueError:
                 raise ValueError(f"Line {line_no}: value {value_text!r} is not a number, ND or <DL.")
-            if not math.isfinite(value):
+            if value is None or not math.isfinite(value):
                 raise ValueError(f"Line {line_no}: value must be a finite number.")
             if value > BENZENE_SOLUBILITY_UGL:
                 raise ValueError(f"Line {line_no}: value {value:g} µg/L is above the solubility of benzene in water "
                                  f"(about {BENZENE_SOLUBILITY_UGL:g} µg/L). Check the units.")
+
         dl_text = cell(dl_col) if dl_col else ""
         own_limit = False
-        if dl_col is None or dl_text == "" or (dl_text.replace(".", "", 1).lstrip("-").isdigit() and float(dl_text) == 0):
+        if dl_col is None or dl_text == "" or (dl_text.replace(".", "", 1).replace(",", "", 1).lstrip("-").isdigit() and to_number(dl_text) == 0):
             dl = lt if lt is not None else FIELD_DL_UGL
         else:
             try:
-                dl = float(dl_text)
+                dl = to_number(dl_text)
             except ValueError:
                 raise ValueError(f"Line {line_no}: detection_limit {dl_text!r} is not a number.")
-            if not math.isfinite(dl) or not (MIN_DL_UGL <= dl <= BENZENE_SOLUBILITY_UGL):
+            if dl is None or not math.isfinite(dl) or not (MIN_DL_UGL <= dl <= BENZENE_SOLUBILITY_UGL):
                 raise ValueError(f"Line {line_no}: detection_limit must be a positive number within the benzene range.")
             if lt is not None and abs(lt - dl) > 1e-9 * max(1.0, dl):
                 raise ValueError(f"Line {line_no}: the non-detect {value_text!r} disagrees with detection_limit {dl:g}.")
             own_limit = True
         raw_rows.append(dict(day=day, value=value, hours=hours, dl=dl, line=line_no,
                              day_text=day_text, value_text=value_text, own_limit=own_limit))
+
     if not raw_rows:
         raise ValueError("The field data file has a header but no measurements.")
+
+    if has_date and first_date is None and parsed_dates:
+        first_date = min(parsed_dates)
 
     own_limits = [float(r["dl"]) for r in raw_rows if r.get("own_limit")]
     has_own_limits = dl_col is not None
@@ -2489,6 +2618,17 @@ def parse_field_csv(text: str) -> dict:
     ) for r in kept]
     last_end = max(float(r["day"]) + r["hours"] / 24.0 for r in kept)
     forecast_day = min(365.0, max(FIELD_QOI.t_start, float(math.ceil(last_end + 6.0 - 1e-9))))
+
+    if decimal_sep == "comma":
+        dec_phrase = "Decimal comma."
+    else:
+        dec_phrase = "Decimal point."
+    if date_order == "month":
+        date_phrase = "Month first dates."
+    else:
+        date_phrase = "Day first dates."
+    read_line = f"Read {len(raw_rows):,} rows. {dec_phrase} {date_phrase}"
+
     return dict(observations=observations, warnings=warnings, n_points=len(raw_rows),
                 n_used=len(observations), forecast_day=forecast_day, data_check=data_check,
                 rows_in_file=rows_in_file, truncated=truncated,
@@ -2497,7 +2637,11 @@ def parse_field_csv(text: str) -> dict:
                 own_limit_min=own_limit_min, own_limit_max=own_limit_max,
                 detection_limit_source="file" if has_own_limits else "field",
                 rows_with_own_limit=own_limit_count,
-                file_has_own_limits=has_own_limits)
+                file_has_own_limits=has_own_limits,
+                read_line=read_line,
+                decimal_style=decimal_sep,
+                date_style="month" if date_order == "month" else "day",
+                ambiguous_date_rows=ambiguous_rows)
 
 
 def parse_field_xlsx(data: bytes) -> dict:
