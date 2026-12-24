@@ -354,6 +354,13 @@ def write_report(summary, df, elapsed=None):
       "censored) and day-57 72-h target as the L19 study (`results/mismatch_coverage.md`). Every case is "
       "run for both ensemble sizes (300x90, 900x270), adaptive sigma off and on, and the three options: "
       "default, current flow option and new ramp option.")
+    A("")
+    A("> **Adaptive sigma note:** the `adaptive sigma = on` rows in this study use the earlier in-sample "
+      "residual-SD estimator. The current wired `adaptive_sigma` option uses leave-one-out residuals "
+      "(`results/noise_case_study.md`); final matrix coverage (`results/summary_matrix.json`): control "
+      "0.88 -> 0.90, 2x noise 0.63 -> 0.85, flowing use 0.27 -> 0.76, all five 0.37 -> 0.78. The "
+      "`adaptive sigma = off` rows (default, flow option and ramp option) match the final matrix for the "
+      "settings they test.")
     if elapsed:
         A(f"Run time: {elapsed:.0f} s. Rows: `results/{STEM}_rows.csv`; numbers: `results/{STEM}.json`.")
     A("")

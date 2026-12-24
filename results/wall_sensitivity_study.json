@@ -1,0 +1,92 @@
+{
+ "seed": 20261214,
+ "n_truths": 30,
+ "wall_factors": [
+  1.0,
+  0.5,
+  0.35,
+  2.5
+ ],
+ "factors": [
+  0.8,
+  1.0,
+  1.25
+ ],
+ "spread_by_wall": [
+  {
+   "wall": 1.0,
+   "label": "Nominal wall (1.0x)",
+   "n": 30,
+   "median_spread_percent": 3.504953398188956,
+   "min_spread_percent": 0.0733978506094224,
+   "max_spread_percent": 19.78032198616461
+  },
+  {
+   "wall": 0.5,
+   "label": "Half wall (0.5x)",
+   "n": 30,
+   "median_spread_percent": 0.6932005242944705,
+   "min_spread_percent": 0.10771845928615245,
+   "max_spread_percent": 16.41222928091058
+  },
+  {
+   "wall": 0.35,
+   "label": "Third wall (0.35x)",
+   "n": 30,
+   "median_spread_percent": 0.7643133922643572,
+   "min_spread_percent": 0.12367926491607192,
+   "max_spread_percent": 7.5196234281495595
+  },
+  {
+   "wall": 2.5,
+   "label": "2.5 times wall (2.5x)",
+   "n": 30,
+   "median_spread_percent": 4.060959965343484,
+   "min_spread_percent": 0.17307107802703123,
+   "max_spread_percent": 17.15214316222155
+  }
+ ],
+ "real_lab": [
+  {
+   "case": "EPA Fig2b",
+   "m08": 2565.0273233362936,
+   "m10": 2573.036355663433,
+   "m125": 2493.6057138645997,
+   "spread_percent": 3.087039233783107,
+   "line": "WALL CHECK: with the wall 20% thinner the answer is 2565 ug/L, as entered it is 2573 ug/L, 25% thicker it is 2494 ug/L. The spread is 3.09% of the entered answer.",
+   "app_matches": true
+  },
+  {
+   "case": "Huang 2018 HDPE",
+   "m08": 0.8488251461488849,
+   "m10": 0.8461046421876041,
+   "m125": 0.8422307365601037,
+   "spread_percent": 0.7793846363649967,
+   "line": "WALL CHECK: with the wall 20% thinner the answer is 0.849 ug/L, as entered it is 0.846 ug/L, 25% thicker it is 0.842 ug/L. The spread is 0.78% of the entered answer.",
+   "app_matches": true
+  }
+ ],
+ "timing_ms": {
+  "wall_off": {
+   "budget0_cold_ms": 242.6,
+   "budget0_warm_ms": 58.5,
+   "budget3_cold_ms": 1190.1,
+   "budget3_warm_ms": 1097.8
+  },
+  "wall_on": {
+   "budget0_cold_ms": 907.8,
+   "budget0_warm_ms": 58.5,
+   "budget3_cold_ms": 1671.7,
+   "budget3_warm_ms": 1071.5
+  },
+  "extra_ms": {
+   "budget0_cold": 665.2,
+   "budget3_cold": 481.6,
+   "budget0_warm": 0.0,
+   "budget3_warm": -26.3
+  }
+ },
+ "example_line": "WALL CHECK: with the wall 20% thinner the answer is 21.5 ug/L, as entered it is 24.3 ug/L, 25% thicker it is 25.6 ug/L. The spread is 17.13% of the entered answer.",
+ "runtime_s": 44.39073061943054,
+ "note": "simulated wall study + retrospective real lab; informational wall check only when wall option is on; no threshold and no warning"
+}

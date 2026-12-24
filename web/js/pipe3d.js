@@ -240,11 +240,38 @@ export class PipeScene {
 
     this._clock = new THREE.Clock();
     this._tick = this._tick.bind(this);
-    this._raf = requestAnimationFrame(this._tick);
+    this._visible = true;
+    this._raf = 0;
 
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
     this.resize();
+
+    // On narrow screens the stage scrolls off-screen above the narrative. Hide the
+    // WebGL canvas and stop rendering while it is out of view: an off-screen WebGL
+    // layer keeps the compositor busy and can stall scrolling on software GL.
+    this._io = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+          const e = entries[entries.length - 1];
+          this._setVisible(!!e.isIntersecting);
+        })
+      : null;
+    if (this._io) this._io.observe(container);
+    this._raf = requestAnimationFrame(this._tick);
+  }
+
+  _setVisible(on) {
+    on = !!on;
+    if (on === this._visible || this._disposed) return;
+    this._visible = on;
+    this.renderer.domElement.style.display = on ? "block" : "none";
+    if (on) {
+      this._clock.getDelta();
+      if (!this._raf) this._raf = requestAnimationFrame(this._tick);
+    } else if (this._raf) {
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -442,7 +469,8 @@ export class PipeScene {
   }
 
   _tick() {
-    if (this._disposed) return;
+    this._raf = 0;
+    if (this._disposed || !this._visible) return;
     this._raf = requestAnimationFrame(this._tick);
     // Easing uses wall-clock time (robust to throttled frames); motion uses a clamped step.
     const dtReal = Math.min(1, this._clock.getDelta());
@@ -468,6 +496,8 @@ export class PipeScene {
     if (this._disposed) return;
     this._disposed = true;
     cancelAnimationFrame(this._raf);
+    this._raf = 0;
+    this._io?.disconnect();
     this._ro.disconnect();
     this.controls.dispose();
     this._clearGroup();

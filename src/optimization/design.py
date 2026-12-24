@@ -55,6 +55,50 @@ def _loglik_matrix(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
 OBJECTIVES = ("qoi_var", "exceed", "eig", "history_var")
 
 
+def _loglik_matrix_fast(pred_n, y_m, cens_m, dl: float, sigma: float) -> np.ndarray:
+    """Same (M, N) log-likelihood as _loglik_matrix, skipping the censor mask when no row is censored."""
+    lp = np.log(np.maximum(pred_n, PRED_FLOOR))
+    ly = np.log(np.maximum(y_m, PRED_FLOOR))
+    ll = ly[:, None] - lp[None, :]
+    ll *= ll
+    ll *= -0.5 / (sigma * sigma)
+    if not np.any(cens_m):
+        return ll
+    llc = log_ndtr((np.log(dl) - lp) / sigma)
+    if np.all(cens_m):
+        return np.broadcast_to(llc, ll.shape).copy()
+    return np.where(cens_m[:, None], llc, ll)
+
+
+def _logsumexp_rows(L: np.ndarray) -> np.ndarray:
+    m = L.max(axis=1)
+    return m + np.log(np.exp(L - m[:, None]).sum(axis=1))
+
+
+def _objective_fast(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log, H=None, truth=None) -> np.ndarray:
+    """Same objective as _objective without normalising the full (M, N) weight matrix."""
+    if objective == "eig":
+        own = LL[np.arange(LL.shape[0]), truth]
+        marg = _logsumexp_rows(LL) - np.log(LL.shape[1])
+        return -(own - marg) / np.log(2)
+    m = LL.max(axis=1, keepdims=True)
+    W = LL - m
+    np.exp(W, out=W)
+    s = W.sum(axis=1)
+    if objective == "history_var":
+        H2 = H * H
+        mu = (W @ H) / s[:, None]
+        return np.maximum((W @ H2) / s[:, None] - mu ** 2, 0.0).sum(axis=1)
+    if objective == "qoi_var":
+        q2 = q * q
+        mu = (W @ q) / s
+        return np.maximum((W @ q2) / s - mu * mu, 0.0)
+    if objective == "exceed":
+        p = np.clip((W @ (q > threshold_log).astype(float)) / s, 1e-12, 1 - 1e-12)
+        return -(p * np.log2(p) + (1 - p) * np.log2(1 - p))
+    raise ValueError(f"objective must be one of {OBJECTIVES}.")
+
+
 def _objective(LL: np.ndarray, q: np.ndarray, objective: str, threshold_log, H=None, truth=None) -> np.ndarray:
     if objective == "eig":
         own = LL[np.arange(LL.shape[0]), truth]
@@ -122,7 +166,7 @@ class Designer:
 
     def __init__(self, ens: Ensemble, query: StagnationTest, sigma: float, dl: float, n_particles: int = 1000,
                  n_futures: int = 150, seed: int = 0, objective: str = "qoi_var",
-                 threshold: float | None = None, past=None, fixed_schedule=None):
+                 threshold: float | None = None, past=None, fixed_schedule=None, slow_path: bool = False):
         if not (sigma > 0 and dl > 0):
             raise ValueError("sigma and detection limit must be positive.")
         if objective == "exceed" and not (threshold and threshold > 0):
@@ -145,9 +189,18 @@ class Designer:
         self.truth = np.random.default_rng(seed).integers(0, n_particles, n_futures)
         self._eps: dict = {}
         self._fcache: dict = {}
+        self.slow_path = bool(slow_path)
+        self._fixed_base = None
+        self._past_state = None
+        self._nodata_cache: dict = {}
 
     # -- forward model -------------------------------------------------------
     def _forward(self, planned) -> tuple[np.ndarray, np.ndarray]:
+        if self.slow_path:
+            return self._forward_slow(planned)
+        return self._forward_fast(planned)
+
+    def _forward_slow(self, planned) -> tuple[np.ndarray, np.ndarray]:
         key = tuple(sorted(planned, key=lambda t: (t.t_start, t.tau)))
         if key in self._fcache:
             return self._fcache[key]
@@ -164,6 +217,38 @@ class Designer:
         self._fcache[key] = out
         return out
 
+    def _forward_fast(self, planned) -> tuple[np.ndarray, np.ndarray]:
+        key = tuple(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+        if key in self._fcache:
+            return self._fcache[key]
+        if self.fixed is not None:
+            if self._fixed_base is None:
+                sched = list(self.fixed) + ([self.query] if self.query not in self.fixed else [])
+                U = self.ens.unit_predict(sched, draws=self.ud)[self.inv] * self.cscale[:, None]
+                q = np.maximum(np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)), self.qoi_floor_log)
+                self._fixed_base = (sched, U, q)
+            sched, U, q = self._fixed_base
+            out = (U[:, [sched.index(t) for t in key]], q)
+        else:
+            if self._past_state is None:
+                self._past_state = self.ens.state_after(self.past, draws=self.ud)
+            tail = sorted(list(key) + [self.query], key=lambda t: (t.t_start, t.tau))
+            if tail and tail[0].t_start < self._past_state[1] - 1e-9:
+                sched = self.past + list(key) + [self.query]
+                U = self.ens.unit_predict(sched, draws=self.ud)[self.inv] * self.cscale[:, None]
+                out = (U[:, [sched.index(t) for t in key]],
+                       np.maximum(np.log(np.maximum(U[:, sched.index(self.query)], PRED_FLOOR)),
+                                  self.qoi_floor_log))
+            else:
+                Ut = self.ens.unit_predict_from(tail, self._past_state, draws=self.ud)[self.inv] * self.cscale[:, None]
+                idx = {t: j for j, t in enumerate(tail)}
+                out = (Ut[:, [idx[t] for t in key]],
+                       np.maximum(np.log(np.maximum(Ut[:, idx[self.query]], PRED_FLOOR)), self.qoi_floor_log))
+        if len(self._fcache) > 5000:
+            self._fcache.clear()
+        self._fcache[key] = out
+        return out
+
     def _noise(self, t: StagnationTest) -> np.ndarray:
         if t not in self._eps:
             rng = np.random.default_rng([self.seed, int(round(t.t_start * 1000)), int(round(t.tau * 1000))])
@@ -175,20 +260,50 @@ class Designer:
         flush chain of ALL `planned` tests (a flushed-but-not-analysed test still changes the physics)."""
         key = sorted(planned, key=lambda t: (t.t_start, t.tau))
         F, q = self._forward(key)
-        LL = np.zeros((self.truth.size, F.shape[0]))
         an = None if analysed is None else set(analysed)
+        if self.slow_path:
+            LL = np.zeros((self.truth.size, F.shape[0]))
+            for k, t in enumerate(key):
+                if an is not None and t not in an:
+                    continue
+                y = F[self.truth, k] * np.exp(self.sigma * self._noise(t))
+                LL += _loglik_matrix(F[:, k], y, y < self.dl, self.dl, self.sigma)
+            return LL, q
+        LL = None
         for k, t in enumerate(key):
             if an is not None and t not in an:
                 continue
             y = F[self.truth, k] * np.exp(self.sigma * self._noise(t))
-            LL += _loglik_matrix(F[:, k], y, y < self.dl, self.dl, self.sigma)
+            L = _loglik_matrix_fast(F[:, k], y, y < self.dl, self.dl, self.sigma)
+            LL = L if LL is None else LL + L
+        if LL is None:
+            LL = np.zeros((self.truth.size, F.shape[0]))
         return LL, q
 
     def _obj(self, LL, q) -> float:
-        return float(_objective(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
+        if self.slow_path:
+            return float(_objective(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
+        return float(_objective_fast(LL, q, self.objective, self.threshold_log, self.H, self.truth).mean())
+
+    def _obj_uniform(self, q) -> float:
+        if self.objective == "eig":
+            return 0.0
+        if self.objective == "history_var":
+            mu = self.H.mean(axis=0)
+            return float(np.maximum((self.H ** 2).mean(axis=0) - mu ** 2, 0.0).sum())
+        if self.objective == "qoi_var":
+            mu = float(q.mean())
+            return float(max(float((q * q).mean()) - mu * mu, 0.0))
+        if self.objective == "exceed":
+            p = float(np.clip((q > self.threshold_log).mean(), 1e-12, 1 - 1e-12))
+            return float(-(p * np.log2(p) + (1 - p) * np.log2(1 - p)))
+        raise ValueError(f"objective must be one of {OBJECTIVES}.")
 
     def expected_posterior_objective(self, planned, analysed=None) -> float:
         """Raw E[objective | data from `analysed` tests] under the flush schedule of all `planned` tests."""
+        if not self.slow_path and analysed is not None and len(analysed) == 0:
+            _, q = self._forward(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+            return self._obj_uniform(q)
         LL, q = self._LL(planned, analysed)
         return self._obj(LL, q)
 
@@ -196,13 +311,36 @@ class Designer:
         """Information value of ANALYSING test c given the already chosen tests, with the same flush chain
         (chosen + c) on both sides: E[obj | y_chosen] - E[obj | y_chosen, y_c]."""
         chain = list(chosen) + [c]
-        return (self.expected_posterior_objective(chain, analysed=chosen)
-                - self.expected_posterior_objective(chain))
+        if self.slow_path:
+            return (self.expected_posterior_objective(chain, analysed=chosen)
+                    - self.expected_posterior_objective(chain))
+        key = sorted(chain, key=lambda t: (t.t_start, t.tau))
+        F, q = self._forward(key)
+        chosen_set = set(chosen)
+        LL_chosen = None
+        LL_full = None
+        for k, t in enumerate(key):
+            y = F[self.truth, k] * np.exp(self.sigma * self._noise(t))
+            L = _loglik_matrix_fast(F[:, k], y, y < self.dl, self.dl, self.sigma)
+            LL_full = L if LL_full is None else LL_full + L
+            if t in chosen_set:
+                LL_chosen = L if LL_chosen is None else LL_chosen + L
+        if LL_chosen is None:
+            LL_chosen = np.zeros((self.truth.size, F.shape[0]))
+        return self._obj(LL_chosen, q) - self._obj(LL_full, q)
 
     def nodata_objective(self, planned) -> float:
         """Objective under the plan's flush schedule if no sample were analysed."""
-        _, q = self._forward(sorted(planned, key=lambda t: (t.t_start, t.tau)))
-        return self._obj(np.zeros((self.truth.size, q.size)), q)
+        key = tuple(sorted(planned, key=lambda t: (t.t_start, t.tau)))
+        if self.slow_path:
+            _, q = self._forward(key)
+            return self._obj(np.zeros((self.truth.size, q.size)), q)
+        if key in self._nodata_cache:
+            return self._nodata_cache[key]
+        _, q = self._forward(key)
+        val = self._obj_uniform(q)
+        self._nodata_cache[key] = val
+        return val
 
     def expected_objective(self, planned) -> float:
         """Information-only score J(A) (see module docstring); lower is better."""
@@ -213,7 +351,7 @@ class Designer:
     def eig_bits(self, t: StagnationTest) -> float:
         L, _ = self._LL([t])
         own = L[np.arange(L.shape[0]), self.truth]
-        marg = logsumexp(L, axis=1) - np.log(L.shape[1])
+        marg = (logsumexp(L, axis=1) if self.slow_path else _logsumexp_rows(L)) - np.log(L.shape[1])
         return float(np.mean(own - marg) / np.log(2))
 
     def predictive_log_var(self, t: StagnationTest) -> float:
@@ -225,6 +363,11 @@ class Designer:
         return float(np.median(F[:, 0]))
 
     # -- greedy plan -----------------------------------------------------------
+    def _eig_from_LL(self, L: np.ndarray) -> float:
+        own = L[np.arange(L.shape[0]), self.truth]
+        marg = _logsumexp_rows(L) - np.log(L.shape[1])
+        return float(np.mean(own - marg) / np.log(2))
+
     def greedy(self, cands, budget: float, now: float = 0.0, costs=None, min_gain_frac: float = 1e-3,
                min_eig_bits: float = 1e-3) -> Plan:
         """Greedy benefit-per-cost selection. Stops early (budget left unspent) when the best feasible
@@ -235,6 +378,11 @@ class Designer:
         costs = list(costs) if costs is not None else [1.0] * len(cands)
         if len(costs) != len(cands) or any(not (c > 0) for c in costs):
             raise ValueError("Test costs must be positive, one per candidate.")
+        if self.slow_path:
+            return self._greedy_slow(cands, budget, now, costs, min_gain_frac, min_eig_bits)
+        return self._greedy_fast(cands, budget, now, costs, min_gain_frac, min_eig_bits)
+
+    def _greedy_slow(self, cands, budget, now, costs, min_gain_frac, min_eig_bits) -> Plan:
         chosen: list = []
         cur = self.expected_objective([])
         plan = Plan([], cur, self.objective, budget)
@@ -273,8 +421,69 @@ class Designer:
                 break
             _, i, g = best
             chosen.append(cands[i])
-            # expected_objective of a step = raw expected posterior objective under the chosen chain (never
-            # negative); reduction = conditional information value of analysing that test
+            plan.steps.append(PlanStep(cands[i], self.expected_posterior_objective(chosen), g,
+                                       eig_cache[cands[i]], costs[i]))
+            spent += costs[i]
+        plan.unspent = float(budget - spent)
+        return plan
+
+    def _greedy_fast(self, cands, budget, now, costs, min_gain_frac, min_eig_bits) -> Plan:
+        chosen: list = []
+        cur = self.expected_objective([])
+        plan = Plan([], cur, self.objective, budget)
+        spent, first = 0.0, True
+        eig_cache: dict = {}
+        blocked = self.past if self.fixed is None else []
+        while True:
+            ok = feasible(cands, blocked + chosen, now)
+            best = None
+            any_feasible = False
+            for i, c in enumerate(cands):
+                if not ok[i]:
+                    continue
+                if c not in eig_cache:
+                    if not chosen:
+                        LLc, q = self._LL([c])
+                        eig = self._eig_from_LL(LLc)
+                        eig_cache[c] = eig
+                        if eig < min_eig_bits:
+                            continue
+                        any_feasible = True
+                        if spent + costs[i] > budget + 1e-9:
+                            continue
+                        g = self._obj_uniform(q) - self._obj(LLc, q)
+                    else:
+                        eig_cache[c] = self.eig_bits(c)
+                        if eig_cache[c] < min_eig_bits:
+                            continue
+                        any_feasible = True
+                        if spent + costs[i] > budget + 1e-9:
+                            continue
+                        g = self.conditional_gain(chosen, c)
+                else:
+                    if eig_cache[c] < min_eig_bits:
+                        continue
+                    any_feasible = True
+                    if spent + costs[i] > budget + 1e-9:
+                        continue
+                    g = self.conditional_gain(chosen, c)
+                if first:
+                    plan.candidate_scores[c] = g
+                    plan.candidate_eig_bits[c] = eig_cache[c]
+                gain = g / costs[i]
+                if best is None or gain > best[0] + 1e-15:
+                    best = (gain, i, g)
+            first = False
+            if best is None:
+                plan.stop_reason = ("no remaining test fits the remaining budget" if any_feasible else
+                                    "no remaining informative test can be scheduled (all overlap earlier tests, "
+                                    "start before now, or carry no information)")
+                break
+            if best[0] * costs[best[1]] <= min_gain_frac * max(abs(plan.prior_objective), 1e-12):
+                plan.stop_reason = "no remaining feasible test is expected to reduce uncertainty"
+                break
+            _, i, g = best
+            chosen.append(cands[i])
             plan.steps.append(PlanStep(cands[i], self.expected_posterior_objective(chosen), g,
                                        eig_cache[cands[i]], costs[i]))
             spent += costs[i]

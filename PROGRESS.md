@@ -29,8 +29,8 @@ Evidence labels used everywhere:
 - App: `app.py` (FastAPI) + `webapp/service.py` + static front end in `web/`, three modes
   (EPA lab evidence, field scenario, custom investigation), CSV template, export.
 - README, limitations register (L1–L21), neglectedness audit, judge Q&A, submission materials, video.
-- App custom mode: optional wall-thickness uncertainty (wall drawn log-uniformly 0.25–3× the entered value; off by
-  default, so the fixed nominal wall is unchanged), with service, API and export tests.
+- App custom mode: optional wall-thickness uncertainty (wall drawn log-uniformly 0.8–1.25× the entered value;
+  off by default, so the fixed nominal wall is unchanged), with service, API and export tests.
 
 ## Verified results
 
@@ -55,13 +55,16 @@ Evidence labels used everywhere:
   (`results/continuous_wall_0.25-3.00.md`, `scripts/continuous_wall.py`). A narrower span (0.4–2.0) reached only
   0.80 at ×0.5. It is an opt-in set (`CONTINUOUS_WALL_STRUCTURES`); the default keeps point walls so old results
   stay comparable.
-- **[SYN] Uncertain-wall option in the app (L17 follow-up, 2026-12-19):** the single-ensemble option of Custom
-  investigation ("My wall thickness is uncertain", wall log-uniform 0.25–3×, opt-in), same method as the L17 study
-  (seed 20261214, 30 truths per wall, app ensemble n_phys=300). Forecast 90% coverage, option off → on:
-  wall ×0.5 0.50 → 1.00, ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider.
-  The posterior does **not** pin down the wall: at ×0.5 the 90% wall interval averages 0.32–2.01 (median 0.61).
-  This is the single-ensemble option, **not** the structural mixture result above
-  (`results/wall_uncertainty_option_0.25-3.00.md`, `scripts/wall_uncertainty_option.py`).
+- **[SYN] Uncertain-wall option in the app (L17 follow-up, rerun 2026-12-20):** the single-ensemble option of
+  Custom investigation ("My wall thickness is uncertain", wall log-uniform 0.8–1.25× the entered value, opt-in),
+  same method as the L17 study (seed 20261214, 30 truths per wall, app ensemble n_phys=300). The earlier run
+  used 0.25–3×; the clamp was narrowed so draws stay close to the entered wall. Forecast 90% coverage, option
+  off → on: wall ×0.5 0.50 → 0.53, ×0.35 0.40 → 0.40, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.90; intervals
+  essentially unchanged (mean log width 0.347 → 0.358 at ×0.5); mismatch flags equal fixed nominal. The wall
+  posterior stays near the entered wall (90% wall interval averages 0.82–1.22, median 0.99 at ×1.0; 0 covered
+  at true walls outside the clamp). The earlier large gains at ×0.5 (0.50 → 1.00) and ×0.35 (0.40 → 0.93) are
+  gone by design. This is the single-ensemble option, **not** the structural mixture result above
+  (`results/wall_uncertainty_option_0.80-1.25.md`, `scripts/wall_uncertainty_option.py`).
 - **[SYN] Where the intervals under-cover when the model is wrong (L19, 2026-12-19):** one mismatch change at a
   time on the same in-prior truths, data and seed as the structural study (`scripts/mismatch_coverage.py`, 100
   truths per scenario; default ensemble = what the app uses). 90% coverage: well specified 0.88; batch exposure
@@ -159,16 +162,18 @@ Evidence labels used everywhere:
   add `structures`, `mean_flow_fraction` and `mean_flow_slope`; assumption text, status/detail and export
   updated. (`results/flow_ramp_study.md`, `scripts/flow_ramp_study.py`).
 - **[SYN] 2x-noise error split and leave-one-out scale fix (L19, 2026-12-20):** on the same 100 truths, seed 20261212 (`scripts/noise_case_study.py`, 109 s, 3 scenarios x 3 ensembles): raw log errors are Gaussian (excess kurtosis 0.076, max |z| 3.30, |z|>3 in 4/600) and the test-to-test SD does not differ significantly (Levene p 0.371, Bartlett p 0.072); bias is small (-0.024 log). The problem is the scale estimate: old in-sample adaptive sigma averages 0.259 vs true 0.30, 67% of truths below 0.30, 17% at the 0.15 floor; misses have sigma 0.196 vs 0.277 covered and are mostly above the interval (16/22); coverage by sigma quartile is 0.56, 0.72, 0.88, 0.96. Candidates (noise / control 90% coverage, 90% width, abs error) with other options off and on (on = flow_ramp 300x90 + large_ensemble 900x270 + old adaptive): C1a raw per-test LOO scales 0.78/0.92 off, 0.80/0.95 on (noise paired 4 gained/5 lost on; too noisy); C1b shrunk per-test LOO scales (nu=4) 0.83/0.90 off (width 0.674/0.425, abs 0.164/0.090), 0.85/0.93 on (width 0.813/0.541, abs 0.197/0.108; noise paired 6/2); C2 8-point sigma grid around adaptive estimate 0.82/0.89 off (0.628/0.407, 0.159/0.090), 0.83/0.93 on (0.731/0.484, 0.184/0.104; noise paired 2/0); C3 Student-t df=3 0.77/0.89 off (0.523/0.419, 0.175/0.092), 0.85/0.93 on (0.786/0.520, 0.187/0.104; noise paired 4/0); C3 + improved scale all-on 0.88/0.93 at width 0.914/0.598. **Kept:** fix the existing opt-in `adaptive_sigma` estimator to use leave-one-out residuals (each detected result predicted by a fit leaving it out; RMS x sqrt((n-1)/n)); default off unchanged. Results off -> on: base noise 0.63 -> 0.85 (22 gained/0 lost; width 0.348 -> 0.677, abs 0.164 -> 0.158), control 0.88 -> 0.90 (2 gained/0 lost; width 0.354 -> 0.420, abs 0.090 -> 0.089); flow_ramp 300x90 adaptive old -> new noise 0.82 -> 0.88, control 0.92 -> 0.93 (width 0.646 -> 0.828, 0.436 -> 0.531; all-five 0.76 -> 0.80, default all-five 0.37 -> 0.78); all options on (ramp 900x270 + large + adaptive) noise 0.81 -> 0.87 (6 gained/0 lost; width 0.648 -> 0.812, abs 0.183 -> 0.191), control 0.93 -> 0.93 (width 0.444 -> 0.535, abs 0.104 -> 0.107). Engine sigma matches the study row exactly on truth 0 (0.266199). Still below 0.90: with six results (~five residual df) the scale sampling uncertainty remains; oracle true sigma 0.30 gives 0.90; heavier tails, a sigma grid and per-test scales do not beat the simpler fix without more width. (`results/noise_case_study.md`, `.json`, `_rows.csv`, `_split_rows.csv`, `_split_data.json`; `scripts/noise_case_study.py`.)
-- Tests: **317 passed, 2 xfailed** (`.venv/bin/python -m pytest -q`, run 2026-12-20).
+- Tests: **the full test suite passes**, with expected failures (xfailed) documenting limitations (`.venv/bin/python -m pytest -q`; see `CHANGELOG.md` for the current count).
 
 ## Open issues (documented, not fixed)
 
 - **L17 (partly fixed):** with fixed wall members a truth at wall ×0.5 is under-covered (0.67) and mostly
   unflagged.   The new continuous wall member reaches 0.90 at ×0.5 and 0.77 at ×0.35, but very thin walls are
   still under-covered. The app exposes it as an opt-in in Custom investigation ("My wall thickness is uncertain");
-  the default structure set does not include the continuous member yet. Measured for that single-ensemble option:
-  forecast coverage 0.50 → 1.00 at ×0.5 and 0.40 → 0.93 at ×0.35, 0.90 → 0.87 at ×2.5, intervals 1.5–1.8× wider;
-  the wall itself is not recovered (`results/wall_uncertainty_option_0.25-3.00.md`).
+  the default structure set does not include the continuous member yet. Measured with the current 0.8–1.25× clamp:
+  forecast coverage 0.50 → 0.53 at ×0.5, 0.40 → 0.40 at ×0.35, 0.90 → 0.87 at ×2.5, control 0.90 → 0.90;
+  intervals essentially unchanged; walls far outside the entered value are not covered
+  (`results/wall_uncertainty_option_0.80-1.25.md`). The older 0.25–3× run gave 0.50 → 1.00 at ×0.5 and 0.40 → 0.93
+  at ×0.35, but drew walls far outside the entered value.
 - **L14:** EPA physics and parameters do not transfer to the independent Huang 2018 dataset.
 - **L18:** the planner does not beat the best fixed schedule chosen in hindsight.
 - **L19:** all strategies under-cover when the model is wrong; the mismatch warning is an imperfect safeguard.

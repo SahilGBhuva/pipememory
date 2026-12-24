@@ -1,53 +1,225 @@
 {
   "generated_by": "scripts/real_data_check.py",
   "evidence": "REAL-LAB only (no simulated truths or simulated observations used)",
+  "status": "AFTER the three safety fixes; before numbers are from commit 0ea968e (BEFORE_FIX)",
   "note": "No real flowing field measurements exist in this repository. Both cases are laboratory batch-soak experiments with stagnant gaps; the flow options cannot be validated on real field flow data.",
   "sigma": 0.15,
   "dl_mgL": 0.24,
   "width_definition": "log width = ln(q95/q05), dimensionless",
-  "contradiction_check": {
-    "known_wall_case": "EPA Fig2b measured wall 0.239 cm; measured lab-pipe wall range behind model 0.160-0.337 cm",
-    "wall_uncertain_range_cm": [
+  "fix_rules": {
+    "wall_uncertain_span": [
+      0.8,
+      1.25
+    ],
+    "mismatch_check_sigma": "starting assumed sigma (0.15), not the raised adaptive estimate",
+    "stagnant_warning_text": "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+    "stagnant_warning_location": "Step 3 (Diagnostics) shows every warning as its own yellow warning box; the step-2 result box shows the number of warnings and says Model mismatch when that flag is on (the red top alert also says Model mismatch). The export markdown includes the warnings in its WARNING section. The flow checkbox text now says the warning appears in step 3 and that the run is not blocked."
+  },
+  "before_fix": {
+    "source": "results/real_data_check.md at commit 0ea968e (before the three safety fixes)",
+    "epa_wall_option_range_cm": [
       0.05975,
       0.717
     ],
-    "wall_only_posterior_cm": [
+    "epa_wall_only_posterior_cm": [
       0.1957,
       0.2122,
       0.3893,
       0.4939,
       0.7018
     ],
-    "wall_only_mass_outside_known_range": 0.5767,
-    "all_five_posterior_cm": [
+    "epa_wall_only_mass_outside_known_range": 0.5767,
+    "epa_all_five_posterior_cm": [
       0.2118,
       0.2531,
       0.3917,
       0.5614,
       0.6755
     ],
-    "all_five_mass_outside_known_range": 0.5542,
-    "wall_contradicts_known_range": true,
-    "epa_all_five_interval_covers_truth": false,
-    "epa_all_five_flow_picture": {
+    "epa_all_five_mass_outside_known_range": 0.5542,
+    "epa_wall_only_forecast": {
+      "median": 2.404,
+      "q05": 2.289,
+      "q95": 2.884,
+      "log_width": 0.2311,
+      "ess": 10.86,
+      "chi2": 15.26,
+      "sigma": 0.15,
+      "mismatch": false,
+      "measured_covered": true
+    },
+    "epa_all_five_forecast": {
+      "median": 2.56,
+      "q05": 2.227,
+      "q95": 2.799,
+      "log_width": 0.2286,
+      "ess": 18.43,
+      "chi2": 13.04,
+      "sigma": 0.15,
+      "mismatch": false,
+      "measured_covered": false,
       "mean_flow_fraction": 0.3702,
-      "structures": {
-        "stagnant gaps (default)": 0.1328,
-        "full-gap flowing use": 0.1949,
-        "partial flowing use (fraction of each gap)": 0.1843,
-        "steady rising flow ramp (start fraction and slope per gap)": 0.4881
-      }
+      "mean_flow_slope": 0.0804,
+      "ramp_weight": 0.4881
+    },
+    "huang_default_forecast": {
+      "median": 0.8461,
+      "q05": 0.7232,
+      "q95": 1.014,
+      "log_width": 0.338,
+      "sigma": 0.15,
+      "ess": 15.41,
+      "chi2": 19.47,
+      "mismatch": true,
+      "measured_covered": false
+    },
+    "huang_all_five_forecast": {
+      "median": 0.9802,
+      "q05": 0.04737,
+      "q95": 1.925,
+      "log_width": 3.705,
+      "sigma": 0.4571,
+      "ess": 307.3,
+      "chi2": 1.761,
+      "mismatch": false,
+      "measured_covered": true,
+      "mean_flow_fraction": 0.3105,
+      "mean_flow_slope": 0.08889,
+      "ramp_weight": 0.5203
+    }
+  },
+  "contradiction_check": {
+    "known_wall_case": "EPA Fig2b measured wall 0.239 cm; measured lab-pipe wall range behind model 0.160-0.337 cm",
+    "wall_uncertain_span": [
+      0.8,
+      1.25
+    ],
+    "wall_uncertain_range_cm": [
+      0.1912,
+      0.29875
+    ],
+    "wall_only_draw_min_max_cm": [
+      0.1913,
+      0.2985
+    ],
+    "wall_all_draws_inside_measured_range": true,
+    "wall_only_posterior_cm": [
+      0.2055,
+      0.2276,
+      0.2366,
+      0.2648,
+      0.2914
+    ],
+    "wall_only_mass_outside_known_range": 0.0,
+    "all_five_posterior_cm": [
+      0.2036,
+      0.2158,
+      0.2444,
+      0.2696,
+      0.295
+    ],
+    "all_five_mass_outside_known_range": 0.0,
+    "wall_contradicts_known_range": false,
+    "epa_all_five_interval_covers_truth": true,
+    "huang_adaptive_only_mismatch": true,
+    "huang_all_five_mismatch": true,
+    "huang_adaptive_two_messages": {
+      "noise": [
+        "Noise level estimated from the residuals: sigma raised from 0.15 to 0.429527. A high noise estimate can also mean the model fits the data badly, not only that the lab is noisy. It does not remove the MODEL MISMATCH check."
+      ],
+      "mismatch": [
+        "Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable."
+      ]
+    },
+    "stagnant_warning": {
+      "text": "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
+      "default_epa": false,
+      "default_huang": false,
+      "all_five_epa": false,
+      "all_five_huang": false
+    },
+    "epa_all_five_flow_picture": {
+      "mean_flow_fraction": null,
+      "structures": null
     },
     "huang_all_five_flow_picture": {
-      "mean_flow_fraction": 0.3105,
-      "structures": {
-        "stagnant gaps (default)": 0.1576,
-        "full-gap flowing use": 0.1545,
-        "partial flowing use (fraction of each gap)": 0.1676,
-        "steady rising flow ramp (start fraction and slope per gap)": 0.5203
-      }
+      "mean_flow_fraction": null,
+      "structures": null
     },
-    "huang_wall_note": "Huang 2018 does not report wall thickness; cannot test wall truth there."
+    "huang_wall_note": "Huang 2018 does not report wall thickness; cannot test wall truth there.",
+    "before_fix": {
+      "source": "results/real_data_check.md at commit 0ea968e (before the three safety fixes)",
+      "epa_wall_option_range_cm": [
+        0.05975,
+        0.717
+      ],
+      "epa_wall_only_posterior_cm": [
+        0.1957,
+        0.2122,
+        0.3893,
+        0.4939,
+        0.7018
+      ],
+      "epa_wall_only_mass_outside_known_range": 0.5767,
+      "epa_all_five_posterior_cm": [
+        0.2118,
+        0.2531,
+        0.3917,
+        0.5614,
+        0.6755
+      ],
+      "epa_all_five_mass_outside_known_range": 0.5542,
+      "epa_wall_only_forecast": {
+        "median": 2.404,
+        "q05": 2.289,
+        "q95": 2.884,
+        "log_width": 0.2311,
+        "ess": 10.86,
+        "chi2": 15.26,
+        "sigma": 0.15,
+        "mismatch": false,
+        "measured_covered": true
+      },
+      "epa_all_five_forecast": {
+        "median": 2.56,
+        "q05": 2.227,
+        "q95": 2.799,
+        "log_width": 0.2286,
+        "ess": 18.43,
+        "chi2": 13.04,
+        "sigma": 0.15,
+        "mismatch": false,
+        "measured_covered": false,
+        "mean_flow_fraction": 0.3702,
+        "mean_flow_slope": 0.0804,
+        "ramp_weight": 0.4881
+      },
+      "huang_default_forecast": {
+        "median": 0.8461,
+        "q05": 0.7232,
+        "q95": 1.014,
+        "log_width": 0.338,
+        "sigma": 0.15,
+        "ess": 15.41,
+        "chi2": 19.47,
+        "mismatch": true,
+        "measured_covered": false
+      },
+      "huang_all_five_forecast": {
+        "median": 0.9802,
+        "q05": 0.04737,
+        "q95": 1.925,
+        "log_width": 3.705,
+        "sigma": 0.4571,
+        "ess": 307.3,
+        "chi2": 1.761,
+        "mismatch": false,
+        "measured_covered": true,
+        "mean_flow_fraction": 0.3105,
+        "mean_flow_slope": 0.08889,
+        "ramp_weight": 0.5203
+      }
+    }
   },
   "cases": [
     {
@@ -85,8 +257,8 @@
           "sigma": 0.15,
           "plan_sigma": 0.15,
           "ess": 7.947,
-          "chi2": 13.42,
-          "chi2_threshold": 40.79,
+          "chi2": 1.716,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "300x90",
           "n_scenarios": 27000,
@@ -94,12 +266,13 @@
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
             "Posterior weight piles up at the upper edge of the T_exp range (78% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
             "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Only ~8 effective physics scenarios remain; results are coarse."
+            "Only ~8 effective physics scenarios remain; results are coarse.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 0.298,
+          "runtime_s": 0.283,
           "units": "mg/L",
           "measured_covered": true
         },
@@ -111,20 +284,21 @@
           "sigma": 0.15,
           "plan_sigma": 0.15,
           "ess": 43.42,
-          "chi2": 13.07,
-          "chi2_threshold": 40.79,
+          "chi2": 1.788,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "900x270",
           "n_scenarios": 243000,
           "warnings": [
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
             "Posterior weight piles up at the upper edge of the T_exp range (84% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased."
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 1.12,
+          "runtime_s": 0.316,
           "units": "mg/L",
           "measured_covered": true
         },
@@ -136,65 +310,74 @@
           "sigma": 0.1536,
           "plan_sigma": 0.1536,
           "ess": 8.968,
-          "chi2": 12.8,
-          "chi2_threshold": 40.79,
+          "chi2": 1.716,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "300x90",
           "n_scenarios": 27000,
           "warnings": [
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
-            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.153597.",
+            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.153597. A high noise estimate can also mean the model fits the data badly, not only that the lab is noisy. It does not remove the MODEL MISMATCH check.",
             "Posterior weight piles up at the upper edge of the T_exp range (77% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
             "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Only ~9 effective physics scenarios remain; results are coarse."
+            "Only ~9 effective physics scenarios remain; results are coarse.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 0.113,
+          "runtime_s": 0.0491,
           "units": "mg/L",
           "measured_covered": true
         },
         "custom_wall_only": {
-          "median": 2.404,
-          "q05": 2.289,
-          "q95": 2.884,
-          "log_width": 0.2311,
+          "median": 2.551,
+          "q05": 2.24,
+          "q95": 2.944,
+          "log_width": 0.2733,
           "sigma": 0.15,
           "plan_sigma": 0.15,
-          "ess": 10.86,
-          "chi2": 15.26,
-          "chi2_threshold": 40.79,
+          "ess": 13.02,
+          "chi2": 1.972,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "300x90",
           "n_scenarios": 27000,
           "warnings": [
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
-            "Posterior weight piles up at the upper edge of the T_exp range (61% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Posterior weight piles up at the upper edge of the C_exp range (98% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Only ~11 effective physics scenarios remain; results are coarse."
+            "Posterior weight piles up at the upper edge of the T_exp range (78% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Only ~13 effective physics scenarios remain; results are coarse.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 0.291,
+          "runtime_s": 0.0538,
           "units": "mg/L",
           "wall_posterior": {
             "entered_wall_cm": 0.239,
+            "option_span": [
+              0.8,
+              1.25
+            ],
             "option_range_cm": [
-              0.05975,
-              0.717
+              0.1912,
+              0.29875
             ],
+            "draw_min_cm": 0.1913,
+            "draw_max_cm": 0.2985,
+            "draw_all_inside_measured_range": true,
             "posterior_wall_q05_q25_q50_q75_q95_cm": [
-              0.1957,
-              0.2122,
-              0.3893,
-              0.4939,
-              0.7018
+              0.2055,
+              0.2276,
+              0.2366,
+              0.2648,
+              0.2914
             ],
-            "posterior_mass_below_measured_range": 0.001143,
-            "posterior_mass_above_measured_range": 0.5755,
-            "posterior_mass_outside_measured_range": 0.5767,
+            "posterior_mass_below_measured_range": 0.0,
+            "posterior_mass_above_measured_range": 0.0,
+            "posterior_mass_outside_measured_range": 0.0,
             "measured_lab_pipe_wall_range_cm": [
               0.16,
               0.337
@@ -204,57 +387,60 @@
           "measured_covered": true
         },
         "custom_all_five": {
-          "median": 2.56,
-          "q05": 2.227,
-          "q95": 2.799,
-          "log_width": 0.2286,
+          "median": 2.54,
+          "q05": 2.18,
+          "q95": 2.817,
+          "log_width": 0.2563,
           "sigma": 0.15,
           "plan_sigma": 0.15,
-          "ess": 18.43,
-          "chi2": 13.04,
-          "chi2_threshold": 40.79,
+          "ess": 39.76,
+          "chi2": 1.632,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "900x270",
           "n_scenarios": 243000,
           "warnings": [
+            "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
-            "Posterior weight piles up at the upper edge of the T_exp range (73% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+            "Posterior weight piles up at the upper edge of the T_exp range (84% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
             "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Only ~18 effective physics scenarios remain; results are coarse."
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
-          "structures": {
-            "stagnant gaps (default)": 0.1328,
-            "full-gap flowing use": 0.1949,
-            "partial flowing use (fraction of each gap)": 0.1843,
-            "steady rising flow ramp (start fraction and slope per gap)": 0.4881
-          },
-          "mean_flow_fraction": 0.3702,
-          "mean_flow_slope": 0.0804,
-          "runtime_s": 1.5,
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 1.73,
           "units": "mg/L",
           "wall_posterior": {
             "entered_wall_cm": 0.239,
+            "option_span": [
+              0.8,
+              1.25
+            ],
             "option_range_cm": [
-              0.05975,
-              0.717
+              0.1912,
+              0.29875
             ],
+            "draw_min_cm": 0.1914,
+            "draw_max_cm": 0.2984,
+            "draw_all_inside_measured_range": true,
             "posterior_wall_q05_q25_q50_q75_q95_cm": [
-              0.2118,
-              0.2531,
-              0.3917,
-              0.5614,
-              0.6755
+              0.2036,
+              0.2158,
+              0.2444,
+              0.2696,
+              0.295
             ],
-            "posterior_mass_below_measured_range": 0.002153,
-            "posterior_mass_above_measured_range": 0.5521,
-            "posterior_mass_outside_measured_range": 0.5542,
+            "posterior_mass_below_measured_range": 0.0,
+            "posterior_mass_above_measured_range": 0.0,
+            "posterior_mass_outside_measured_range": 0.0,
             "measured_lab_pipe_wall_range_cm": [
               0.16,
               0.337
             ],
             "note": "Wall thickness is not printed by the app result; this is the posterior over the same physics draws."
           },
-          "measured_covered": false
+          "measured_covered": true
         }
       },
       "native_epa_mode": {
@@ -266,16 +452,18 @@
           "sigma": 0.15,
           "plan_sigma": 0.15,
           "ess": 82.68,
-          "chi2": 0.6724,
-          "chi2_threshold": 18.47,
+          "chi2": 0.5744,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "300x90",
           "n_scenarios": 27000,
-          "warnings": [],
+          "warnings": [
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+          ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 0.684,
+          "runtime_s": 0.363,
           "units": "mg/L",
           "holdout": {
             "coverage90": 1.0,
@@ -293,8 +481,8 @@
           "sigma": 0.15,
           "plan_sigma": 0.15,
           "ess": 285.1,
-          "chi2": 0.6452,
-          "chi2_threshold": 18.47,
+          "chi2": 0.6284,
+          "chi2_threshold": 2.558,
           "mismatch": false,
           "ensemble": "900x270",
           "warnings": [],
@@ -352,56 +540,112 @@
           "sigma": 0.15,
           "plan_sigma": 0.15,
           "ess": 15.41,
-          "chi2": 19.47,
-          "chi2_threshold": 18.47,
+          "chi2": 3.835,
+          "chi2_threshold": 2.558,
           "mismatch": true,
           "ensemble": "300x90",
           "n_scenarios": 27000,
           "warnings": [
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
-            "MODEL MISMATCH: no modelled history reproduces the observations (best chi-square 19.5 > 99.9% threshold 18.5). Predictions are not reliable.",
+            "Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable.",
             "Posterior weight piles up at the lower edge of the D range (52% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
             "Posterior weight piles up at the lower edge of the T_exp range (68% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
-            "Only ~15 effective physics scenarios remain; results are coarse."
+            "Only ~15 effective physics scenarios remain; results are coarse.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
           "structures": null,
           "mean_flow_fraction": null,
           "mean_flow_slope": null,
-          "runtime_s": 0.264,
+          "runtime_s": 0.331,
+          "units": "ug/L",
+          "measured_covered": false
+        },
+        "custom_adaptive_only": {
+          "median": 1.095,
+          "q05": 0.68,
+          "q95": 1.966,
+          "log_width": 1.062,
+          "sigma": 0.4295,
+          "plan_sigma": 0.4295,
+          "ess": 115.9,
+          "chi2": 3.835,
+          "chi2_threshold": 2.558,
+          "mismatch": true,
+          "ensemble": "300x90",
+          "n_scenarios": 27000,
+          "warnings": [
+            "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.429527. A high noise estimate can also mean the model fits the data badly, not only that the lab is noisy. It does not remove the MODEL MISMATCH check.",
+            "Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+          ],
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.0256,
           "units": "ug/L",
           "measured_covered": false
         },
         "custom_all_five": {
-          "median": 0.9802,
-          "q05": 0.04737,
-          "q95": 1.925,
-          "log_width": 3.705,
-          "sigma": 0.4571,
-          "plan_sigma": 0.4571,
-          "ess": 307.3,
-          "chi2": 1.761,
-          "chi2_threshold": 18.47,
-          "mismatch": false,
+          "median": 1.048,
+          "q05": 0.6646,
+          "q95": 1.89,
+          "log_width": 1.045,
+          "sigma": 0.4098,
+          "plan_sigma": 0.4098,
+          "ess": 294.9,
+          "chi2": 3.846,
+          "chi2_threshold": 2.558,
+          "mismatch": true,
           "ensemble": "900x270",
           "n_scenarios": 243000,
           "warnings": [
+            "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply).",
             "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
-            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.457062."
+            "Noise level estimated from the residuals: sigma raised from 0.15 to 0.409776. A high noise estimate can also mean the model fits the data badly, not only that the lab is noisy. It does not remove the MODEL MISMATCH check.",
+            "Model mismatch: the measurement on day 3 is further from every modelled history than the model allows. Predictions are not reliable.",
+            "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
           ],
-          "structures": {
-            "stagnant gaps (default)": 0.1576,
-            "full-gap flowing use": 0.1545,
-            "partial flowing use (fraction of each gap)": 0.1676,
-            "steady rising flow ramp (start fraction and slope per gap)": 0.5203
-          },
-          "mean_flow_fraction": 0.3105,
-          "mean_flow_slope": 0.08889,
-          "runtime_s": 1.01,
+          "structures": null,
+          "mean_flow_fraction": null,
+          "mean_flow_slope": null,
+          "runtime_s": 0.864,
           "units": "ug/L",
-          "measured_covered": true
+          "wall_posterior": {
+            "entered_wall_cm": 0.3,
+            "option_span": [
+              0.8,
+              1.25
+            ],
+            "option_range_cm": [
+              0.24,
+              0.375
+            ],
+            "draw_min_cm": 0.2403,
+            "draw_max_cm": 0.3746,
+            "draw_all_inside_measured_range": false,
+            "posterior_wall_q05_q25_q50_q75_q95_cm": [
+              0.2502,
+              0.2725,
+              0.3022,
+              0.3389,
+              0.3676
+            ],
+            "posterior_mass_below_measured_range": 0.0,
+            "posterior_mass_above_measured_range": 0.2646,
+            "posterior_mass_outside_measured_range": 0.2646,
+            "measured_lab_pipe_wall_range_cm": [
+              0.16,
+              0.337
+            ],
+            "note": "Wall thickness is not printed by the app result; this is the posterior over the same physics draws."
+          },
+          "measured_covered": false
         }
       }
     }
   ],
-  "runtime_s": 6.79
+  "runtime_s": 13.3,
+  "test_result": ".venv/bin/python -m pytest -q -> 650 passed, 2 xfailed, 1 warning (268.19 s)",
+  "js_check": "node --check web/js/*.js -> passed (31 files: a11y.js, app.js, backup.js, cases_all.js, cases_import.js, cases_run.js, check_copy.js, cinema.js, colormap.js, data_problems.js, display_options.js, example_data.js, field_file.js, first_run.js, glossary.js, history_filter.js, landing.js, last_run.js, limits.js, methods_note.js, pipe3d.js, report_file.js, result_chart.js, result_help.js, run_compare.js, run_status.js, sample_case.js, selfcheck.js, setup_store.js, wait_check.js, whats_new.js)"
 }

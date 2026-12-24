@@ -7,8 +7,9 @@ uncertain" (`custom_analyze(..., wall_uncertain=True)`):
 
   fixed_nominal : the app's default ensemble, one model structure (held exposure, outer-wall sink), wall at
                   the nominal value (x1.0), wall_factor_range=None
-  uncertain_wall: the same ensemble with the wall drawn log-uniformly over 0.25-3.0 x nominal
-                  (build_ensemble(..., wall_factor_range=WALL_SPAN))
+  uncertain_wall: the same ensemble with the wall drawn log-uniformly over the app's current clamp
+                  0.8-1.25 x nominal (build_ensemble(..., wall_factor_range=WALL_UNCERTAINTY_SPAN));
+                  the earlier run used 0.25-3.0 x nominal
 
 Method follows scripts/continuous_wall.py: same hidden truths and data (seed 20261214, 30 truths per wall
 factor; wall scaled to 0.35, 0.5 or 2.5 x the measured wall, outside the fixed members, plus 1.0 as a
@@ -35,17 +36,17 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.inference.ensemble import WALL_SPAN, Prior, build_ensemble, update, weighted_quantiles  # noqa: E402
+from src.inference.ensemble import WALL_UNCERTAINTY_SPAN, Prior, build_ensemble, update, weighted_quantiles  # noqa: E402
 from src.optimization.design import baseline_uniform  # noqa: E402
 from src.physics.pipe_wall import PipeGeometry  # noqa: E402
 from src.validation import benchmark as bm  # noqa: E402
 
 SEED, N_TRUTHS = 20261214, 30
 WALL_FACTORS = (0.35, 0.5, 1.0, 2.5)  # relative to the measured wall; 1.0 is the control (nominal wall)
-LO, HI = WALL_SPAN
+LO, HI = WALL_UNCERTAINTY_SPAN
 N_PHYS, N_CONC = 300, 90  # the app's custom-mode ensemble size
 TAG = f"{LO:.2f}-{HI:.2f}"
-ENSEMBLES = (("fixed_nominal", None), ("uncertain_wall", WALL_SPAN))
+ENSEMBLES = (("fixed_nominal", None), ("uncertain_wall", WALL_UNCERTAINTY_SPAN))
 
 
 def run(args):
@@ -75,8 +76,6 @@ def run(args):
         q05, q50, q95 = (float(x) for x in weighted_quantiles(ens.wall_factor, wp, (0.05, 0.5, 0.95)))
         rows.append(dict(truth=k, wall=wall, ensemble=name, regime="in_prior",
                          mismatch_flag=d.mismatch,
-                         range_flag=any("edge of the" in ww for ww in d.warnings),
-                         any_flag=bool(d.mismatch or any("edge of the" in ww for ww in d.warnings)),
                          ess=float(d.ess),
                          wall_q05=q05, wall_q50=q50, wall_q95=q95,
                          wall_covered90=bool(q05 - 1e-12 <= wall <= q95 + 1e-12),
@@ -87,39 +86,85 @@ def run(args):
 
 def main():
     t0 = time.time()
-    jobs = [(w, k) for w in WALL_FACTORS for k in range(N_TRUTHS)]
-    rows = []
-    with ProcessPoolExecutor(max_workers=6) as ex:
-        for r in ex.map(run, jobs, chunksize=2):
-            rows.extend(r)
-    df = pd.DataFrame(rows)
     out = ROOT / "results"
-    df.to_csv(out / f"wall_uncertainty_option_{TAG}_rows.csv", index=False)
+    rows_path = out / f"wall_uncertainty_option_{TAG}_rows.csv"
+    reuse = "--reuse" in sys.argv[1:]
+    if reuse and rows_path.exists():
+        df = pd.read_csv(rows_path)
+        prev = json.loads((out / f"wall_uncertainty_option_{TAG}.json").read_text()) if (out /
+                f"wall_uncertainty_option_{TAG}.json").exists() else {}
+        rt = float(prev.get("runtime_s", 0.0))
+        df = df.drop(columns=[c for c in ("range_flag", "any_flag") if c in df.columns])
+    else:
+        jobs = [(w, k) for w in WALL_FACTORS for k in range(N_TRUTHS)]
+        rows = []
+        with ProcessPoolExecutor(max_workers=6) as ex:
+            for r in ex.map(run, jobs, chunksize=2):
+                rows.extend(r)
+        df = pd.DataFrame(rows)
+        rt = time.time() - t0
+    df.to_csv(rows_path, index=False)
     agg = df.groupby(["wall", "ensemble"]).agg(
         n=("truth", "size"), coverage90=("covered90", "mean"), mean_width90_log=("width90_log", "mean"),
-        mean_abs_err_log_qoi=("abs_err_log_qoi", "mean"), any_flag=("any_flag", "mean"),
+        mean_abs_err_log_qoi=("abs_err_log_qoi", "mean"),
         mismatch_flag=("mismatch_flag", "mean"), mean_ess=("ess", "mean")).reset_index()
     rec = df.groupby(["wall", "ensemble"]).agg(
         n=("truth", "size"), wall_covered90=("wall_covered90", "mean"),
         mean_wall_q05=("wall_q05", "mean"), median_wall_q50=("wall_q50", "median"),
         mean_wall_q95=("wall_q95", "mean"), mean_wall_abs_err_log=("wall_abs_err_log", "mean")).reset_index()
-    rt = time.time() - t0
+    base = agg[agg.ensemble == "fixed_nominal"].set_index("wall")
+    unc = agg[agg.ensemble == "uncertain_wall"].set_index("wall")
+    gain_rows = []
+    for w, label, gain in (
+            (1.0, "Nominal control, x1.0 (inside clamp)", "Nothing: baseline kept"),
+            (0.5, "Half wall, x0.5 (outside clamp)", "Nothing: within noise"),
+            (0.35, "Third wall, x0.35 (outside clamp)", "Nothing"),
+            (2.5, "Thick wall, x2.5 (outside clamp)", "Nothing: slightly worse")):
+        b, u = base.loc[w], unc.loc[w]
+        delta = int(round((u.coverage90 - b.coverage90) * N_TRUTHS))
+        cov = f"{b.coverage90:.3f} -> {u.coverage90:.3f}"
+        if delta:
+            cov += f" ({delta:+d} truth{'s' if abs(delta) != 1 else ''} of 30)"
+        gain_rows.append(dict(case=label, coverage=cov, real_gain=gain,
+                              width_fixed=float(b.mean_width90_log), width_uncertain=float(u.mean_width90_log),
+                              abs_err_fixed=float(b.mean_abs_err_log_qoi),
+                              abs_err_uncertain=float(u.mean_abs_err_log_qoi)))
+    gain_rows.extend([
+        dict(case="Small wall error inside 0.8-1.25x but not x1.0", coverage="Not tested separately",
+             real_gain="No measured gain; only possible small help"),
+        dict(case="Thicker-wall all-options matrix row, true x1.62 (0.5 cm)",
+             coverage="All options 0.92 vs 0.88 for flow-ramp + large",
+             real_gain="Nothing from the wall option: true wall is outside the clamp; all options also adds "
+                       "adaptive sigma")])
     (out / f"wall_uncertainty_option_{TAG}.json").write_text(json.dumps(
         dict(aggregate=agg.to_dict(orient="records"), wall_recovery=rec.to_dict(orient="records"),
              runtime_s=rt, seed=SEED, n_truths=N_TRUTHS, wall_factors=list(WALL_FACTORS),
-             wall_span=[LO, HI], n_phys=N_PHYS, n_conc=N_CONC, note="single-ensemble app option; NOT the structural mixture"),
+             wall_span=[LO, HI], n_phys=N_PHYS, n_conc=N_CONC,
+             note="single-ensemble app option; NOT the structural mixture",
+             gain_table=gain_rows,
+             wall_check_report="results/wall_sensitivity_study.md"),
         indent=1, default=float))
-    base = agg[agg.ensemble == "fixed_nominal"].set_index("wall")
-    unc = agg[agg.ensemble == "uncertain_wall"].set_index("wall")
     L = ["# The app's uncertain-wall option: simulated coverage and wall-thickness recovery (L17 follow-up)", "",
          f"Generated by `scripts/wall_uncertainty_option.py` (seed {SEED}, {N_TRUTHS} truths per wall thickness, "
          f"runtime {rt:.0f} s). **All truths simulated [SYN].**", "",
          "## What this is and is not", "",
          "- **This is the single-ensemble option** offered in Custom investigation by the checkbox \"My wall "
          "thickness is uncertain\" (`custom_analyze(..., wall_uncertain=True)`): one model structure (held "
-         "exposure, outer-wall sink) with the wall drawn log-uniformly from 0.25 to 3 times the entered wall "
-         "(`build_ensemble(..., wall_factor_range=WALL_SPAN)`), compared with the same ensemble at the fixed "
+         "exposure, outer-wall sink) with the wall drawn log-uniformly from 0.8 to 1.25 times the entered wall "
+         "(`build_ensemble(..., wall_factor_range=WALL_UNCERTAINTY_SPAN)`), compared with the same ensemble at the fixed "
          "nominal wall (the app default, option off).",
+         "- **Change from the earlier run:** the earlier study used 0.25 to 3 times the entered wall. This run "
+         "uses the app's current 0.8-1.25x clamp. The `fixed_nominal` rows use the same seeds and are unchanged. "
+         "True walls 0.35, 0.5 and 2.5 lie outside the new clamp, so the option cannot reach them; this is the "
+         "expected result of keeping the draw close to the entered wall.",
+         "- **What changed vs the earlier 0.25-3x run (same seeds):** at wall x0.5 forecast coverage fell from "
+         "1.000 to 0.533 and mean log width from 0.630 to 0.358; at x0.35 coverage fell from 0.933 to 0.400 "
+         "(width 0.538 to 0.318); at x1.0 coverage went 0.933 to 0.900 (width 0.540 to 0.361); at x2.5 coverage "
+         "stayed 0.867 (width 0.536 to 0.371). Mismatch flags now equal the fixed-nominal baseline (0.267, 0.133, "
+         "0, 0). Wall recovery changed from wide intervals (at x0.5, q05/q50/q95 0.315/0.614/2.009) to a tight "
+         "interval near the entered wall (at x0.5, 0.822/1.005/1.224; at x1.0, 0.819/0.993/1.220); true walls "
+         "outside 0.8-1.25 are not covered. The earlier wide-range gains came from intervals that could reach "
+         "walls far from the entered value and are gone by design.",
          "- **This is NOT the structural mixture result.** `results/continuous_wall_0.25-3.00.md` measured the "
          "7-structure default mixture against an 8-structure mixture with one continuous-wall member "
          "(`CONTINUOUS_WALL_STRUCTURES`). Those numbers (for example coverage 0.67 -> 0.90 at wall x0.5) "
@@ -139,16 +184,32 @@ def main():
                        "delta_coverage": unc.coverage90 - base.coverage90,
                        "width_fixed": base.mean_width90_log, "width_uncertain": unc.mean_width90_log,
                        "abs_err_fixed": base.mean_abs_err_log_qoi, "abs_err_uncertain": unc.mean_abs_err_log_qoi,
-                       "flag_fixed": base.any_flag, "flag_uncertain": unc.any_flag}).round(3).to_markdown(), "",
+                       "mismatch_fixed": base.mismatch_flag, "mismatch_uncertain": unc.mismatch_flag}).round(3).to_markdown(), "",
          "## Wall-thickness recovery (posterior over the wall factor)", "",
          "Weighted 5th / 50th / 95th percentiles of the wall factor (relative to the entered wall) under the "
          "posterior; `wall_covered90` is the fraction of truths whose true wall factor lies inside that 90% "
          "interval. For `fixed_nominal` the wall is treated as known, so the interval is the single value 1.0 "
          "and it contains the true wall only in the x1.0 control. For `uncertain_wall` the prior spans "
-         f"{LO:g}-{HI:g}; a posterior that stays near the prior means the data did not pin the wall down.", "",
+         f"{LO:g}-{HI:g}; a posterior that stays near the prior means the data did not pin the wall down. "
+         "True walls outside that span (0.35, 0.5 and 2.5 here) cannot be covered by this option.", "",
          rec.round(3).to_markdown(index=False), "",
          "**How to read:** the option changes only the wall thickness in one structure; it adds no structure "
-         "mixture, no batch exposure and no flowing use. All numbers are simulated, not field or lab evidence.", ""]
+         "mixture, no batch exposure and no flowing use. All numbers are simulated, not field or lab evidence.", "",
+         "## Measured gain under the clamp (all rows simulated [SYN])", "",
+         "No tested case gets a real gain from `wall_uncertain` under the 0.8-1.25x clamp. A real gain here "
+         "means more than one extra covered truth in 30.", "",
+         "| Case (true wall vs entered wall) | 90% coverage, fixed -> `wall_uncertain` | Real gain? |",
+         "|---|---|---|",
+         *[f"| {r['case']} | {r['coverage']} | {r['real_gain']} |" for r in gain_rows], "",
+         "Under this clamp the wall option gives no measured gain in any tested case. The data barely narrow "
+         "the wall, so the option stays near the fixed-wall baseline and cannot reach wrong walls outside the clamp.", "",
+         "## Wall check", "",
+         "The old wall-interval-position warning was removed. When the wall option is on, the app runs three "
+         "quick fixed-wall forecasts (wall at 0.8x, 1.0x and 1.25x the entered wall) and shows one line in "
+         "step 3 Diagnostics and one field in the export with the three answers and their spread as a percent "
+         "of the entered answer. There is no cut-off, no warning and no banner. Spread by wall, real lab cases, "
+         "cost and the exact line words are in `results/wall_sensitivity_study.md` (120 simulated wall-study "
+         "rows plus both real lab cases).", ""]
     (out / f"wall_uncertainty_option_{TAG}.md").write_text("\n".join(L) + "\n")
     print(agg.round(3).to_string())
     print(rec.round(3).to_string())

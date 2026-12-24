@@ -138,7 +138,7 @@ def test_model_mismatch_flagged(ens):
     obs = [(StagnationTest(0, 3), 1.0, DL), (StagnationTest(30, 0.25), 5000.0, DL)]
     d = update(ens, obs, SIGMA)
     assert d.mismatch
-    assert any("MISMATCH" in w for w in d.warnings)
+    assert any("Model mismatch" in w for w in d.warnings)
 
 
 def test_sigma_must_be_positive(ens):

@@ -1,0 +1,845 @@
+{
+  "base": "http://127.0.0.1:8021",
+  "saved_file": "lab-a-to-lab-b-custom-case.json",
+  "widths": {
+    "390": {
+      "screenshot": "/workspace/chats/3e93332fb9d982d05d4f2a18/screenshots/case_reopen_390.png",
+      "header_problems": [],
+      "header_after": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "top": {
+          "left": 0,
+          "top": 0,
+          "right": 390,
+          "bottom": 134,
+          "height": 134
+        },
+        "items": [
+          {
+            "tag": "A",
+            "id": "mark brand",
+            "text": "",
+            "left": 10,
+            "top": 14,
+            "right": 32,
+            "bottom": 36,
+            "w": 22,
+            "h": 22
+          },
+          {
+            "tag": "DIV",
+            "id": "seg",
+            "text": "EPA lab evidence\nField scenari",
+            "left": 10,
+            "top": 85,
+            "right": 380,
+            "bottom": 124,
+            "w": 370,
+            "h": 39
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-tour",
+            "text": "Guided demo",
+            "left": 83,
+            "top": 9,
+            "right": 190,
+            "bottom": 41,
+            "w": 107,
+            "h": 32
+          },
+          {
+            "tag": "A",
+            "id": "btn-selfcheck",
+            "text": "Check this copy",
+            "left": 196,
+            "top": 9,
+            "right": 302,
+            "bottom": 41,
+            "w": 106,
+            "h": 32
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-save-case",
+            "text": "Save case",
+            "left": 308,
+            "top": 9,
+            "right": 380,
+            "bottom": 41,
+            "w": 72,
+            "h": 32
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-open-case",
+            "text": "Open case",
+            "left": 10,
+            "top": 47,
+            "right": 86,
+            "bottom": 79,
+            "w": 76,
+            "h": 32
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-export",
+            "text": "Export plan",
+            "left": 300,
+            "top": 47,
+            "right": 380,
+            "bottom": 79,
+            "w": 80,
+            "h": 32
+          }
+        ],
+        "buttons": [
+          {
+            "id": "btn-tour",
+            "left": 83,
+            "top": 9,
+            "right": 190,
+            "bottom": 41,
+            "w": 107,
+            "h": 32
+          },
+          {
+            "id": "btn-selfcheck",
+            "left": 196,
+            "top": 9,
+            "right": 302,
+            "bottom": 41,
+            "w": 106,
+            "h": 32
+          },
+          {
+            "id": "btn-save-case",
+            "left": 308,
+            "top": 9,
+            "right": 380,
+            "bottom": 41,
+            "w": 72,
+            "h": 32
+          },
+          {
+            "id": "btn-open-case",
+            "left": 10,
+            "top": 47,
+            "right": 86,
+            "bottom": 79,
+            "w": 76,
+            "h": 32
+          },
+          {
+            "id": "btn-export",
+            "left": 300,
+            "top": 47,
+            "right": 380,
+            "bottom": 79,
+            "w": 80,
+            "h": 32
+          }
+        ],
+        "seg": [
+          {
+            "text": "EPA lab evidence",
+            "left": 54,
+            "top": 89,
+            "right": 170,
+            "bottom": 120,
+            "w": 116,
+            "h": 31
+          },
+          {
+            "text": "Field scenario",
+            "left": 172,
+            "top": 89,
+            "right": 270,
+            "bottom": 120,
+            "w": 98,
+            "h": 31
+          },
+          {
+            "text": "Custom",
+            "left": 272,
+            "top": 89,
+            "right": 336,
+            "bottom": 120,
+            "w": 64,
+            "h": 31
+          }
+        ]
+      },
+      "default_filename": "pipememory-custom-case.json",
+      "suggested_filename": "lab-a-to-lab-b-custom-case.json",
+      "saved_q": {
+        "q05": 1.651,
+        "q25": 2.527,
+        "q50": 3.454,
+        "q75": 4.587,
+        "q95": 6.704
+      },
+      "original": {
+        "q": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "forecast_day": 57,
+        "stagnation_hours": 72,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "57",
+          "waitHours": "72",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": 0.5
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": 0.5
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": 0.5
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65\u20136.70 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 47, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-57 first-draw forecast \u00b7 How long the water stands before you take the sample: 72 hours: 1.65\u20136.70 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "changed": {
+        "q": {
+          "q05": 1.31,
+          "q25": 2.031,
+          "q50": 2.731,
+          "q75": 3.594,
+          "q95": 5.203
+        },
+        "p_exceed": 0.06399,
+        "forecast_day": 45,
+        "stagnation_hours": 24,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 38,
+          "tau": 0.3333333333333333,
+          "reduction": 0.07671,
+          "eig_bits": 0.5068
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "45",
+          "waitHours": "24",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": 0.5
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": 0.5
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": 0.5
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-45 forecast (How long the water stands before you take the sample: 24 hours) 1.31\u20135.20 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 38, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-45 first-draw forecast \u00b7 How long the water stands before you take the sample: 24 hours: 1.31\u20135.20 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "reopened": {
+        "q": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "forecast_day": 57,
+        "stagnation_hours": 72,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "57",
+          "waitHours": "72",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": "0.5"
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": "0.5"
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": "0.5"
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65\u20136.70 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 47, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-57 first-draw forecast \u00b7 How long the water stands before you take the sample: 72 hours: 1.65\u20136.70 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "mismatch": null
+    },
+    "1280": {
+      "screenshot": "/workspace/chats/3e93332fb9d982d05d4f2a18/screenshots/case_reopen_1280.png",
+      "header_problems": [],
+      "header_after": {
+        "viewport": {
+          "w": 1280,
+          "h": 900
+        },
+        "top": {
+          "left": 0,
+          "top": 0,
+          "right": 1280,
+          "bottom": 64,
+          "height": 64
+        },
+        "items": [
+          {
+            "tag": "A",
+            "id": "mark brand",
+            "text": "Pipememory",
+            "left": 24,
+            "top": 16,
+            "right": 159,
+            "bottom": 47,
+            "w": 135,
+            "h": 31
+          },
+          {
+            "tag": "DIV",
+            "id": "seg",
+            "text": "EPA lab evidence\nField scenari",
+            "left": 173,
+            "top": 11,
+            "right": 521,
+            "bottom": 52,
+            "w": 348,
+            "h": 42
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-tour",
+            "text": "Guided demo",
+            "left": 623,
+            "top": 12,
+            "right": 758,
+            "bottom": 51,
+            "w": 135,
+            "h": 40
+          },
+          {
+            "tag": "A",
+            "id": "btn-selfcheck",
+            "text": "Check this copy",
+            "left": 772,
+            "top": 12,
+            "right": 911,
+            "bottom": 51,
+            "w": 139,
+            "h": 40
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-save-case",
+            "text": "Save case",
+            "left": 925,
+            "top": 12,
+            "right": 1026,
+            "bottom": 51,
+            "w": 101,
+            "h": 40
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-open-case",
+            "text": "Open case",
+            "left": 1040,
+            "top": 12,
+            "right": 1142,
+            "bottom": 51,
+            "w": 102,
+            "h": 40
+          },
+          {
+            "tag": "BUTTON",
+            "id": "btn-export",
+            "text": "Export plan",
+            "left": 1156,
+            "top": 12,
+            "right": 1262,
+            "bottom": 51,
+            "w": 106,
+            "h": 40
+          }
+        ],
+        "buttons": [
+          {
+            "id": "btn-tour",
+            "left": 623,
+            "top": 12,
+            "right": 758,
+            "bottom": 51,
+            "w": 135,
+            "h": 40
+          },
+          {
+            "id": "btn-selfcheck",
+            "left": 772,
+            "top": 12,
+            "right": 911,
+            "bottom": 51,
+            "w": 139,
+            "h": 40
+          },
+          {
+            "id": "btn-save-case",
+            "left": 925,
+            "top": 12,
+            "right": 1026,
+            "bottom": 51,
+            "w": 101,
+            "h": 40
+          },
+          {
+            "id": "btn-open-case",
+            "left": 1040,
+            "top": 12,
+            "right": 1142,
+            "bottom": 51,
+            "w": 102,
+            "h": 40
+          },
+          {
+            "id": "btn-export",
+            "left": 1156,
+            "top": 12,
+            "right": 1262,
+            "bottom": 51,
+            "w": 106,
+            "h": 40
+          }
+        ],
+        "seg": [
+          {
+            "text": "EPA lab evidence",
+            "left": 177,
+            "top": 15,
+            "right": 317,
+            "bottom": 48,
+            "w": 140,
+            "h": 34
+          },
+          {
+            "text": "Field scenario",
+            "left": 319,
+            "top": 15,
+            "right": 437,
+            "bottom": 48,
+            "w": 118,
+            "h": 34
+          },
+          {
+            "text": "Custom",
+            "left": 439,
+            "top": 15,
+            "right": 517,
+            "bottom": 48,
+            "w": 78,
+            "h": 34
+          }
+        ]
+      },
+      "default_filename": "pipememory-custom-case.json",
+      "suggested_filename": "lab-a-to-lab-b-custom-case.json",
+      "saved_q": {
+        "q05": 1.651,
+        "q25": 2.527,
+        "q50": 3.454,
+        "q75": 4.587,
+        "q95": 6.704
+      },
+      "original": {
+        "q": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "forecast_day": 57,
+        "stagnation_hours": 72,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "57",
+          "waitHours": "72",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": 0.5
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": 0.5
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": 0.5
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65\u20136.70 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 47, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-57 first-draw forecast \u00b7 How long the water stands before you take the sample: 72 hours: 1.65\u20136.70 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "changed": {
+        "q": {
+          "q05": 1.31,
+          "q25": 2.031,
+          "q50": 2.731,
+          "q75": 3.594,
+          "q95": 5.203
+        },
+        "p_exceed": 0.06399,
+        "forecast_day": 45,
+        "stagnation_hours": 24,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 38,
+          "tau": 0.3333333333333333,
+          "reduction": 0.07671,
+          "eig_bits": 0.5068
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "45",
+          "waitHours": "24",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": 0.5
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": 0.5
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": 0.5
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-45 forecast (How long the water stands before you take the sample: 24 hours) 1.31\u20135.20 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 38, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-45 first-draw forecast \u00b7 How long the water stands before you take the sample: 24 hours: 1.31\u20135.20 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "reopened": {
+        "q": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "forecast_day": 57,
+        "stagnation_hours": 72,
+        "sigma": 0.5326,
+        "adaptive_sigma_used": true,
+        "plan": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "state": {
+          "material": "HDPE",
+          "ra": "1.028",
+          "wall": "0.308",
+          "units": "ug/L",
+          "forecastDay": "57",
+          "waitHours": "72",
+          "budget": "3",
+          "objective": "qoi_var",
+          "threshold": "5",
+          "sigmaEst": true,
+          "wallUnc": false,
+          "largeEns": false,
+          "flowUnc": false,
+          "flowRamp": false,
+          "flushLogOk": true,
+          "rows": [
+            {
+              "t_start": "0",
+              "hours": "72",
+              "sampled": true,
+              "result": "12.5",
+              "dl": "0.5"
+            },
+            {
+              "t_start": "4",
+              "hours": "24",
+              "sampled": true,
+              "result": "6",
+              "dl": "0.5"
+            },
+            {
+              "t_start": "6",
+              "hours": "24",
+              "sampled": false,
+              "result": "",
+              "dl": ""
+            },
+            {
+              "t_start": "8",
+              "hours": "72",
+              "sampled": true,
+              "result": "9",
+              "dl": "0.5"
+            }
+          ]
+        },
+        "glance": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65\u20136.70 \u00b5g/L (90% interval, simulated) \u00b7 next test: flush on day 47, 8 h stagnation. Why this test \u2193",
+        "status": "Analysed 4 flushes (3 with lab results), entered in \u00b5g/L and analysed in \u00b5g/L. Lab noise scale estimated from your results (sigma used = 0.5326 for the forecast and the plan). Day-57 first-draw forecast \u00b7 How long the water stands before you take the sample: 72 hours: 1.65\u20136.70 \u00b5g/L (90% interval, simulated). 2 warnings in step 3.",
+        "case_note": {
+          "hidden": true,
+          "text": ""
+        }
+      },
+      "mismatch": {
+        "hidden": false,
+        "text": "Made with build other99; opened with build 7cdb84d.",
+        "visible": true,
+        "q": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "note_rect": {
+          "left": 784,
+          "top": 181,
+          "right": 1236,
+          "bottom": 229,
+          "height": 48
+        },
+        "line_height": "21.7px",
+        "scrollHeight": 46
+      }
+    }
+  },
+  "saved_bytes": 4566,
+  "refusal_live": {
+    "note": "Field inputs.inner_radius_cm must be from 0.3 to 3 cm; got 9.",
+    "hidden": false,
+    "classes": "callout case-note warn",
+    "res": null,
+    "obs": 0,
+    "ra": "",
+    "mode": "custom",
+    "visible": false
+  }
+}

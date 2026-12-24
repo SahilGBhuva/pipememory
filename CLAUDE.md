@@ -525,15 +525,17 @@ Also:
 - Implemented: physics, inference, optimizer, baselines, EPA retrospective validation, synthetic benchmark v2,
   the independent Huang 2018 cross-lab check, the FastAPI service (`app.py`, `webapp/`), the static front end
   (`web/`), tests, README and the full submission package.
-- **317 tests pass, plus 2 strict xfails** documenting limitations (`.venv/bin/python -m pytest -q`, run 2026-12-20).
+- **The full test suite passes** (`.venv/bin/python -m pytest -q`), with expected failures (xfailed) documenting limitations; see `CHANGELOG.md` for the current count.
 - Continuous wall thickness (L17) added 2026-12-14: `build_ensemble(..., wall_factor_range=...)` draws the wall as a
   fourth LHS dimension; `CONTINUOUS_WALL_STRUCTURES` adds a log-uniform 0.25–3.0 × nominal member. Measured:
   coverage at wall ×0.5 0.67 → 0.90 (`results/continuous_wall_0.25-3.00.md`). Opt-in; the default set is unchanged.
-- Uncertain-wall option in the app (2026-12-19): single-ensemble opt-in in Custom investigation. Same method as
-  L17 (seed 20261214, 30 truths per wall, n_phys=300): forecast 90% coverage off → on at wall ×0.5 0.50 → 1.00,
-  ×0.35 0.40 → 0.93, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.93; intervals 1.5–1.8× wider. The wall itself is not
-  recovered (90% wall interval at ×0.5 averages 0.32–2.01). Not the structural mixture result.
-  `results/wall_uncertainty_option_0.25-3.00.md`.
+- Uncertain-wall option in the app (rerun 2026-12-20 with the 0.8–1.25× clamp): single-ensemble opt-in in
+  Custom investigation. Same method as L17 (seed 20261214, 30 truths per wall, n_phys=300): forecast 90% coverage
+  off → on at wall ×0.5 0.50 → 0.53, ×0.35 0.40 → 0.40, ×2.5 0.90 → 0.87, control ×1.0 0.90 → 0.90; intervals
+  essentially unchanged. The wall posterior stays near the entered wall (90% interval at ×1.0 averages 0.82–1.22,
+  median 0.99); true walls far outside the clamp are not covered. The older 0.25–3× run gave 0.50 → 1.00 at ×0.5
+  and 0.40 → 0.93 at ×0.35, but drew walls far outside the entered value. Not the structural mixture result.
+  `results/wall_uncertainty_option_0.80-1.25.md`.
 - L19 decomposition (2026-12-19): one mismatch change at a time, default ensemble, 100 truths per scenario:
   90% coverage well specified 0.88, batch 0.86, thicker wall 0.83, sealed outer 0.80, 2× noise 0.63, flowing use
   0.27, all five 0.37. The 7-structure mixture gives 0.90 control, 0.88 flowing and 0.60 all five, but not the

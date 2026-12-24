@@ -1,0 +1,681 @@
+{
+  "generated_by": "scripts/stagnant_flow_check.py",
+  "seed": 20261212,
+  "real_lab": [
+    {
+      "name": "epa_fig2b",
+      "evidence": "REAL-LAB",
+      "protocol": "back-to-back soak, no idle gap",
+      "target_ug_L": 2803.6,
+      "target_label": "2.8036 mg/L",
+      "unit": "mg/L",
+      "before_flow_ramp_only": {
+        "q05": 2173.1153,
+        "q50": 2667.8664,
+        "q95": 2855.9753,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.228,
+          "full-gap flowing use": 0.0543,
+          "partial flowing use (fraction of each gap)": 0.1078,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.6099
+        },
+        "mean_flow_fraction": 0.2775
+      },
+      "before": {
+        "q05": 2162.7066,
+        "q50": 2539.3629,
+        "q95": 2814.2296,
+        "mismatch": false,
+        "sigma": 0.151,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1477,
+          "full-gap flowing use": 0.146,
+          "partial flowing use (fraction of each gap)": 0.136,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5703
+        },
+        "mean_flow_fraction": 0.3039
+      },
+      "after": {
+        "q05": 2180.0,
+        "q50": 2540.0,
+        "q95": 2817.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 2180.0,
+        "q50": 2540.0,
+        "q95": 2817.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true,
+      "before_covers": true,
+      "after_covers": true
+    },
+    {
+      "name": "huang2018",
+      "evidence": "REAL-LAB",
+      "protocol": "back-to-back soak, no idle gap",
+      "target_ug_L": 0.25,
+      "target_label": "0.25 ug/L",
+      "unit": "ug/L",
+      "before_flow_ramp_only": {
+        "q05": 0.7249,
+        "q50": 0.8078,
+        "q95": 1.0167,
+        "mismatch": true,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.2234,
+          "full-gap flowing use": 0.1567,
+          "partial flowing use (fraction of each gap)": 0.2266,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.3933
+        },
+        "mean_flow_fraction": 0.3384
+      },
+      "before": {
+        "q05": 0.6764,
+        "q50": 1.0653,
+        "q95": 1.8933,
+        "mismatch": true,
+        "sigma": 0.4183,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1602,
+          "full-gap flowing use": 0.1617,
+          "partial flowing use (fraction of each gap)": 0.1675,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5105
+        },
+        "mean_flow_fraction": 0.316
+      },
+      "after": {
+        "q05": 0.6646,
+        "q50": 1.048,
+        "q95": 1.89,
+        "mismatch": true,
+        "sigma": 0.4098,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 0.6646,
+        "q50": 1.048,
+        "q95": 1.89,
+        "mismatch": true,
+        "sigma": 0.4098,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true,
+      "before_covers": false,
+      "after_covers": false
+    }
+  ],
+  "pure_stagnant_soak": [
+    {
+      "k": 0,
+      "values": [
+        1841.29,
+        844.55,
+        492.77,
+        329.99,
+        240.48,
+        185.29
+      ],
+      "falling": true,
+      "flow_uncertain": {
+        "q05": 127.5507,
+        "q50": 151.3907,
+        "q95": 177.0911,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.307,
+          "full-gap flowing use": 0.3546,
+          "partial flowing use (fraction of each gap)": 0.3384
+        },
+        "mean_flow_fraction": 0.5477
+      },
+      "flow_ramp": {
+        "q05": 129.3855,
+        "q50": 148.1256,
+        "q95": 176.0824,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.158,
+          "full-gap flowing use": 0.1699,
+          "partial flowing use (fraction of each gap)": 0.1623,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5098
+        },
+        "mean_flow_fraction": 0.3322
+      },
+      "all_five": {
+        "q05": 127.3628,
+        "q50": 149.3054,
+        "q95": 177.9254,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1685,
+          "full-gap flowing use": 0.1612,
+          "partial flowing use (fraction of each gap)": 0.168,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5023
+        },
+        "mean_flow_fraction": 0.3066
+      },
+      "after": {
+        "q05": 128.6,
+        "q50": 150.6,
+        "q95": 178.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 128.6,
+        "q50": 150.6,
+        "q95": 178.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true
+    },
+    {
+      "k": 1,
+      "values": [
+        10365.72,
+        7524.16,
+        5892.9,
+        4818.21,
+        4050.59,
+        3471.66
+      ],
+      "falling": true,
+      "flow_uncertain": {
+        "q05": 2440.3887,
+        "q50": 2765.25,
+        "q95": 3227.767,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.3537,
+          "full-gap flowing use": 0.3162,
+          "partial flowing use (fraction of each gap)": 0.33
+        },
+        "mean_flow_fraction": 0.4788
+      },
+      "flow_ramp": {
+        "q05": 2418.1174,
+        "q50": 2826.0017,
+        "q95": 3098.5126,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.2315,
+          "full-gap flowing use": 0.1499,
+          "partial flowing use (fraction of each gap)": 0.1558,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.4628
+        },
+        "mean_flow_fraction": 0.3197
+      },
+      "all_five": {
+        "q05": 2457.7546,
+        "q50": 2820.4391,
+        "q95": 3207.4816,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1212,
+          "full-gap flowing use": 0.1384,
+          "partial flowing use (fraction of each gap)": 0.1394,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.601
+        },
+        "mean_flow_fraction": 0.3139
+      },
+      "after": {
+        "q05": 2451.0,
+        "q50": 2830.0,
+        "q95": 3217.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 2451.0,
+        "q50": 2830.0,
+        "q95": 3217.0,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true
+    },
+    {
+      "k": 2,
+      "values": [
+        51.09,
+        25.73,
+        15.8,
+        10.85,
+        8.0,
+        6.19
+      ],
+      "falling": true,
+      "flow_uncertain": {
+        "q05": 4.3607,
+        "q50": 5.105,
+        "q95": 6.185,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.2891,
+          "full-gap flowing use": 0.3182,
+          "partial flowing use (fraction of each gap)": 0.3926
+        },
+        "mean_flow_fraction": 0.5437
+      },
+      "flow_ramp": {
+        "q05": 4.4128,
+        "q50": 5.07,
+        "q95": 6.1343,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1237,
+          "full-gap flowing use": 0.1834,
+          "partial flowing use (fraction of each gap)": 0.1825,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5103
+        },
+        "mean_flow_fraction": 0.3574
+      },
+      "all_five": {
+        "q05": 4.3324,
+        "q50": 5.1371,
+        "q95": 6.106,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1706,
+          "full-gap flowing use": 0.1576,
+          "partial flowing use (fraction of each gap)": 0.1654,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5063
+        },
+        "mean_flow_fraction": 0.3093
+      },
+      "after": {
+        "q05": 4.355,
+        "q50": 5.131,
+        "q95": 6.113,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 4.355,
+        "q50": 5.131,
+        "q95": 6.113,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true
+    },
+    {
+      "k": 3,
+      "values": [
+        148.06,
+        58.0,
+        30.87,
+        19.58,
+        13.79,
+        10.38
+      ],
+      "falling": true,
+      "flow_uncertain": {
+        "q05": 7.3543,
+        "q50": 8.3118,
+        "q95": 9.7411,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.322,
+          "full-gap flowing use": 0.3577,
+          "partial flowing use (fraction of each gap)": 0.3203
+        },
+        "mean_flow_fraction": 0.4791
+      },
+      "flow_ramp": {
+        "q05": 7.3324,
+        "q50": 8.1228,
+        "q95": 9.6847,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.2065,
+          "full-gap flowing use": 0.1314,
+          "partial flowing use (fraction of each gap)": 0.1362,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5258
+        },
+        "mean_flow_fraction": 0.2663
+      },
+      "all_five": {
+        "q05": 7.158,
+        "q50": 8.2557,
+        "q95": 9.637,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.1301,
+          "full-gap flowing use": 0.1764,
+          "partial flowing use (fraction of each gap)": 0.1409,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5526
+        },
+        "mean_flow_fraction": 0.3204
+      },
+      "after": {
+        "q05": 7.114,
+        "q50": 8.308,
+        "q95": 9.763,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 7.114,
+        "q50": 8.308,
+        "q95": 9.763,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true
+    },
+    {
+      "k": 4,
+      "values": [
+        999.75,
+        574.83,
+        384.53,
+        280.03,
+        215.46,
+        172.29
+      ],
+      "falling": true,
+      "flow_uncertain": {
+        "q05": 121.7721,
+        "q50": 142.9452,
+        "q95": 170.5348,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.3454,
+          "full-gap flowing use": 0.3108,
+          "partial flowing use (fraction of each gap)": 0.3438
+        },
+        "mean_flow_fraction": 0.4807
+      },
+      "flow_ramp": {
+        "q05": 121.8265,
+        "q50": 145.6195,
+        "q95": 173.3214,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.129,
+          "full-gap flowing use": 0.1721,
+          "partial flowing use (fraction of each gap)": 0.1743,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.5246
+        },
+        "mean_flow_fraction": 0.3232
+      },
+      "all_five": {
+        "q05": 121.5754,
+        "q50": 144.2989,
+        "q95": 172.254,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_used": true,
+        "structures": {
+          "stagnant gaps (default)": 0.185,
+          "full-gap flowing use": 0.1792,
+          "partial flowing use (fraction of each gap)": 0.171,
+          "steady rising flow ramp (start fraction and slope per gap)": 0.4649
+        },
+        "mean_flow_fraction": 0.3422
+      },
+      "after": {
+        "q05": 121.7,
+        "q50": 144.8,
+        "q95": 171.9,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": true,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": [
+          "STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED. Every test starts as the previous test ends, with no idle gap. A lab soak or bench changeout series looks like this, with water standing still between tests. The flow answer is not supported by this protocol, so the app blocked the flow option and used the stagnant answer instead. Use the stagnant answer, not a flow estimate. The flow switch stays on, but it did not change this result (other selected options still apply)."
+        ]
+      },
+      "after_other_options_no_flow": {
+        "q05": 121.7,
+        "q50": 144.8,
+        "q95": 171.9,
+        "mismatch": false,
+        "sigma": 0.15,
+        "flow_blocked": false,
+        "flow_used": false,
+        "structures": null,
+        "mean_flow_fraction": null,
+        "warnings": []
+      },
+      "after_matches_other_options_no_flow": true
+    }
+  ],
+  "pure_stagnant_ordinary_gaps": {
+    "k": 0,
+    "protocol": "ordinary L19 schedule with idle gaps, L19 noise stream",
+    "has_idle_gap": true,
+    "values": [
+      1864.75,
+      716.31,
+      488.59,
+      283.38,
+      193.38,
+      120.98
+    ],
+    "falling": true,
+    "flow_uncertain": {
+      "q05": 88.1343,
+      "q50": 105.508,
+      "q95": 125.0672,
+      "mismatch": false,
+      "sigma": 0.15,
+      "flow_used": true,
+      "structures": {
+        "stagnant gaps (default)": 0.9137,
+        "full-gap flowing use": 0.0,
+        "partial flowing use (fraction of each gap)": 0.0863
+      },
+      "mean_flow_fraction": 0.007
+    },
+    "flow_ramp": {
+      "q05": 77.1692,
+      "q50": 100.986,
+      "q95": 120.968,
+      "mismatch": false,
+      "sigma": 0.15,
+      "flow_used": true,
+      "structures": {
+        "stagnant gaps (default)": 0.7576,
+        "full-gap flowing use": 0.0,
+        "partial flowing use (fraction of each gap)": 0.0262,
+        "steady rising flow ramp (start fraction and slope per gap)": 0.2162
+      },
+      "mean_flow_fraction": 0.0247
+    },
+    "all_five": {
+      "q05": 72.0616,
+      "q50": 102.0615,
+      "q95": 127.3787,
+      "mismatch": false,
+      "sigma": 0.18,
+      "flow_used": true,
+      "structures": {
+        "stagnant gaps (default)": 0.7497,
+        "full-gap flowing use": 0.0002,
+        "partial flowing use (fraction of each gap)": 0.0486,
+        "steady rising flow ramp (start fraction and slope per gap)": 0.2015
+      },
+      "mean_flow_fraction": 0.0299
+    }
+  },
+  "simulated": {
+    "band_cases": {
+      "batch_exposure": {
+        "all_off": 0.86,
+        "all_five": 0.93,
+        "n": 100
+      },
+      "flow_between": {
+        "all_off": 0.27,
+        "all_five": 0.9,
+        "n": 100
+      },
+      "mismatch_all": {
+        "all_off": 0.37,
+        "all_five": 0.81,
+        "n": 100
+      },
+      "noise_2x": {
+        "all_off": 0.63,
+        "all_five": 0.89,
+        "n": 100
+      },
+      "sealed_outer": {
+        "all_off": 0.8,
+        "all_five": 0.84,
+        "n": 100
+      },
+      "wall_thicker": {
+        "all_off": 0.83,
+        "all_five": 0.92,
+        "n": 100
+      },
+      "well_specified": {
+        "all_off": 0.88,
+        "all_five": 0.93,
+        "n": 100
+      }
+    },
+    "band_pooled": {
+      "all_off": 0.6629,
+      "all_five": 0.8886,
+      "n_per_group": 700
+    },
+    "ramp_cases": {
+      "ramp_shallow": {
+        "covered90": 0.92,
+        "p_ramp": 0.6389,
+        "n": 100
+      },
+      "ramp_medium": {
+        "covered90": 0.86,
+        "p_ramp": 0.7263,
+        "n": 100
+      },
+      "ramp_steep": {
+        "covered90": 0.89,
+        "p_ramp": 0.8816,
+        "n": 100
+      }
+    },
+    "band_schedule_has_idle_gap": true,
+    "ramp_schedule_has_idle_gap": true,
+    "block_trigger_on_flow_cases": false,
+    "note": "Band and ramp study rows are simulated; the flow block does not trigger on their schedules (idle gaps), so before and after are the same runs and the same coverage."
+  },
+  "runtime_s": 12.75
+}

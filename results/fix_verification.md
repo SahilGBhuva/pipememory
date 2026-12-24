@@ -1,5 +1,7 @@
 # Independent verification of the engine fixes F2–F7 (main `fadb669`, merged as `b93e4e6`)
 
+> **Historical report.** This checks engine fixes at commit `fadb669` (test count then 155). It is not part of the current seven-case matrix. Final coverage figures are in `results/summary.md` and `results/summary_matrix.json`.
+
 ## Method
 - I read the diff of `src/inference/ensemble.py` and `src/optimization/design.py` since `873d598`.
 - I checked every xfail marker the owner removed from `tests/test_adversarial_engine.py`. The owner did not change any test body, except that `test_inverse_crime_expected_vs_realized` now calls `expected_posterior_objective`. That is appropriate, because `expected_objective` is now a relative score.

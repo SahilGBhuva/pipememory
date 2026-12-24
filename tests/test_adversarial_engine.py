@@ -230,6 +230,20 @@ def test_single_1000x_outlier_flags_mismatch(ens80):
     assert d.mismatch
 
 
+def test_single_point_outlier_flags_mismatch(ens80):
+    d, _ = _fit(ens80, factors=[1, 1, 100, 1, 1])
+    measure(f"probe4 single point outlier: mismatch={d.mismatch} best_chi2={d.best_chi2:.2f} "
+            f"thr={d.chi2_threshold:.2f}")
+    assert d.mismatch
+    assert d.best_chi2 > d.chi2_threshold
+
+
+def test_clean_control_does_not_flag_mismatch(ens80):
+    d, _ = _fit(ens80)
+    measure(f"probe4 clean control: mismatch={d.mismatch} best_chi2={d.best_chi2:.2f}")
+    assert not d.mismatch
+
+
 def test_wildly_inconsistent_series_flags_mismatch(ens80):
     d, _ = _fit(ens80, factors=[1, 5, 0.02, 50, 0.01])
     measure(f"probe4 zig-zag: mismatch={d.mismatch} best_chi2={d.best_chi2:.1f}")

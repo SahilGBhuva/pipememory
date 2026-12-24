@@ -4,7 +4,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from pathlib import Path
+
 from app import app
+from webapp import selfcheck as SC
+from webapp import service as S
+
+ROOT = Path(__file__).resolve().parents[1]
 
 STRAT_KEYS = {"optimizer", "conventional", "uniform", "random", "max_variance", "max_conc"}
 EPA_FRAMES_REQ = dict(sheet="Fig2a", D_cm2_s=2.35e-9, K=26.0, C_exp=272.0, T_exp_days=14.0)
@@ -195,6 +201,44 @@ def test_field_invalid_inputs(client, body):
     assert client.post("/api/field/analyze", json=body).status_code == 422
 
 
+def test_field_sample_wait_input_outputs_and_warning(client, field):
+    label = S.SAMPLE_WAIT_LABEL
+    assert field["forecast_stagnation_hours"] == 72
+    assert field["qoi"]["tau"] == 3 and field["qoi"]["stagnation_hours"] == 72
+    assert label in field["qoi"]["label"]
+    assert field["answer_rests_on"]["forecast_line"] == (
+        "Median 3.58 ug/L, 90% range 2.21–6.26 ug/L "
+        "(day-57 forecast; How long the water stands before you take the sample: 72 hours; simulated).")
+    r = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 336})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["forecast_stagnation_hours"] == 336
+    assert j["qoi"]["tau"] == 14 and j["qoi"]["stagnation_hours"] == 336
+    warn = ("Past 168 hours the middle can sit low in one run. It is not low on average. "
+            "Treat the range as the answer.")
+    assert warn in j["diagnostics"]["warnings"]
+    assert label in j["answer_rests_on"]["forecast_line"] and "336 hours" in j["answer_rests_on"]["forecast_line"]
+    md = client.post("/api/export", json={"state": j}).text
+    assert f"{label}: 336 hours." in md and warn in md
+    page = client.post("/api/report", json={"state": j}).text
+    assert label in page and "336 hours" in page and warn in page
+    assert S.SAMPLE_WAIT_MODEL_LIMIT in md and S.SAMPLE_WAIT_MODEL_LIMIT in page
+    default = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": 168})
+    assert default.status_code == 200 and default.json()["forecast_stagnation_hours"] == 168
+    assert not any("Past 168 hours the middle can sit low in one run" in w for w in default.json()["diagnostics"]["warnings"])
+
+
+@pytest.mark.parametrize("bad", [0, 2001, -1, 12.5, "abc", "", None, 10**9])
+def test_field_sample_wait_refused(client, bad):
+    detail = ("Invalid input. How long the water stands before you take the sample: "
+              "must be a whole number of hours from 1 to 2000.")
+    r = client.post("/api/field/analyze", json={"budget": 0, "forecast_stagnation_hours": bad})
+    assert r.status_code == 422, (bad, r.text)
+    assert r.json()["detail"] == detail
+    with pytest.raises(ValueError, match="whole number of hours from 1 to 2000"):
+        S.field_analyze(forecast_stagnation_hours=bad, budget=0)
+
+
 # 8 ---------------------------------------------------------- field reveal
 def test_field_reveal(client):
     r = client.post("/api/field/reveal", json={"t_start": 14, "tau": 3})
@@ -270,6 +314,87 @@ def test_export_field(client, field):
     r = client.post("/api/export", json={"state": field})
     assert r.status_code == 200
     assert "not certify" in r.text.lower() and "SIMULATED" in r.text
+    assert "How long the water stands before you take the sample: 72 hours." in r.text
+    assert S.SAMPLE_WAIT_MODEL_LIMIT in r.text
+
+
+# ------------------------------------------------------------ self check
+def test_selfcheck_endpoint_cases_pass_and_fail_line(client):
+    r = client.get("/api/selfcheck")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["version"] == S.APP_VERSION
+    assert data["pass_meaning"] == "A check passes when the answer is inside the expected range for this copy."
+    assert data["all_passed"] is True
+    assert data["build"] and (len(data["build"]) == 7 or data["build"] == "unknown")
+    assert [x["key"] for x in data["results"]] == ["epa_fig2b", "custom_example", "plain_fd", "plain_fd_336"]
+    by_key = {x["key"]: x for x in data["results"]}
+    assert by_key["epa_fig2b"]["line"] == (
+        "EPA Fig2b example: answer 2.370 mg/L, reference 2.370 mg/L "
+        "(expected range 2.252–2.489 mg/L), PASS, gap +0.00%.")
+    assert by_key["custom_example"]["line"] == (
+        "Custom example: answer 4.259 µg/L, reference 4.259 µg/L "
+        "(expected range 4.046–4.472 µg/L), PASS, gap +0.00%.")
+    assert by_key["plain_fd"]["line"] == (
+        "Plain finite-difference case (72-hour wait): answer 3.393 µg/L, reference 3.393 µg/L "
+        "(expected range 3.359–3.427 µg/L), PASS, gap +0.01%.")
+    assert by_key["plain_fd_336"]["line"] == (
+        "Plain finite-difference case (336-hour wait): answer 3.499 µg/L, reference 3.499 µg/L "
+        "(expected range 3.464–3.534 µg/L), PASS, gap +0.01%.")
+    for x in data["results"]:
+        assert x["passed"] is True and x["status"] == "PASS" and x["status"] in x["line"]
+        assert x["expected_low"] <= x["answer"] <= x["expected_high"]
+        assert x["reference"] == SC.REFERENCE_VALUES[x["key"]]["reference"]
+    # A broken reference in a scratch copy produces a plain FAIL line and gap.
+    bad = SC.evaluate_case("custom_example", 4.259, reference=6.0)
+    assert bad["passed"] is False and bad["status"] == "FAIL"
+    assert bad["line"] == (
+        "Custom example: answer 4.259 µg/L, reference 6.000 µg/L "
+        "(expected range 5.700–6.300 µg/L), FAIL, gap -29.02%.")
+    assert data["fail_message"] == SC.fail_message(data["version"], data["build"])
+    assert f"version {data['version']}" in data["fail_message"]
+    assert f"build {data['build']}" in data["fail_message"]
+    assert client.post("/api/selfcheck").status_code == 405
+
+
+def test_selfcheck_build_id_and_fail_message(monkeypatch):
+    monkeypatch.setenv("PIPEMEMORY_COMMIT", "ABCDEF1234567890")
+    assert SC.build_commit() == "abcdef1"
+    assert SC.fail_message("0.1", "abcdef1") == (
+        "This copy may be broken. Send back the failing case line, "
+        "version 0.1, build abcdef1, and a screenshot of this page.")
+
+
+def test_selfcheck_build_commit_from_git_archive(tmp_path, monkeypatch):
+    (tmp_path / ".git_archival.txt").write_text("node: ABCDEF1234567890ABCDEF1234567890ABCDEF12\n", encoding="utf-8")
+    monkeypatch.setattr(SC, "REPO", tmp_path)
+    monkeypatch.delenv("PIPEMEMORY_COMMIT", raising=False)
+    monkeypatch.delenv("VERCEL_GIT_COMMIT_SHA", raising=False)
+    assert SC.build_commit() == "abcdef1"
+    (tmp_path / ".git_archival.txt").write_text("node: $Format:%H$\n", encoding="utf-8")
+    assert SC.build_commit() == "unknown"
+
+
+def test_selfcheck_page_header_link_and_no_side_effects(client):
+    page = client.get("/selfcheck")
+    assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+    assert "<title>Check this copy — PIPEMEMORY</title>" in page.text
+    assert "A check passes when the answer is inside the expected range for this copy." in page.text
+    assert "Check this copy" in page.text and "/js/selfcheck.js" in page.text
+    app_html = client.get("/app").text
+    assert 'id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>' in app_html
+    landing = client.get("/").text
+    assert 'href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>' in landing
+    js = (ROOT / "web" / "js" / "selfcheck.js").read_text(encoding="utf-8")
+    assert "/api/selfcheck" in js and 'cache: "no-store"' in js
+    assert "· build ${data.build}" in js
+    assert "/api/report" not in js and "/api/export" not in js and "/api/custom" not in js
+    for token in ("localStorage", "sessionStorage", "document.cookie", "history.", "pushState",
+                  "replaceState", "location.", "window.location", "URL("):
+        assert token not in js, token
+    css = client.get("/css/selfcheck.css")
+    assert css.status_code == 200
+    assert client.get("/js/selfcheck.js").status_code == 200
 
 
 def test_export_empty_state(client):

@@ -1,0 +1,138 @@
+{
+  "format": "pipememory-case",
+  "format_version": 1,
+  "scenario": "custom",
+  "version": "0.2",
+  "build": "647021f",
+  "inputs": {
+    "units": "ug/L",
+    "material": "HDPE",
+    "inner_radius_cm": 1.028,
+    "wall_cm": 0.308,
+    "forecast_day": 57,
+    "forecast_stagnation_hours": 72,
+    "budget": 3,
+    "objective": "qoi_var",
+    "threshold": 5.0,
+    "observations": [
+      {
+        "t_start": 0.0,
+        "tau": 3.0,
+        "value": 12.5,
+        "dl": 0.5,
+        "sampled": true,
+        "source": "user"
+      },
+      {
+        "t_start": 4.0,
+        "tau": 1.0,
+        "value": 6.0,
+        "dl": 0.5,
+        "sampled": true,
+        "source": "user"
+      },
+      {
+        "t_start": 6.0,
+        "tau": 1.0,
+        "value": null,
+        "dl": null,
+        "sampled": false,
+        "source": "user"
+      },
+      {
+        "t_start": 8.0,
+        "tau": 3.0,
+        "value": 9.0,
+        "dl": 0.5,
+        "sampled": true,
+        "source": "user"
+      }
+    ]
+  },
+  "options": {
+    "flush_log_confirmed": true,
+    "wall_uncertain": false,
+    "adaptive_sigma": true,
+    "large_ensemble": false,
+    "flow_uncertain": false,
+    "flow_ramp": false,
+    "slow_path": false
+  },
+  "results": {
+    "mode": "custom",
+    "units": "ug/L",
+    "qoi": {
+      "t_start": 57.0,
+      "tau": 3.0,
+      "stagnation_hours": 72,
+      "label": "day-57 forecast; How long the water stands before you take the sample: 72 hours; first draw on day 60",
+      "quantiles": {
+        "q05": 1.651,
+        "q25": 2.527,
+        "q50": 3.454,
+        "q75": 4.587,
+        "q95": 6.704
+      },
+      "prior_quantiles": {
+        "q05": 0.0008574,
+        "q25": 0.02432,
+        "q50": 1.433,
+        "q75": 84.2,
+        "q95": 2416.0
+      },
+      "p_exceed": 0.1885,
+      "threshold": 5.0
+    },
+    "plan": [
+      {
+        "rank": 1,
+        "t_start": 47.0,
+        "tau": 0.3333333333333333,
+        "reduction": 0.0628,
+        "expected_objective_after": 0.1093,
+        "eig_bits": 0.2331,
+        "why": "Flush on day 47, hold a 8-h stagnation, collect the first draw. Expected information about the history: 0.23 bits; expected uncertainty reduction about the day-57 forecast (How long the water stands before you take the sample: 72 hours): 0.0628 (relative score, higher is more useful) (credited only for what the measurement teaches, not for the flush itself)."
+      },
+      {
+        "rank": 2,
+        "t_start": 53.0,
+        "tau": 1.0,
+        "reduction": 0.03487,
+        "expected_objective_after": 0.08174,
+        "eig_bits": 0.4145,
+        "why": "Flush on day 53, hold a 24-h stagnation, collect the first draw. Expected information about the history: 0.41 bits; expected uncertainty reduction about the day-57 forecast (How long the water stands before you take the sample: 72 hours): 0.0349 (relative score, higher is more useful) (credited only for what the measurement teaches, not for the flush itself). Chosen given the earlier tests in this plan."
+      },
+      {
+        "rank": 3,
+        "t_start": 50.0,
+        "tau": 2.0,
+        "reduction": 0.01728,
+        "expected_objective_after": 0.06423,
+        "eig_bits": 0.3676,
+        "why": "Flush on day 50, hold a 48-h stagnation, collect the first draw. Expected information about the history: 0.37 bits; expected uncertainty reduction about the day-57 forecast (How long the water stands before you take the sample: 72 hours): 0.0173 (relative score, higher is more useful) (credited only for what the measurement teaches, not for the flush itself). Chosen given the earlier tests in this plan."
+      }
+    ],
+    "diagnostics": {
+      "n_obs": 3,
+      "ess": 222.3,
+      "ess_grid": 1338.0,
+      "n_scenarios": 27000,
+      "n_phys": 300,
+      "n_conc": 90,
+      "ensemble": "300x90",
+      "best_chi2": 8.742,
+      "chi2_threshold": 16.27,
+      "mismatch": false,
+      "warnings": [
+        "Noise level estimated from the residuals: sigma raised from 0.15 to 0.532597. A high noise estimate can also mean the model fits the data badly, not only that the lab is noisy. It does not remove the MODEL MISMATCH check.",
+        "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+      ],
+      "sigma": 0.5326,
+      "plan_sigma": 0.5326,
+      "dl": 0.5,
+      "flow_blocked": false,
+      "options_not_used": {}
+    },
+    "forecast_stagnation_hours": 72
+  }
+}

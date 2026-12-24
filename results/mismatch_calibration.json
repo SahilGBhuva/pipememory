@@ -1,0 +1,32 @@
+{
+ "seed": 20261212,
+ "n_clean": 500,
+ "n_case": 100,
+ "clean_best_chi2_99": 2.558287936709401,
+ "clean_best_chi2_999": 2.7326029779410326,
+ "clean_maxz_99": 2.558287936709401,
+ "textbook_chi2_99": 16.811893829770927,
+ "textbook_chi2_999": 22.457744484825323,
+ "threshold_used": 2.558,
+ "scenarios": {
+  "well_specified": {
+   "n": 100,
+   "current_mismatch_rate": 0.01,
+   "best_chi2_gt_cal99": 0.01,
+   "maxz_gt_cal99": 0.01
+  },
+  "flow_between": {
+   "n": 100,
+   "current_mismatch_rate": 0.82,
+   "best_chi2_gt_cal99": 0.82,
+   "maxz_gt_cal99": 0.82
+  },
+  "noise_2x": {
+   "n": 100,
+   "current_mismatch_rate": 0.5,
+   "best_chi2_gt_cal99": 0.5,
+   "maxz_gt_cal99": 0.5
+  }
+ },
+ "runtime_s": 6.958591461181641
+}

@@ -2,6 +2,8 @@
 
 **All truths and observations in this report are simulated [SYN].** Seed 20261212, 100 in-prior truths (k = 0..99), the same six tests, noise stream, detection limit (0.5 ug/L, non-detects censored) and day-57 72-h target as the L19 study (`results/mismatch_coverage.md`).
 
+> **Adaptive sigma note:** the adaptive sigma on rows and the `sigma est.` on rows in this study use the earlier in-sample residual-SD estimator. The current wired `adaptive_sigma` option uses leave-one-out residuals (`results/noise_case_study.md`); final matrix coverage (`results/summary_matrix.json`): control 0.88 -> 0.90, 2x noise 0.63 -> 0.85, flowing use 0.27 -> 0.76, all five 0.37 -> 0.78. The fixed-sigma rows are unchanged.
+
 ## 1. What is wrong with the flowing-use case
 
 In the L19 benchmark the flowing-use truth (`flow_between`) uses clean water between tests: before each test the pipe is flushed and then left stagnant for 72 h, and between one test and the next the line is in normal use (clean water flow, inner water held at 0) instead of standing stagnant. The default inference model assumes stagnant gaps. The pipe solver has no flow-rate parameter, so a flowing event is clean water held at 0 for a chosen time; the extra shapes vary WHEN flow occurs in each gap (first half, second half, or a rising fraction across gaps).
@@ -44,7 +46,7 @@ In the L19 benchmark the flowing-use truth (`flow_between`) uses clean water bet
 Reading the table:
 - `width/implied` compares the 90% interval width with the width a calibrated Gaussian interval would need for the observed error scatter (2 x 1.645 x error SD). About 1 is calibrated; far below 1 is too narrow.
 - `re-centred cov90` shifts the interval by the group's mean bias, so it asks whether the width would cover if the centre were right. `width-only cov90` keeps the width and centres it on each truth; it measures width adequacy alone.
-- `mismatch` is the engine's chi-square warning; `miss low / high` splits the 10% misses by side.
+- `mismatch` is the engine's model-mismatch warning; `miss low / high` splits the 10% misses by side.
 
 ### Cause (measured)
 

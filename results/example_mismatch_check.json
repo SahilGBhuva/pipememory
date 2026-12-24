@@ -1,0 +1,100 @@
+[
+  {
+    "case": "Field default observations (Field mode)",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 2.214,
+      "q50": 3.582,
+      "q95": 6.262
+    },
+    "unit": "ug/L",
+    "qoi_day": 57,
+    "warnings": [
+      "Only 1 detected result(s): with fewer than 3, a wrong model usually cannot be detected yet (an independent lab dataset was flagged only at the 3rd sample). Treat forecasts as provisional and take a further sample to check the model.",
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  },
+  {
+    "case": "EPA Fig2a (EPA mode)",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 1.636,
+      "q50": 3.94,
+      "q95": 5.584
+    },
+    "unit": "mg/L",
+    "qoi_day": 27,
+    "warnings": [
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  },
+  {
+    "case": "EPA Fig2b (EPA mode)",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 1.026,
+      "q50": 2.37,
+      "q95": 3.513
+    },
+    "unit": "mg/L",
+    "qoi_day": 27,
+    "warnings": [
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  },
+  {
+    "case": "Field example data (40 rows, Field mode)",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 0.02665,
+      "q50": 0.05748,
+      "q95": 0.2876
+    },
+    "unit": "ug/L",
+    "qoi_day": 300,
+    "warnings": [
+      "Only ~6 effective physics scenarios remain; results are coarse.",
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  },
+  {
+    "case": "Custom sample case (4 rows, Custom mode)",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 3.164,
+      "q50": 4.259,
+      "q95": 5.5
+    },
+    "unit": "ug/L",
+    "qoi_day": 57,
+    "warnings": [
+      "Posterior weight piles up at the upper edge of the D range (46% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+      "Posterior weight piles up at the upper edge of the T_exp range (60% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  },
+  {
+    "case": "Custom mode with EPA Fig2b lab data",
+    "fired": false,
+    "day": null,
+    "forecast": {
+      "q05": 2116.0,
+      "q50": 2573.0,
+      "q95": 2876.0
+    },
+    "unit": "ug/L",
+    "qoi_day": 24.0,
+    "warnings": [
+      "NO ROOM FOR NEW TESTS: no candidate test fits between the latest test and the forecast day (a test must finish 3 days before it). Move the forecast day later to get a plan.",
+      "Posterior weight piles up at the upper edge of the T_exp range (78% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+      "Posterior weight piles up at the upper edge of the C_exp range (100% of weight in the outer 10%); the true history may lie outside the modelled range, and forecasts may be biased.",
+      "Only ~8 effective physics scenarios remain; results are coarse.",
+      "MODEL LIMIT. No switch adds batch exposure (a one-time spill or soak) or a sealed outer pipe wall. The custom and field model assumes contaminated water stayed at a constant concentration and the outer wall is open to the surroundings."
+    ]
+  }
+]

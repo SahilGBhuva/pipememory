@@ -1,0 +1,72 @@
+{
+  "url": "http://127.0.0.1:8020/app?custom",
+  "warningState": {
+    "warnVisible": true,
+    "warnText": "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.",
+    "bigVisible": true,
+    "bigText": "Use a larger history ensemble",
+    "warnRowParent": "wait-warn-row",
+    "gridDisplay": "flex"
+  },
+  "normalRun": {
+    "largeEnsemble": false,
+    "ensemble": "300x90",
+    "n_scenarios": 27000,
+    "q": {
+      "q05": 3.286,
+      "q25": 3.88,
+      "q50": 4.658,
+      "q75": 5.369,
+      "q95": 6.879
+    },
+    "warningInDiagnostics": true,
+    "diagButtonExists": true,
+    "diagButtonText": "Use a larger history ensemble",
+    "diagCalloutText": "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.Use a larger history ensemble",
+    "step2BigHidden": false,
+    "bigInsideDiagnostics": true
+  },
+  "clickMs": 5930,
+  "afterClick": {
+    "largeEns": true,
+    "checkboxChecked": true,
+    "step2BigHidden": true,
+    "warnStillVisible": true,
+    "warnText": "Past 168 hours the middle can sit low in one run. It is not low on average. Treat the range as the answer.",
+    "diagButtonGone": true,
+    "largeEnsemble": true,
+    "ensemble": "900x270",
+    "n_scenarios": 243000,
+    "q": {
+      "q05": 3.449,
+      "q25": 4.218,
+      "q50": 4.943,
+      "q75": 5.838,
+      "q95": 7.081
+    },
+    "warningInDiagnostics": true,
+    "statusText": "Analysed 4 flushes (3 with lab results), entered in µg/L and analysed in µg/L. Larger history ensemble used (900×270 = 243,000 histories) for the forecast and the plan. Day-57 first-draw forecast · How long the water stands before you take the sample: 336 hours: 3.45–7.08 µg/L (90% interval, simulated). 3 warnings in step 3.",
+    "glanceText": "Enter results Forecast the rebound Pick the next test Now, from your measurements: day-57 forecast (How long the water stands before you take the sample: 336 hours) 3.45–7.08 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation. Why this test ↓"
+  },
+  "slowSwitch": {
+    "initial": {
+      "checked": false,
+      "slowPath": false
+    },
+    "off": {
+      "checked": false,
+      "slowPath": false
+    },
+    "on": {
+      "checked": true,
+      "slowPath": true,
+      "toast": "Old slow path on. Run the forecast again to compare."
+    },
+    "back": {
+      "checked": false,
+      "slowPath": false
+    }
+  },
+  "errors": [],
+  "outsideRequests": []
+}

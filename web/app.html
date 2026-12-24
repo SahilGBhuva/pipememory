@@ -6,37 +6,61 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PIPEMEMORY — post-wildfire pipe-wall contamination investigator</title>
 <meta name="description" content="Research prototype: reconstructs plausible benzene contamination histories in polyethylene pipe walls from sparse lab data and ranks supplemental measurements by their expected information.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/brand.css">
 <link rel="stylesheet" href="/css/app.css">
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-  "d3": "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm"
+  "three": "/vendor/three/three.module.js",
+  "three/addons/": "/vendor/three/addons/",
+  "d3": "/vendor/d3.module.js"
 } }
 </script>
 </head>
 <body>
+<a class="skip-link" href="#ch-2">Skip to main form</a>
+<div id="live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true" aria-label="Run and result announcements"></div>
 <header class="top">
   <a class="mark brand" href="/" title="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
   <div class="seg" role="group" aria-label="Data mode">
-    <button id="mode-epa" aria-pressed="true">EPA lab evidence<small class="k-real">real data</small></button>
-    <button id="mode-field" aria-pressed="false">Field scenario<small class="k-sim">simulated</small></button>
+    <button id="mode-epa" aria-pressed="true">EPA<span class="seg-long"> lab evidence</span><small class="k-real">real data</small></button>
+    <button id="mode-field" aria-pressed="false">Field<span class="seg-long"> scenario</span><small class="k-sim">simulated</small></button>
     <button id="mode-custom" aria-pressed="false" aria-label="Custom investigation, your data">Custom<span class="seg-long"> investigation</span><small class="k-user">your data</small></button>
   </div>
   <div class="spacer"></div>
   <span class="disclaimer">Research prototype · does not certify water safety</span>
-  <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
-  <button class="btn primary" id="btn-export">Export plan</button>
+  <details class="top-menu" id="top-menu">
+    <summary class="btn top-menu-summary">Menu</summary>
+    <div class="top-menu-list">
+        <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
+        <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
+        <a class="btn" id="btn-help" href="#help-dlg" aria-controls="help-dlg" aria-haspopup="dialog">Help</a>
+        <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
+        <button class="btn" id="btn-saved-cases" aria-haspopup="dialog" aria-controls="cases-import-dlg" title="See saved cases on this device: open, rename, note, delete or save a case file">Saved cases</button>
+        <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
+        <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
+        <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
+        <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file">
+        <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
+        <button class="btn" id="btn-save-backup" title="Save every saved case to one backup file">SAVE A BACKUP</button>
+        <button class="btn" id="btn-restore-backup" title="Restore saved cases from a backup file">RESTORE FROM A BACKUP</button>
+        <input type="file" id="backup-file" accept="application/json,.json" hidden>
+        <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
+        <button class="btn" id="btn-import-cases" title="Import saved cases from an Export all cases CSV file">Import cases</button>
+        <input type="file" id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import">
+        <button class="btn" id="btn-run-all-cases" title="Run saved case files and compare them in one table">Run all saved cases</button>
+        <input type="file" id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run">
+        <button class="btn primary" id="btn-export">Export plan</button>
+    </div>
+  </details>
 </header>
+<div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" aria-label="Saved cases export status" hidden></div>
+<div id="last-run-host"></div>
 
 <main class="layout">
   <section class="instrument" aria-label="Pipe instrument">
     <div class="stage" id="stage">
-      <div id="pipe" aria-label="3D cutaway of the pipe wall, coloured by solver-computed benzene concentration"></div>
+      <div id="pipe" role="img" aria-label="3D cutaway of the pipe wall, coloured by solver-computed benzene concentration"></div>
       <div class="loading" id="pipe-loading">Loading solver…</div>
       <div class="stage-hud">
         <div><span class="badge sim" id="stage-badge">Simulated · solver output</span></div>
@@ -45,7 +69,7 @@
       </div>
       <div class="profile" id="profile">
         <div class="pt"><span>Radial profile, now</span><span class="mono" id="profile-depth"></span></div>
-        <svg id="profile-svg" width="250" height="96"></svg>
+        <svg id="profile-svg" width="250" height="96" role="img" aria-label="Radial benzene concentration profile in the pipe wall, now"></svg>
       </div>
       <button class="details-btn" id="details-btn" aria-pressed="false">Solver details</button>
       <dl class="readouts" id="readouts"></dl>
@@ -57,8 +81,8 @@
       </div>
     </div>
     <div class="timeline">
-      <button class="play" id="play" aria-label="Play or pause the simulated history"><svg viewBox="0 0 12 12"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg></button>
-      <div class="track" id="track" role="slider" aria-label="Time in the simulated history" tabindex="0">
+      <button class="play" id="play" aria-label="Play or pause the simulated history"><svg viewBox="0 0 12 12" aria-hidden="true"><path id="play-icon" d="M2 1l9 5-9 5z"/></svg></button>
+      <div class="track" id="track" role="slider" aria-label="Time in the simulated history" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
         <div class="segs" id="segs"></div>
         <div class="ticks" id="ticks"></div>
         <div class="head" id="head"></div>
@@ -71,16 +95,26 @@
     <div class="evidence">
       <div class="head"><strong id="ev-title">Rebound forecast</strong><span id="ev-sub"></span>
         <div class="key" id="ev-key"></div></div>
-      <svg id="ev-svg"></svg>
+      <svg id="ev-svg" role="img" aria-label="Measured and forecast benzene concentrations over time"></svg>
     </div>
   </section>
 
   <section class="narrative" id="narrative">
+    <section class="display-prefs" id="display-prefs" aria-labelledby="display-h">
+      <h2 id="display-h">Display</h2>
+      <div class="display-options">
+        <label class="display-toggle" for="display-large-text"><input type="checkbox" id="display-large-text" name="display-large-text"><span>LARGER TEXT</span></label>
+        <label class="display-toggle" for="display-high-contrast"><input type="checkbox" id="display-high-contrast" name="display-high-contrast"><span>HIGH CONTRAST</span></label>
+        <button class="btn display-reset" id="display-reset" type="button">RESET DISPLAY</button>
+      </div>
+    </section>
     <article class="chapter" id="ch-1" data-ch="1">
       <div class="num">01 · AFTER THE HEADLINES</div>
       <h2>Flushing cleans the water. It does not clean the wall.</h2>
       <p class="lede">After a wildfire, benzene can enter a water system. Plastic service lines absorb it, and then slowly release it back into water that sits still.</p>
-      <div class="glance" id="glance" aria-live="polite"></div>
+      <div class="callout case-note" id="case-note" role="status" aria-label="Case note" hidden></div>
+      <div class="glance" id="glance"></div>
+      <div id="result-chart-host"></div>
       <p>A sample taken right after flushing can look clean while contamination is still stored in the pipe wall. Polyethylene (HDPE, PEX) pipe walls take up benzene and later diffuse it back into stagnant water (Haupert et al., 2023). So results depend on <em>when</em> you sample and how long the water stood.</p>
       <div class="stat-row">
         <div><div class="v">2,200</div><div class="l">µg/L benzene in one HDPE service line, about 11 weeks after the 2018 Camp Fire: 440× the federal limit (Draper et al. 2022)</div></div>
@@ -91,9 +125,51 @@
       <p>Utilities rarely know the contamination history: how much, for how long, how deep it went. Lab capacity is limited. PIPEMEMORY ranks the possible next measurements by how much each is <em>expected</em> to tell you.</p>
     </article>
 
-    <article class="chapter" id="ch-2" data-ch="2">
+    <article class="chapter" id="ch-2" data-ch="2" tabindex="-1">
       <div class="num">02 · THE EVIDENCE</div>
       <h2 id="ch2-title">Real EPA measurements, deliberately sparse.</h2>
+      <section class="first-run" id="first-run" aria-labelledby="first-run-h" hidden>
+        <div class="first-run-head">
+          <div class="first-run-heading">
+            <h3 id="first-run-h" tabindex="-1">Your first run</h3>
+            <p class="small first-run-count" id="first-run-count">0 of 4 done</p>
+          </div>
+          <div class="first-run-actions">
+            <button class="btn first-run-hide" id="first-run-hide" type="button" hidden>HIDE THIS</button>
+            <button class="btn first-run-toggle" id="first-run-toggle" type="button" aria-expanded="false" aria-controls="first-run-steps">SHOW STEPS</button>
+          </div>
+        </div>
+        <p class="first-run-done" id="first-run-done" hidden>Your first run is done.</p>
+        <ol class="first-run-steps" id="first-run-steps">
+          <li class="first-run-step" data-first-step="load">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">1.</span> Load a data file</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go first-run-example" type="button" data-first-go="example">TRY AN EXAMPLE</button>
+            <button class="btn first-run-go" type="button" data-first-go="load">LOAD A FILE</button>
+            <a class="btn first-run-go first-run-xlsx" id="example-xlsx" href="/api/field/example.xlsx" download="pipememory-example.xlsx" title="Saves pipememory-example.xlsx to practise on.">MAKE A SHEET FROM THE EXAMPLE</a>
+            <span class="small first-run-xlsx-name" id="example-xlsx-name">Saves pipememory-example.xlsx.</span>
+          </li>
+          <li class="first-run-step" data-first-step="check">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">2.</span> Check the data</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="check">CHECK THE DATA</button>
+          </li>
+          <li class="first-run-step" data-first-step="limit">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">3.</span> Set the detection limit</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="limit">SET THE LIMIT</button>
+          </li>
+          <li class="first-run-step" data-first-step="run">
+            <span class="first-run-tick" aria-hidden="true"></span>
+            <span class="first-run-step-label"><span class="first-run-step-num" aria-hidden="true">4.</span> Run the check</span>
+            <span class="sr-only first-run-state">Not done</span>
+            <button class="btn first-run-go" type="button" data-first-go="run">RUN THE CHECK</button>
+          </li>
+        </ol>
+      </section>
       <div id="ch2-body"></div>
     </article>
 
@@ -103,8 +179,20 @@
       <p>Nobody recorded how much benzene got into the pipe, or for how long. So the model tries thousands of possible pasts and checks how well each one matches the measurements; better matches count for more. Often several very different pasts match equally well, yet predict different futures. That is why the forecast is a range, not a single number. The four below are examples from that set, numbered by how long the exposure lasted; they are not the only possible pasts.</p>
       <details class="more"><summary>How the histories are built</summary><p class="small">Each history combines an exposure concentration and duration with the wall's diffusivity D and partition coefficient K. Its weight comes from how well it explains the measurements, allowing for lab error. Non-detects count as <em>censored</em> results (somewhere below the detection limit), never as zero. D is how fast benzene moves through the plastic; K is how much more benzene the plastic holds than the water.</p></details>
       <div id="ch3-diag"></div>
+      <div id="methods-note-host"></div>
+      <div id="range-check-host"></div>
+      <div id="sample-wait-check-host"></div>
       <p class="small">Each ring is a computed slice through the pipe wall at the start of sampling: brighter means more benzene stored in the wall. Select one to show it in the pipe.</p>
+      <div class="hist-filter" id="hist-filter" role="search" aria-label="Find a history">
+        <label class="hist-filter-label" for="hist-search">Find a history by name or value</label>
+        <div class="hist-filter-row">
+          <input type="search" id="hist-search" autocomplete="off" spellcheck="false" aria-controls="hist-list">
+          <button class="btn" id="hist-clear" type="button">Clear</button>
+        </div>
+        <p class="small hist-count" id="hist-count" role="status" aria-live="polite" aria-label="History count"></p>
+      </div>
       <div class="hist-list" id="hist-list"></div>
+      <p class="small hist-empty" id="hist-empty" role="status" aria-label="History search result" hidden>No history has that name or value.</p>
       <details class="more"><summary>Statistical detail: how much the measurements narrowed each unknown (posterior vs prior)</summary>
       <div class="marg" id="marg"></div></details>
     </article>
@@ -115,7 +203,7 @@
       <p id="ch4-intro"></p>
       <div class="ctl"><label for="budget">Lab budget</label><div class="inline"><input type="range" id="budget" min="1" max="6" value="3"><span class="rangeval" id="budget-v">3</span></div></div>
       <div id="ch4-extra"></div>
-      <svg id="cand-svg"></svg>
+      <svg id="cand-svg" role="img" aria-label="Candidate test usefulness scores"></svg>
       <div class="plan" id="plan"></div>
       <div id="reveal-out"></div>
     </article>
@@ -141,7 +229,7 @@
       <h2>What is computed, and what is assumed.</h2>
       <div class="eq">∂C<sub>p</sub>/∂t = D · (1/r) ∂/∂r ( r ∂C<sub>p</sub>/∂r ),&nbsp;&nbsp; C<sub>p</sub>(r<sub>a</sub>) = K · C<sub>w</sub></div>
       <p><b>Physics.</b> Radial diffusion in the wall with local water–polymer equilibrium at the inner wall, a well-mixed water column and an outer-wall sink (Haupert et al., 2023). We solve it with conservative finite volumes and advance time exactly with a matrix exponential. The mass ledger closes to round-off.</p>
-      <p><b>Inference.</b> Latin-hypercube draws of D, K and exposure duration, multiplied by a log grid of exposure concentration. Each history's weight comes from a log-normal likelihood (σ = 0.15, from EPA Fig. 1 residuals, log SD 0.142; σ is never set below 0.142). Values below the detection limit are treated as censored. A chi-square check raises a model-mismatch warning instead of forcing a prediction.</p>
+      <p><b>Inference.</b> Latin-hypercube draws of D, K and exposure duration, multiplied by a log grid of exposure concentration. Each history's weight comes from a log-normal likelihood (σ = 0.15, from EPA Fig. 1 residuals, log SD 0.142; σ is never set below 0.142). Values below the detection limit are treated as censored. A model-mismatch warning is raised when one measurement is further from every modelled history than the model allows, instead of forcing a prediction.</p>
       <p><b>Design.</b> Greedy Bayesian experimental design. It picks the measurement with the largest expected reduction in forecast uncertainty, judged by Monte-Carlo simulation of possible lab results. Expected information gain (bits) is reported as an explanation.</p>
       <p><b>Neglected gap.</b> EPA's work supplies the physics. Network tools (WNTR, EPANET-MSX, TEVA-SPOT) have no wall reservoir. EPA 2021 guidance lists 8/24/48/72-h stagnations but no rule for choosing among them. We found no open tool that combines wall physics, inferred histories, censored non-detects and budgeted test selection.</p>
       <div class="subhead">Limitations</div>
@@ -149,16 +237,289 @@
       <div class="subhead">Sources</div>
       <div class="refs" id="refs"></div>
     </article>
-    <div class="footer">PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed.</div>
+    <div class="footer">PIPEMEMORY · open research prototype · Non-Trivial Blind Spot Hackathon 2026. EPA data are public domain; the paper is cited, not redistributed. · <a class="limits-link" id="limits-link-footer" href="#limits-dlg" aria-haspopup="dialog" aria-controls="limits-dlg">Limits</a> · <label class="note"><input type="checkbox" id="slow-path"> Use old slow path (comparison only; off by default)</label></div>
   </section>
 </main>
 
-<div class="tour" id="tour" role="dialog" aria-live="polite">
+<div class="tour" id="tour" role="dialog" aria-live="polite" aria-labelledby="tour-h">
   <div class="tk" id="tour-k"></div>
   <h3 id="tour-h"></h3>
   <p id="tour-p"></p>
   <div class="row"><button class="btn" id="tour-prev">Back</button><button class="btn primary" id="tour-next">Next</button><button class="btn" id="tour-close">Close</button><div class="dots" id="tour-dots"></div></div>
 </div>
+<dialog id="case-save-dlg" class="case-dlg" aria-labelledby="case-save-h">
+  <form id="case-save-form">
+    <h3 id="case-save-h">Save case</h3>
+    <label for="case-filename">File name</label>
+    <input type="text" id="case-filename" name="filename" maxlength="80" spellcheck="false" autocomplete="off">
+    <label for="case-note-input">Note (optional)</label>
+    <input type="text" id="case-note-input" name="note" maxlength="120" spellcheck="false" autocomplete="off" aria-describedby="case-note-hint">
+    <p class="small" id="case-note-hint">Up to 120 characters. Shown in the saved cases list and exported with saved cases.</p>
+    <p class="small">One plain text file. It holds the scenario, every input, every option that was on, the results, the version and the build ID. Send it to another lab; they use Open case.</p>
+    <div class="case-dlg-row"><button type="button" class="btn" id="case-save-cancel">Cancel</button><button type="submit" class="btn primary" id="case-save-ok">Save file</button></div>
+  </form>
+</dialog>
+<dialog id="compare-dlg" class="case-dlg compare-dlg" aria-labelledby="compare-h">
+  <form id="compare-form">
+    <h3 id="compare-h">Compare two cases</h3>
+    <p class="small">Choose two saved case files. Each file is checked with the same rules as Open case. The comparison opens in a new tab.</p>
+    <label for="compare-file-a">Case A file</label>
+    <input type="file" id="compare-file-a" accept=".json,.txt,application/json,text/plain">
+    <label for="compare-file-b">Case B file</label>
+    <input type="file" id="compare-file-b" accept=".json,.txt,application/json,text/plain">
+    <p class="small" id="compare-msg" role="status" aria-label="Compare status"></p>
+    <div class="case-dlg-row"><button type="button" class="btn" id="compare-cancel">Cancel</button><button type="submit" class="btn primary" id="compare-ok">Compare</button></div>
+  </form>
+</dialog>
+<dialog id="help-dlg" class="help-dlg" aria-labelledby="help-h">
+  <div class="help-head">
+    <h2 id="help-h">PIPEMEMORY quick guide</h2>
+    <div class="help-acts">
+      <button class="btn" id="btn-check-copy" type="button" aria-haspopup="dialog" aria-controls="check-copy-dlg">Check this copy</button>
+      <button class="btn" id="btn-whats-new" type="button" aria-haspopup="dialog" aria-controls="whats-new-dlg">What is new</button>
+      <a class="btn" id="limits-link-help" href="#limits-dlg" aria-haspopup="dialog" aria-controls="limits-dlg">Limits</a>
+      <a class="btn" id="first-run-show" href="#first-run">SHOW YOUR FIRST RUN</a>
+      <button class="btn" id="help-close" type="button">Close</button>
+    </div>
+  </div>
+  <div class="help-body">
+    <div class="help-try">
+      <button class="btn primary" id="help-sample" type="button">Try a sample case</button>
+      <span>Fills the Custom form with a built-in sample case and runs it now. Nothing is saved unless you press Save case.</span>
+    </div>
+    <p class="small help-more" id="help-more">First run and TRY AN EXAMPLE, run speed, Field table, limit units, case files, All cases, report pack, Data problems, display options and limits: <a id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md" target="_blank" rel="noopener">Using PipeMemory</a>.</p>
+    <p class="small help-more" id="help-xlsx">Field files can be CSV, TXT or Excel <code>.xlsx</code>. CSV and TXT may use a comma or point decimal, <code>;</code> or tab separator, a leading byte-order mark, and ISO, day-first, dotted or <code>4 Mar 2019</code> dates. Unclear dates stop with a plain message; choose <code>Dates are day first</code> or <code>Dates are month first</code> next to the file picker to continue. A read line such as <code>Read 2 rows. Decimal comma.</code> is shown. For an <code>.xlsx</code> file the tool reads the first sheet only, uses its first row as the header, and shows which sheet was read. <strong>MAKE A SHEET FROM THE EXAMPLE</strong> beside <strong>TRY AN EXAMPLE</strong> saves <code>pipememory-example.xlsx</code> (sheet <code>Example data</code>) to practise. The same 20,000-row and 900 kB limits apply. Results include a plain `WHAT THIS MEANS` paragraph in ordinary words. `SAVE A BACKUP` and `RESTORE FROM A BACKUP` move every saved case, run and range check to a new computer. A bad file gives a plain message and the next good file still loads.</p>
+    <p class="small help-more" id="help-many-files">RUN MANY FILES beside LOAD A FILE runs up to 20 CSV, TXT or XLSX files at once with the settings on screen. While it works and after, it shows one table: file name, rows read, the forecast-day range (day-300 range when the forecast day is 300), the wait answer in short words, and a warning mark. A file that will not load is marked with the reason and the rest keep going. Press CANCEL to stop; rows already done stay in the table. EXPORT THIS TABLE saves the shown table as <code>pipememory-many-files.csv</code>. Click a row to open that file as the current file. <!-- id="help-run-many-files" id="help-run-many" id="help-many" --></p>
+    <p class="small help-more" id="help-all-cases-rename">Press <strong>Saved cases</strong> in the header to open the <strong>Saved cases</strong> panel, see saved cases on this device and open <strong>All cases</strong>. The <strong>Import cases</strong> button in the header is only the CSV picker for an Export all cases file. In <strong>All cases</strong>, each saved case row has a <strong>RENAME</strong> button. It opens one field filled with the current name, with <strong>SAVE NAME</strong> and <strong>CANCEL</strong>; Enter saves and Escape cancels. Spaces at both ends are trimmed. A blank name says <code>A case needs a name.</code>; a name already used by another saved case says <code>That name is already used.</code> It shows <code>Case renamed.</code> and <strong>UNDO</strong> brings the old name back for 10 s.</p>
+    <p class="small help-more" id="help-run-compare">When a run finishes and a saved case with the same name is on this device, one plain line under the answer compares the shown 90% range with the latest saved run of that case: <code>Last saved on &lt;date&gt;: &lt;range&gt; µg/L. This run is higher, lower, wider or narrower by &lt;amount&gt;.</code> If the shown ranges match, it says <code>This run is the same as the last saved one.</code> No line shows when there is no same-name saved case or with example data. The line is screen only and does not change CSV export, the report pack or the print report.</p>
+    <p>A one-page walkthrough for a lab worker using the Custom investigation with real pipe and lab results. Forecasts and plans are simulated model output, not measurements. Decision support only.</p>
+    <ol class="help-steps">
+      <li>Open PIPEMEMORY in your browser. Ask your lab lead for the address if you do not have it.</li>
+      <li>Choose <strong>Use my own data</strong> on the first screen.</li>
+      <li>Press <strong>Load an example</strong> to try the full flow with placeholder values, or type your own pipe size, flush rows and lab results. Use the links in <strong>How to start</strong> to jump to each part.</li>
+      <li>Read <strong>What to focus on</strong> and <strong>Forecast day</strong>. Tick <strong>I confirm the sampling and flushing history</strong> when the rows are complete and in time order.</li>
+      <li>Press <strong>Run analysis</strong>, or press Enter in a field. Read the answer box: the forecast range in µg/L and the next test to run. Treat any forecast marked <strong>model mismatch</strong> with caution.</li>
+      <li>Press <strong>Save case</strong>, enter a file name and press <strong>Save file</strong>. Keep the saved <code>.json</code> file: it holds the inputs, results and build.</li>
+      <li>Press <strong>Report</strong> to open the one-page report. Print it or save it as a PDF from your browser's print dialog.</li>
+      <li>Press <strong>Open case</strong> and choose a saved <code>.json</code> file. Check the note above the answer box (for example, <strong>Case opened: case-a.json</strong>) and the rerun forecast. Press <strong>Export all cases</strong> to pick saved <code>.json</code> case files and download one CSV summary; invalid files are skipped and counted under the button.</li>
+      <li>Press <strong>Compare</strong>, choose <strong>Case A file</strong> and <strong>Case B file</strong>, then press <strong>Compare</strong>. Read the comparison page: rows marked <strong>Differs</strong> changed between the cases, and the top line states the difference.</li>
+      <li>Type <code>9</code> in <strong>Inner radius</strong> to see a refusal. See the field turn red, <strong>Run analysis</strong> disable, and the message give the accepted range (0.3–3 cm). Open a damaged file to see the refusal note near the top of chapter 01.</li>
+    </ol>
+    <h3>How well does the range hold up?</h3>
+    <table class="data" aria-label="Range scorecard">
+      <thead><tr><th>Series</th><th>Hidden points</th><th>Inside 50%</th><th>Inside 95%</th><th>Outside 95%</th></tr></thead>
+      <tbody>
+        <tr><td>Fig2a</td><td>3</td><td>1 of 3</td><td>1 of 3</td><td>2 of 3</td></tr>
+        <tr><td>Fig2b</td><td>3</td><td>1 of 3</td><td>3 of 3</td><td>0 of 3</td></tr>
+        <tr><td>All</td><td>6</td><td>2 of 6</td><td>4 of 6</td><td>2 of 6</td></tr>
+      </tbody>
+    </table>
+    <p class="small help-more">A 95% range should hold about 19 of 20 points on average. Across these 6 hidden points, 4 of 6 fell inside the 95% range, so the tool did worse than that. The middle estimate was within 20% of the measured value in 5 of 6 checks. The wider range is a fit to two real series and can still miss. It has a widest limit.</p>
+    <div class="help-figures">
+      <figure>
+        <figcaption>Form</figcaption>
+        <img src="/img/help/quick-guide-form.png" alt="Custom form: pipe inputs and short option labels" width="540" height="712">
+      </figure>
+      <figure>
+        <figcaption>Answer</figcaption>
+        <img src="/img/help/quick-guide-answer.png" alt="Answer box with forecast range and next test" width="540" height="424">
+      </figure>
+      <figure>
+        <figcaption>Report</figcaption>
+        <img src="/img/help/quick-guide-report.png" alt="One-page lab report" width="794" height="560">
+      </figure>
+      <figure>
+        <figcaption>Comparison</figcaption>
+        <img src="/img/help/quick-guide-compare.png" alt="Two saved cases side by side" width="794" height="600">
+      </figure>
+    </div>
+    <section class="glossary" id="glossary" aria-labelledby="glossary-h">
+      <h3 id="glossary-h">Words used here</h3>
+      <dl class="glossary-list">
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-detection-limit" tabindex="-1">detection limit</dt>
+          <dd>The detection limit is the lowest level the lab can measure for a test. In the Field table it is the <span class="glossary-word" id="glossary-word-dl" tabindex="-1">DL</span> value, and a result below it is a non-detect, not zero. You can enter it in <span class="glossary-word" id="glossary-word-ugl" tabindex="-1">µg/L</span> or mg/L with the <span class="glossary-word" id="glossary-word-unit" tabindex="-1">Unit</span> box in the Detection limits panel.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-budget" tabindex="-1">budget</dt>
+          <dd>The lab budget is the most extra lab tests the plan may pick. The tool picks the tests expected to cut the forecast range the most, so the plan can use fewer tests than the budget. A larger budget or a later forecast day can change the plan.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-sample-wait-check" tabindex="-1">sample wait check</dt>
+          <dd>The sample wait check reruns the same case at its own wait, then at longer waits up to 2000 hours. It shows how far the low and high ends of the day forecast range move from the case's own wait. A shift under 0.05 µg/L at both ends makes no real difference to these numbers.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-sigma" tabindex="-1">sigma</dt>
+          <dd>Sigma (σ) is the expected size of the lab error, as the spread of results on a log scale. The default is 0.15, and the model never sets it below 0.142. The lab-noise estimate option can raise sigma from your results but never lower it.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-stagnation" tabindex="-1">stagnation</dt>
+          <dd>Stagnation is the time water sits still in the pipe after a flush. The <span class="glossary-word" id="glossary-word-flush-day" tabindex="-1">flush day</span> is the day of the flush, and a row marked <span class="glossary-word" id="glossary-word-sampled" tabindex="-1">sampled</span> has a water sample taken after that wait. A row marked not sampled is a flush-only row with no lab value.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-forecast-day" tabindex="-1">forecast day</dt>
+          <dd>The forecast day is the future day the forecast is for. The day forecast range is the predicted benzene level in the first draw on that day, after the water stands for the sample wait. Tests in the plan may not overlap and must finish by the forecast day.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-ensemble" tabindex="-1">ensemble</dt>
+          <dd>The history ensemble is the set of possible pasts the model builds and compares with your results. The default uses 300 physics draws × 90 concentration levels, which makes 27,000 simulated histories. The larger history ensemble option uses 900 × 270 instead and is off by default.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-case" tabindex="-1">case</dt>
+          <dd>A case is one investigation: its rows, settings and result. Save case writes a case file as plain .json text, and Open case brings it back and reruns it. The <span class="glossary-word" id="glossary-word-source" tabindex="-1">source</span> column says if a row is simulated or entered by you.</dd>
+        </div>
+        <div class="glossary-entry">
+          <dt class="glossary-term" id="glossary-data-check" tabindex="-1">data check</dt>
+          <dd>The data check reads a chosen Field file and says if it can be used. It shows the file name, rows read, the first and last day, the first 5 rows, and the sheet that was read for an <code>.xlsx</code> file. A passing file says Data looks ready, and a failing file says This file cannot be used, with the reason.</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+</dialog>
+<dialog id="whats-new-dlg" class="help-dlg whats-new-dlg" aria-labelledby="whats-new-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="whats-new-h">What is new</h2>
+    <button class="btn" id="whats-new-close" type="button">Close</button>
+  </div>
+  <div class="help-body" id="whats-new-body">
+    <p class="small">Loading the change list…</p>
+  </div>
+</dialog>
+<dialog id="check-copy-dlg" class="help-dlg check-dlg" aria-labelledby="check-copy-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="check-copy-h">Check this copy</h2>
+    <button class="btn" id="check-copy-close" type="button">Close</button>
+  </div>
+  <div class="help-body" id="check-copy-body">
+    <p class="small">Runs the same four fixed cases as /selfcheck, one after another, on this copy. It does not use the internet.</p>
+    <ul class="check-list" id="check-copy-rows"></ul>
+    <p class="check-summary" id="check-copy-summary">Checking...</p>
+  </div>
+</dialog>
+<dialog id="limits-dlg" class="help-dlg limits-dlg" aria-labelledby="limits-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="limits-h">Limits</h2>
+    <button class="btn" id="limits-close" type="button">CLOSE</button>
+  </div>
+  <div class="help-body limits-body">
+    <div class="limits-actions">
+      <button class="btn" id="limits-print" type="button">PRINT LIMITS</button>
+      <button class="btn" id="limits-copy" type="button">COPY LIMITS</button>
+    </div>
+    <div class="limits-text" id="limits-text">
+      <section class="limits-section" aria-labelledby="limits-does-h">
+        <h3 id="limits-does-h">What the tool does</h3>
+        <p>It reads the Field rows and shows the day forecast range in µg/L for the chosen forecast day and sample wait. It also ranks the next test to run and explains why.</p>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-assumes-h">
+        <h3 id="limits-assumes-h">What it assumes</h3>
+        <ul>
+          <li>The rows are from the same water and use the same lab method.</li>
+          <li>Flow and mixing do not change in a way the Field rows do not show.</li>
+          <li>The detection limit on each row is correct. A result below the detection limit is a non-detect, not zero.</li>
+          <li>The Field table is complete and the flush log is confirmed when you tick the flush log box.</li>
+        </ul>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-cannot-h">
+        <h3 id="limits-cannot-h">What it cannot tell you</h3>
+        <ul>
+          <li>It cannot tell you about a sample from another place or another lab method.</li>
+          <li>It cannot tell you anything when there are fewer than 6 points.</li>
+          <li>It cannot tell you the cause of a change in the day forecast range.</li>
+          <li>It cannot tell you the true benzene level outside the day forecast range in µg/L.</li>
+        </ul>
+      </section>
+      <section class="limits-section" aria-labelledby="limits-again-h">
+        <h3 id="limits-again-h">When to look again</h3>
+        <p>A day forecast range, a sample wait or a value near the detection limit needs more samples before a decision. The Data warnings under the Field table say when the data is thin.</p>
+      </section>
+    </div>
+    <div class="limits-fallback" id="limits-fallback" hidden>
+      <label for="limits-copy-box">Limits text</label>
+      <textarea class="limits-copy-box" id="limits-copy-box" readonly rows="6" spellcheck="false"></textarea>
+    </div>
+  </div>
+</dialog>
+<dialog id="cases-import-dlg" class="help-dlg import-dlg" aria-labelledby="cases-import-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="cases-import-h">Saved cases</h2>
+    <button class="btn" id="cases-import-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p class="check-summary" aria-label="Import summary" id="cases-import-summary" role="status" aria-live="polite"></p>
+    <p class="small import-note" id="cases-import-note" hidden></p>
+    <p class="small import-note" id="cases-import-filled" hidden></p>
+    <div id="cases-import-skipped-wrap" hidden>
+      <h3 class="import-sub">Skipped rows</h3>
+      <ul class="import-list" id="cases-import-skipped"></ul>
+    </div>
+    <div class="saved-cases-head">
+      <h3 class="import-sub">Saved cases on this device (<span id="cases-import-count">0</span>)</h3>
+      <button class="btn" id="btn-open-case-file" type="button" title="Open a case file and add it to the saved case list">OPEN CASE FILE</button>
+      <input type="file" id="cases-open-case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Choose a case file to open">
+    </div>
+    <p class="small import-note" id="cases-file-msg" hidden></p>
+    <div class="saved-search" role="search" aria-label="Search saved cases">
+      <label for="cases-search">Search saved cases</label>
+      <div class="saved-search-row">
+        <input type="search" id="cases-search" name="cases-search" maxlength="200" placeholder="Case name or note" autocomplete="off" spellcheck="false">
+        <button class="btn" id="cases-search-clear" type="button">Clear</button>
+        <button class="btn" id="btn-all-cases" type="button" aria-haspopup="dialog" aria-controls="all-cases-dlg" title="See all saved cases in one table">All cases</button>
+      </div>
+      <p class="small saved-search-count" id="cases-search-count">Showing 0 of 0 cases</p>
+    </div>
+    <p class="small import-note" id="cases-import-empty" hidden>No saved cases on this device yet.</p>
+    <p class="small import-note" id="cases-search-empty" hidden>No case matches that.</p>
+    <ul class="import-list import-saved-list" id="cases-saved-list" aria-label="Saved cases" tabindex="-1"></ul>
+  </div>
+</dialog>
+<dialog id="cases-run-dlg" class="help-dlg run-all-dlg" aria-labelledby="cases-run-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="cases-run-h">Run all saved cases</h2>
+    <button class="btn" id="cases-run-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p class="small">Each chosen saved case file is checked and rerun with the normal calculation, one after another. Up to 20 cases run at once.</p>
+    <p class="check-summary" id="cases-run-summary"></p>
+    <div class="run-all-actions">
+      <button class="btn" id="cases-run-download" type="button" disabled>Download table (CSV)</button>
+    </div>
+    <table class="data run-table" id="cases-run-table">
+      <caption>Saved cases: one row per case</caption>
+      <thead><tr><th scope="col">Case name</th><th scope="col">Day forecast range</th><th scope="col">Test plan count</th><th scope="col">Sample wait (hours)</th><th scope="col">Result</th></tr></thead>
+      <tbody id="cases-run-rows"></tbody>
+    </table>
+  </div>
+</dialog>
+<dialog id="all-cases-dlg" class="help-dlg all-cases-dlg" aria-labelledby="all-cases-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="all-cases-h">All cases</h2>
+    <button class="btn" id="all-cases-close" type="button">Close</button>
+  </div>
+  <div class="help-body">
+    <p class="small">Every saved case on this device, newest first. One row per case.</p>
+    <div class="all-cases-actions">
+      <button class="btn" id="all-cases-export" type="button" disabled>EXPORT ALL CASES</button>
+      <button class="btn" id="all-cases-pack" type="button" disabled aria-label="SAVE REPORT PACK" title="Save one report pack with the ticked cases">SAVE REPORT PACK</button>
+    </div>
+    <div class="all-cases-filters">
+      <label class="all-cases-filter-label" for="all-cases-filter-name">Filter by case name</label>
+      <input type="text" id="all-cases-filter-name" name="all-cases-filter-name" class="all-cases-filter-input" autocomplete="off" spellcheck="false" placeholder="Part of a case name">
+      <label class="all-cases-filter-need" for="all-cases-filter-need"><input type="checkbox" id="all-cases-filter-need" class="all-cases-check all-cases-filter-check"> Only cases that need more samples</label>
+    </div>
+    <p class="small all-cases-count" id="all-cases-count"></p>
+    <div class="case-delete-line all-cases-rename-line" id="all-cases-rename-line" hidden>
+      <span class="case-delete-msg">Case renamed.</span>
+      <button class="btn all-cases-rename-undo" id="all-cases-rename-undo" type="button" aria-label="UNDO">UNDO</button>
+    </div>
+    <p class="small import-note" id="all-cases-empty" hidden>No saved cases yet.</p>
+    <table class="data all-cases-table" id="all-cases-table">
+      <caption>All saved cases: one row per case</caption>
+      <thead><tr><th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all" class="all-cases-check all-cases-select-all" aria-label="Select all cases" title="Select all cases" disabled> <button class="all-cases-sort" type="button" data-sort="case_name">Case name<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Date saved"><button class="all-cases-sort" type="button" data-sort="date_saved">Date saved<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Rows"><button class="all-cases-sort" type="button" data-sort="rows">Rows<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Detection limit"><button class="all-cases-sort" type="button" data-sort="detection_limit">Detection limit<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Wait check"><button class="all-cases-sort" type="button" data-sort="wait_check">Wait check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Data check"><button class="all-cases-sort" type="button" data-sort="data_check">Data check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th></tr></thead>
+      <tbody id="all-cases-rows"></tbody>
+    </table>
+  </div>
+</dialog>
 <div class="tip" id="tip"></div>
 <div class="toast" id="toast"></div>
 <div class="busy" id="busy">computing</div>

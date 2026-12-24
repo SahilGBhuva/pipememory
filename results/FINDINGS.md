@@ -1,5 +1,7 @@
 # PIPEMEMORY findings (main engine, 2026-12-12)
 
+> **Historical snapshot (2026-12-12).** This file records findings at an earlier commit. Final coverage figures are in `results/summary.md` and `results/summary_matrix.json`.
+
 Every number below is copied from a results file produced by a seeded script; the file is named in each section.
 
 Evidence labels:

@@ -2,6 +2,8 @@
 
 **All truths and observations in this report are simulated [SYN].** Seed 20261212, 100 in-prior truths (k = 0..99), the same six tests, noise stream, detection limit (0.5 ug/L, non-detects censored) and day-57 72-h target as the L19 study (`results/mismatch_coverage.md`). Every case is run for both ensemble sizes (300x90, 900x270), adaptive sigma off and on, and the three options: default, current flow option and new ramp option.
 
+> **Adaptive sigma note:** the `adaptive sigma = on` rows in this study use the earlier in-sample residual-SD estimator. The current wired `adaptive_sigma` option uses leave-one-out residuals (`results/noise_case_study.md`); final matrix coverage (`results/summary_matrix.json`): control 0.88 -> 0.90, 2x noise 0.63 -> 0.85, flowing use 0.27 -> 0.76, all five 0.37 -> 0.78. The `adaptive sigma = off` rows (default, flow option and ramp option) match the final matrix for the settings they test.
+
 ## 1. Ramp definition and model
 
 The pipe solver has no flow-rate parameter. As in `scripts/flow_case_study.py`, a flowing event is clean water held at 0 for a chosen time, and a ramp changes the flowing **fraction of the gap** between successive tests by a constant step. Within each gap the flowing part comes first, then the rest of the gap is stagnant. The three ramp truths use the six positive gaps of the L19 schedule (gap durations 6, 9, 6, 9, 3, 5 days):
@@ -14,7 +16,7 @@ The pipe solver has no flow-rate parameter. As in `scripts/flow_case_study.py`, 
 
 The **new ramp option** adds a fourth structure to the current three-structure flow mixture: (1) stagnant gaps, (2) full-gap flowing use, (3) partial flowing use with an unknown fraction f ~ U(0,1) at the end of each gap, (4) steady rising ramp with start fraction f0 ~ U(0, 0.3) and step s ~ U(0.05, 0.28) per positive gap, fraction clip(f0 + s*i, 0, 1) at gap i, flowing part first in each gap. At 300x90 each of the 4 structures gets 75 physics draws (4 x 75 = 300); at 900x270 each gets 225 (4 x 225 = 900). Conc levels are 90 and 270. Prior weights are **not equal**: the ramp structure gets 1/2 and the other three get 1/6 each. An equal-weight four-structure mixture was tried first (with the same draws) and gave 0.82 (300x90) / 0.84 (900x270) coverage on `ramp_medium`: the other structures held about 45% of the posterior weight and pulled the forecast median too high (bias +0.13 in log units, misses all on the high side), while a ramp-only ensemble covered `ramp_medium` at 0.89. Giving the ramp half the prior weight reduces that pull; the weights are a fixed prior choice, not fitted to the results.
 
-Metrics in every table: **coverage 90%** = empirical share of truths inside the 90% forecast interval; **width (log, 90%)** = mean log width of the 90% interval above QOI_FLOOR (0.05 ug/L); **abs error (log)** = mean absolute log error of the forecast median; **mismatch rate** = share of truths where the engine chi-square warning fires. Bias (mean signed log error; positive = forecast too high) and ESS are shown as context.
+Metrics in every table: **coverage 90%** = empirical share of truths inside the 90% forecast interval; **width (log, 90%)** = mean log width of the 90% interval above QOI_FLOOR (0.05 ug/L); **abs error (log)** = mean absolute log error of the forecast median; **mismatch rate** = share of truths where the engine model-mismatch warning fires. Bias (mean signed log error; positive = forecast too high) and ESS are shown as context.
 
 ## 2. Same 7 L19 cases
 

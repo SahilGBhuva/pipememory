@@ -48,8 +48,8 @@
    "adaptive_sigma": true
   }
  ],
- "note": "All truths and observations are simulated [SYN]. Same data, noise stream and target as L19. all_options = wall_uncertain + adaptive_sigma + large_ensemble + flow_uncertain + flow_ramp (flow_ramp takes precedence over flow_uncertain; wall span 0.25-3x inside all four structures).",
- "runtime_s": 211.27317094802856,
+ "note": "All truths and observations are simulated [SYN]. Same data, noise stream and target as L19. all_options = wall_uncertain + adaptive_sigma + large_ensemble + flow_uncertain + flow_ramp (flow_ramp takes precedence over flow_uncertain; wall span 0.8-1.25x inside all four structures).",
+ "runtime_s": 238.97151732444763,
  "aggregate": [
   {
    "scenario": "well_specified",
@@ -192,7 +192,7 @@
    "abs_err": 0.22124241854727195,
    "bias": 0.03435125273577704,
    "sigma_used": 0.3783635358489486,
-   "mismatch": 0.0,
+   "mismatch": 0.55,
    "ess": 42.42709282131048
   },
   {
@@ -204,7 +204,7 @@
    "abs_err": 0.15772958109471702,
    "bias": -0.04457144734503334,
    "sigma_used": 0.3215004136435482,
-   "mismatch": 0.0,
+   "mismatch": 0.26,
    "ess": 141.98319567152723
   },
   {
@@ -216,7 +216,7 @@
    "abs_err": 0.2297010085797173,
    "bias": -0.00023461739123654347,
    "sigma_used": 0.43700128204315886,
-   "mismatch": 0.0,
+   "mismatch": 0.59,
    "ess": 74.69768308437021
   },
   {
@@ -475,85 +475,85 @@
    "scenario": "well_specified",
    "setting": "all_options",
    "n": 100,
-   "cov90": 0.95,
-   "width90": 0.6270950306293713,
-   "abs_err": 0.11473312477893806,
-   "bias": -0.058326798558056135,
-   "sigma_used": 0.1960350012521776,
+   "cov90": 0.93,
+   "width90": 0.5344224189239681,
+   "abs_err": 0.10690639222956895,
+   "bias": -0.03331670313181697,
+   "sigma_used": 0.19692427952176866,
    "mismatch": 0.0,
-   "ess": 97.67768019374728
+   "ess": 116.87706844978543
   },
   {
    "scenario": "wall_thicker",
    "setting": "all_options",
    "n": 100,
-   "cov90": 0.94,
-   "width90": 0.6226213164571647,
-   "abs_err": 0.12317348902823973,
-   "bias": -0.0741366242673374,
-   "sigma_used": 0.19552893331559662,
+   "cov90": 0.92,
+   "width90": 0.532145344022117,
+   "abs_err": 0.11641889578329671,
+   "bias": -0.050320967979822745,
+   "sigma_used": 0.19669246133292126,
    "mismatch": 0.0,
-   "ess": 97.08221943123417
+   "ess": 116.29343548524322
   },
   {
    "scenario": "sealed_outer",
    "setting": "all_options",
    "n": 100,
-   "cov90": 0.87,
-   "width90": 0.6214093751494772,
-   "abs_err": 0.13882669050630558,
-   "bias": -0.08931136811723567,
-   "sigma_used": 0.1957521774175203,
+   "cov90": 0.84,
+   "width90": 0.5316557578172155,
+   "abs_err": 0.1328948131578571,
+   "bias": -0.06633666752360803,
+   "sigma_used": 0.19720012379244917,
    "mismatch": 0.0,
-   "ess": 96.83278639132959
+   "ess": 116.00101453535436
   },
   {
    "scenario": "batch_exposure",
    "setting": "all_options",
    "n": 100,
-   "cov90": 0.95,
-   "width90": 0.6349316707800918,
-   "abs_err": 0.11487065223369161,
-   "bias": -0.0623286781230538,
-   "sigma_used": 0.1963334114120725,
+   "cov90": 0.93,
+   "width90": 0.5382194074919903,
+   "abs_err": 0.10705178334574633,
+   "bias": -0.037921939791651614,
+   "sigma_used": 0.19609188353439178,
    "mismatch": 0.0,
-   "ess": 93.61948681475947
+   "ess": 110.9353992335215
   },
   {
    "scenario": "flow_between",
    "setting": "all_options",
    "n": 100,
    "cov90": 0.9,
-   "width90": 0.718639266515461,
-   "abs_err": 0.14376708762953072,
-   "bias": -0.09512860891355274,
-   "sigma_used": 0.19618457538730694,
+   "width90": 0.5860347764643697,
+   "abs_err": 0.1268978287853567,
+   "bias": -0.06824358178105655,
+   "sigma_used": 0.19143870890935336,
    "mismatch": 0.0,
-   "ess": 120.52943554117553
+   "ess": 134.67555831039837
   },
   {
    "scenario": "noise_2x",
    "setting": "all_options",
    "n": 100,
    "cov90": 0.89,
-   "width90": 0.9054194770877675,
-   "abs_err": 0.20917416058563018,
-   "bias": -0.14985004257719078,
-   "sigma_used": 0.33955476810441226,
-   "mismatch": 0.0,
-   "ess": 176.88092187943607
+   "width90": 0.8260439383896019,
+   "abs_err": 0.1913265558883506,
+   "bias": -0.11349685295217178,
+   "sigma_used": 0.338453063696551,
+   "mismatch": 0.19,
+   "ess": 205.79731099836462
   },
   {
    "scenario": "mismatch_all",
    "setting": "all_options",
    "n": 100,
-   "cov90": 0.79,
-   "width90": 0.9845323623293661,
-   "abs_err": 0.25869738803141895,
-   "bias": -0.23372638096446402,
-   "sigma_used": 0.33712796341183404,
-   "mismatch": 0.0,
-   "ess": 216.7560603041207
+   "cov90": 0.81,
+   "width90": 0.8100281256490518,
+   "abs_err": 0.21694809581643298,
+   "bias": -0.17042025974374156,
+   "sigma_used": 0.3167167993518437,
+   "mismatch": 0.11,
+   "ess": 235.20130373260793
   }
  ]
 }

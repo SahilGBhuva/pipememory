@@ -1,0 +1,807 @@
+{
+  "base": "http://127.0.0.1:8041",
+  "network_namespace": "unshare -rn network namespace with only loopback; all non-local browser requests blocked and recorded",
+  "zip": {
+    "name": "pipememory-freebuff-real-data-safety-fixes.zip",
+    "bytes": 20128727,
+    "files": 386,
+    "sha256": "bcaf213f7d08162aaf7fa858dc0da0a5a27f54b29d7e5e9a56a042fd4099c509"
+  },
+  "build": "ebf12f1",
+  "commit": "ebf12f15fe45622289ca18852f29662db0640ca1",
+  "example_file": "/tmp/clean_lab_ebf12f1/pipememory-freebuff-real-data-safety-fixes/results/lab-a-to-lab-b-custom-case.json",
+  "screenshot": "screenshots/clean_zip_check_1280.png",
+  "started": "2026-12-21T19:01:22.000Z",
+  "widths": {
+    "390": {
+      "width": 390,
+      "height": 844,
+      "app_open": {
+        "intro": "After a wildfire, which water sample should the lab analyse next?",
+        "intro_buttons": [
+          "Take the guided demo · 7 steps",
+          "Use my own data",
+          "Explore the EPA example"
+        ],
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from real EPA lab data: day-27 forecast 1.64–5.58 mg/L (lab-soak scale: 1 mg/L = 1,000 µg/L) (90% interval, simulated) · next test: analyse the day-20 extraction. Why this test ↓",
+        "footer": "",
+        "build": "ebf12f1",
+        "export_cases_button": {
+          "text": "Export all cases",
+          "visible": true,
+          "in_view": true
+        },
+        "whats_new_in_help": true,
+        "doc_scroll_width": 390
+      },
+      "original": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": false,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 4.259,
+        "quantiles": {
+          "q05": 3.164,
+          "q25": 3.681,
+          "q50": 4.259,
+          "q75": 4.666,
+          "q95": 5.5
+        },
+        "p_exceed": 0.1357,
+        "plan0": {
+          "rank": 1,
+          "t_start": 50,
+          "tau": 3,
+          "reduction": 0.008287,
+          "eig_bits": 0.475
+        },
+        "toast": "Analysis complete · your measurements in, simulated forecasts out",
+        "scrollY": 5653,
+        "overflow_px": 0,
+        "live": "Run finished. Day-57 forecast 3.16–5.50 µg/L."
+      },
+      "help": {
+        "heading": "PIPEMEMORY quick guide",
+        "steps": 10,
+        "images": [
+          {
+            "src": "/img/help/quick-guide-form.png",
+            "alt": "Custom form: pipe inputs and short option labels",
+            "width": 540,
+            "height": 712
+          },
+          {
+            "src": "/img/help/quick-guide-answer.png",
+            "alt": "Answer box with forecast range and next test",
+            "width": 540,
+            "height": 424
+          },
+          {
+            "src": "/img/help/quick-guide-report.png",
+            "alt": "One-page lab report",
+            "width": 794,
+            "height": 560
+          },
+          {
+            "src": "/img/help/quick-guide-compare.png",
+            "alt": "Two saved cases side by side",
+            "width": 794,
+            "height": 600
+          }
+        ],
+        "images_loaded": true,
+        "open": true,
+        "whats_new": {
+          "panel": {
+            "open": true,
+            "help_open": true,
+            "heading": "In-app change list",
+            "subs": [],
+            "items": [
+              "Add a small What is new button in the Help header: a plain panel shows the top section of this local CHANGELOG.md (no outside request), closes with Close or Escape, puts focus on the panel and back on the button, and announces once in the screen-reader live region; a missing or empty changelog shows \"No change list in this copy.\""
+            ],
+            "empty": null,
+            "active_id": "whats-new-dlg",
+            "active_tag": "DIALOG",
+            "live": "What is new panel opened.",
+            "doc_scroll_width": 390,
+            "viewport": 390,
+            "dialog_scroll_width": 368,
+            "dialog_client_width": 368,
+            "overflow_els": []
+          },
+          "after_escape": {
+            "whats_open": false,
+            "help_open": true,
+            "active_id": "btn-whats-new",
+            "live": "What is new panel opened.",
+            "doc_scroll_width": 390
+          },
+          "after_close": {
+            "whats_open": false,
+            "help_open": true,
+            "active_id": "btn-whats-new",
+            "live": "What is new panel opened."
+          }
+        },
+        "closed_by_escape": true,
+        "focus_returned": true
+      },
+      "save_one": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-case-one.json",
+        "downloaded_name": "clean-case-one.json",
+        "bytes": 4735,
+        "sha256": "f1db8200cc7e0d0b415c1cc716e24deb61d2bbbf4c6e9b83442b7500a23e75a8",
+        "lines": 140,
+        "build": "ebf12f1",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 4.259,
+        "p_exceed": 0.1357,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": false,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads_ebf12f1/390-clean-case-one.json"
+      },
+      "open_saved": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation. Why this test ↓",
+        "note_hidden": false,
+        "note_text": "Case opened: 390-clean-case-one.json. The forecast was rerun.",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": false,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 4.259,
+        "quantiles": {
+          "q05": 3.164,
+          "q25": 3.681,
+          "q50": 4.259,
+          "q75": 4.666,
+          "q95": 5.5
+        },
+        "p_exceed": 0.1357,
+        "plan0": {
+          "rank": 1,
+          "t_start": 50,
+          "tau": 3,
+          "reduction": 0.008287,
+          "eig_bits": 0.475
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 973,
+        "overflow_px": 0,
+        "live": "Case opened: 390-clean-case-one.json."
+      },
+      "open_example": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": false,
+        "note_text": "Case opened: lab-a-to-lab-b-custom-case.json. The forecast was rerun.",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 977,
+        "overflow_px": 0,
+        "live": "Case opened: lab-a-to-lab-b-custom-case.json."
+      },
+      "save_two": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-example-case.json",
+        "downloaded_name": "clean-example-case.json",
+        "bytes": 4604,
+        "sha256": "12a3a23c53ba99c90c552ab740e35e032c94e5202c3e92c77104f3a1a29ca9a4",
+        "lines": 139,
+        "build": "ebf12f1",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 3.454,
+        "p_exceed": 0.1885,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": true,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads_ebf12f1/390-clean-example-case.json"
+      },
+      "export": {
+        "download_name": "pipememory_saved_cases.csv",
+        "csv_path": "/tmp/clean_downloads_ebf12f1/390-saved-cases.csv",
+        "bytes": 474,
+        "lines": 3,
+        "header": [
+          "case_name",
+          "pipe_material",
+          "inner_radius_cm",
+          "wall_thickness_cm",
+          "detection_limit",
+          "unit",
+          "sample_days_count",
+          "budget",
+          "forecast_day",
+          "sample_wait_hours",
+          "fit_q05",
+          "fit_q25",
+          "fit_q50",
+          "fit_q75",
+          "fit_q95",
+          "forecast_low",
+          "forecast_high",
+          "status",
+          "saved_at"
+        ],
+        "row_count": 2,
+        "rows": [
+          {
+            "case_name": "390-clean-case-one.json",
+            "pipe_material": "HDPE",
+            "inner_radius_cm": "1.028",
+            "wall_thickness_cm": "0.308",
+            "detection_limit": "0.5",
+            "unit": "ug/L",
+            "sample_days_count": "4",
+            "budget": "3",
+            "forecast_day": "57",
+            "sample_wait_hours": "72",
+            "fit_q05": "3.164",
+            "fit_q25": "3.681",
+            "fit_q50": "4.259",
+            "fit_q75": "4.666",
+            "fit_q95": "5.5",
+            "forecast_low": "3.164",
+            "forecast_high": "5.5",
+            "status": "pass",
+            "saved_at": "2026-12-21T19:01:42Z"
+          },
+          {
+            "case_name": "390-clean-example-case.json",
+            "pipe_material": "HDPE",
+            "inner_radius_cm": "1.028",
+            "wall_thickness_cm": "0.308",
+            "detection_limit": "0.5",
+            "unit": "ug/L",
+            "sample_days_count": "4",
+            "budget": "3",
+            "forecast_day": "57",
+            "sample_wait_hours": "72",
+            "fit_q05": "1.651",
+            "fit_q25": "2.527",
+            "fit_q50": "3.454",
+            "fit_q75": "4.587",
+            "fit_q95": "6.704",
+            "forecast_low": "1.651",
+            "forecast_high": "6.704",
+            "status": "pass",
+            "saved_at": "2026-12-21T19:01:45Z"
+          }
+        ],
+        "first_line": "case_name,pipe_material,inner_radius_cm,wall_thickness_cm,detection_limit,unit,sample_days_count,budget,forecast_day,sample_wait_hours,fit_q05,fit_q25,fit_q50,fit_q75,fit_q95,forecast_low,forecast_high,status,saved_at",
+        "status_text": "2 cases exported, 0 skipped",
+        "status_hidden": false,
+        "toast": "2 cases exported, 0 skipped",
+        "toast_class": "toast show",
+        "doc_scroll_width": 390
+      },
+      "report": {
+        "title": "PIPEMEMORY lab report",
+        "heading": "Forecast and next test for benzene in a polyethylene pipe",
+        "source": "Custom investigation. Measurements were entered by the user (not verified). Forecast and option check are simulated model output.",
+        "sections": [
+          "What was entered",
+          "The answer",
+          "Recommended sample plan",
+          "What this answer rests on",
+          "Full warning list",
+          "Model limits"
+        ],
+        "foot": "PIPEMEMORY version 0.1 Made with build ebf12f1 Generated 2026-12-21 Case file made with build 647021f; opened and forecast rerun with build ebf12f1.",
+        "build_line": "Made with build ebf12f1",
+        "print_button": "",
+        "has_case_diff": false,
+        "has_plan": true,
+        "has_p_exceed": true,
+        "has_detection_limit": true,
+        "has_print_script": true,
+        "print_layout": {
+          "print_media": true,
+          "sheet_padding": "0px",
+          "sheet_box_shadow": "none"
+        },
+        "pdf_path": "/tmp/clean_downloads_ebf12f1/390-report-preview.pdf",
+        "pdf_bytes": 35878,
+        "pdf_pages": 1
+      }
+    },
+    "1280": {
+      "width": 1280,
+      "height": 900,
+      "app_open": {
+        "intro": "After a wildfire, which water sample should the lab analyse next?",
+        "intro_buttons": [
+          "Take the guided demo · 7 steps",
+          "Use my own data",
+          "Explore the EPA example"
+        ],
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from real EPA lab data: day-27 forecast 1.64–5.58 mg/L (lab-soak scale: 1 mg/L = 1,000 µg/L) (90% interval, simulated) · next test: analyse the day-20 extraction. Why this test ↓",
+        "footer": "",
+        "build": "ebf12f1",
+        "export_cases_button": {
+          "text": "Export all cases",
+          "visible": true,
+          "in_view": true
+        },
+        "whats_new_in_help": true,
+        "doc_scroll_width": 1280
+      },
+      "original": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation. Why this test ↓",
+        "note_hidden": true,
+        "note_text": "",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": false,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 4.259,
+        "quantiles": {
+          "q05": 3.164,
+          "q25": 3.681,
+          "q50": 4.259,
+          "q75": 4.666,
+          "q95": 5.5
+        },
+        "p_exceed": 0.1357,
+        "plan0": {
+          "rank": 1,
+          "t_start": 50,
+          "tau": 3,
+          "reduction": 0.008287,
+          "eig_bits": 0.475
+        },
+        "toast": "Analysis complete · your measurements in, simulated forecasts out",
+        "scrollY": 3981,
+        "overflow_px": 0,
+        "live": "Run finished. Day-57 forecast 3.16–5.50 µg/L."
+      },
+      "help": {
+        "heading": "PIPEMEMORY quick guide",
+        "steps": 10,
+        "images": [
+          {
+            "src": "/img/help/quick-guide-form.png",
+            "alt": "Custom form: pipe inputs and short option labels",
+            "width": 540,
+            "height": 712
+          },
+          {
+            "src": "/img/help/quick-guide-answer.png",
+            "alt": "Answer box with forecast range and next test",
+            "width": 540,
+            "height": 424
+          },
+          {
+            "src": "/img/help/quick-guide-report.png",
+            "alt": "One-page lab report",
+            "width": 794,
+            "height": 560
+          },
+          {
+            "src": "/img/help/quick-guide-compare.png",
+            "alt": "Two saved cases side by side",
+            "width": 794,
+            "height": 600
+          }
+        ],
+        "images_loaded": true,
+        "open": true,
+        "whats_new": {
+          "panel": {
+            "open": true,
+            "help_open": true,
+            "heading": "In-app change list",
+            "subs": [],
+            "items": [
+              "Add a small What is new button in the Help header: a plain panel shows the top section of this local CHANGELOG.md (no outside request), closes with Close or Escape, puts focus on the panel and back on the button, and announces once in the screen-reader live region; a missing or empty changelog shows \"No change list in this copy.\""
+            ],
+            "empty": null,
+            "active_id": "whats-new-dlg",
+            "active_tag": "DIALOG",
+            "live": "What is new panel opened.",
+            "doc_scroll_width": 1280,
+            "viewport": 1280,
+            "dialog_scroll_width": 638,
+            "dialog_client_width": 638,
+            "overflow_els": []
+          },
+          "after_escape": {
+            "whats_open": false,
+            "help_open": true,
+            "active_id": "btn-whats-new",
+            "live": "What is new panel opened.",
+            "doc_scroll_width": 1280
+          },
+          "after_close": {
+            "whats_open": false,
+            "help_open": true,
+            "active_id": "btn-whats-new",
+            "live": "What is new panel opened."
+          }
+        },
+        "closed_by_escape": true,
+        "focus_returned": true
+      },
+      "save_one": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-case-one.json",
+        "downloaded_name": "clean-case-one.json",
+        "bytes": 4735,
+        "sha256": "71afde2856990ea1e76d3ed785845d8f95fba860f07d0aa6cc2ad2762fe942a6",
+        "lines": 140,
+        "build": "ebf12f1",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 4.259,
+        "p_exceed": 0.1357,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": false,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads_ebf12f1/1280-clean-case-one.json"
+      },
+      "open_saved": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 3.16–5.50 µg/L (90% interval, simulated) · next test: flush on day 50, 3 d stagnation. Why this test ↓",
+        "note_hidden": false,
+        "note_text": "Case opened: 1280-clean-case-one.json. The forecast was rerun.",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": false,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 4.259,
+        "quantiles": {
+          "q05": 3.164,
+          "q25": 3.681,
+          "q50": 4.259,
+          "q75": 4.666,
+          "q95": 5.5
+        },
+        "p_exceed": 0.1357,
+        "plan0": {
+          "rank": 1,
+          "t_start": 50,
+          "tau": 3,
+          "reduction": 0.008287,
+          "eig_bits": 0.475
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 44,
+        "overflow_px": 0,
+        "live": "Case opened: 1280-clean-case-one.json."
+      },
+      "open_example": {
+        "mode": "custom",
+        "glance": "Enter results\nForecast the rebound\nPick the next test\n\nNow, from your measurements: day-57 forecast (How long the water stands before you take the sample: 72 hours) 1.65–6.70 µg/L (90% interval, simulated) · next test: flush on day 47, 8 h stagnation. Why this test ↓",
+        "note_hidden": false,
+        "note_text": "Case opened: lab-a-to-lab-b-custom-case.json. The forecast was rerun.",
+        "note_class": "callout case-note",
+        "forecast_day": "57",
+        "wait_hours": "72",
+        "ra": "1.028",
+        "wall": "0.308",
+        "material": "HDPE",
+        "units": "ug/L",
+        "sigma_est": true,
+        "flush_log_ok": true,
+        "qoi_t_start": 57,
+        "q50": 3.454,
+        "quantiles": {
+          "q05": 1.651,
+          "q25": 2.527,
+          "q50": 3.454,
+          "q75": 4.587,
+          "q95": 6.704
+        },
+        "p_exceed": 0.1885,
+        "plan0": {
+          "rank": 1,
+          "t_start": 47,
+          "tau": 0.3333333333333333,
+          "reduction": 0.0628,
+          "eig_bits": 0.2331
+        },
+        "toast": "Case opened. The forecast was rerun.",
+        "scrollY": 44,
+        "overflow_px": 0,
+        "live": "Case opened: lab-a-to-lab-b-custom-case.json."
+      },
+      "save_two": {
+        "suggested": "pipememory-custom-case.json",
+        "chosen": "clean-example-case.json",
+        "downloaded_name": "clean-example-case.json",
+        "bytes": 4604,
+        "sha256": "e18360798978979d54083d9c8cb2840401e9d959be8e7afcb051374a170507a5",
+        "lines": 139,
+        "build": "ebf12f1",
+        "format": "pipememory-case",
+        "format_version": 1,
+        "scenario": "custom",
+        "version": "0.1",
+        "q50": 3.454,
+        "p_exceed": 0.1885,
+        "options": {
+          "flush_log_confirmed": true,
+          "wall_uncertain": false,
+          "adaptive_sigma": true,
+          "large_ensemble": false,
+          "flow_uncertain": false,
+          "flow_ramp": false,
+          "slow_path": false
+        },
+        "inputs": {
+          "forecast_day": 57,
+          "forecast_stagnation_hours": 72,
+          "inner_radius_cm": 1.028,
+          "wall_cm": 0.308,
+          "units": "ug/L",
+          "material": "HDPE",
+          "budget": 3
+        },
+        "saved_path": "/tmp/clean_downloads_ebf12f1/1280-clean-example-case.json"
+      },
+      "export": {
+        "download_name": "pipememory_saved_cases.csv",
+        "csv_path": "/tmp/clean_downloads_ebf12f1/1280-saved-cases.csv",
+        "bytes": 476,
+        "lines": 3,
+        "header": [
+          "case_name",
+          "pipe_material",
+          "inner_radius_cm",
+          "wall_thickness_cm",
+          "detection_limit",
+          "unit",
+          "sample_days_count",
+          "budget",
+          "forecast_day",
+          "sample_wait_hours",
+          "fit_q05",
+          "fit_q25",
+          "fit_q50",
+          "fit_q75",
+          "fit_q95",
+          "forecast_low",
+          "forecast_high",
+          "status",
+          "saved_at"
+        ],
+        "row_count": 2,
+        "rows": [
+          {
+            "case_name": "1280-clean-case-one.json",
+            "pipe_material": "HDPE",
+            "inner_radius_cm": "1.028",
+            "wall_thickness_cm": "0.308",
+            "detection_limit": "0.5",
+            "unit": "ug/L",
+            "sample_days_count": "4",
+            "budget": "3",
+            "forecast_day": "57",
+            "sample_wait_hours": "72",
+            "fit_q05": "3.164",
+            "fit_q25": "3.681",
+            "fit_q50": "4.259",
+            "fit_q75": "4.666",
+            "fit_q95": "5.5",
+            "forecast_low": "3.164",
+            "forecast_high": "5.5",
+            "status": "pass",
+            "saved_at": "2026-12-21T19:02:58Z"
+          },
+          {
+            "case_name": "1280-clean-example-case.json",
+            "pipe_material": "HDPE",
+            "inner_radius_cm": "1.028",
+            "wall_thickness_cm": "0.308",
+            "detection_limit": "0.5",
+            "unit": "ug/L",
+            "sample_days_count": "4",
+            "budget": "3",
+            "forecast_day": "57",
+            "sample_wait_hours": "72",
+            "fit_q05": "1.651",
+            "fit_q25": "2.527",
+            "fit_q50": "3.454",
+            "fit_q75": "4.587",
+            "fit_q95": "6.704",
+            "forecast_low": "1.651",
+            "forecast_high": "6.704",
+            "status": "pass",
+            "saved_at": "2026-12-21T19:03:26Z"
+          }
+        ],
+        "first_line": "case_name,pipe_material,inner_radius_cm,wall_thickness_cm,detection_limit,unit,sample_days_count,budget,forecast_day,sample_wait_hours,fit_q05,fit_q25,fit_q50,fit_q75,fit_q95,forecast_low,forecast_high,status,saved_at",
+        "status_text": "2 cases exported, 0 skipped",
+        "status_hidden": false,
+        "toast": "2 cases exported, 0 skipped",
+        "toast_class": "toast show",
+        "doc_scroll_width": 1280
+      },
+      "report": {
+        "title": "PIPEMEMORY lab report",
+        "heading": "Forecast and next test for benzene in a polyethylene pipe",
+        "source": "Custom investigation. Measurements were entered by the user (not verified). Forecast and option check are simulated model output.",
+        "sections": [
+          "What was entered",
+          "The answer",
+          "Recommended sample plan",
+          "What this answer rests on",
+          "Full warning list",
+          "Model limits"
+        ],
+        "foot": "PIPEMEMORY version 0.1 Made with build ebf12f1 Generated 2026-12-21 Case file made with build 647021f; opened and forecast rerun with build ebf12f1.",
+        "build_line": "Made with build ebf12f1",
+        "print_button": "",
+        "has_case_diff": false,
+        "has_plan": true,
+        "has_p_exceed": true,
+        "has_detection_limit": true,
+        "has_print_script": true,
+        "print_layout": {
+          "print_media": true,
+          "sheet_padding": "0px",
+          "sheet_box_shadow": "none"
+        },
+        "pdf_path": "/tmp/clean_downloads_ebf12f1/1280-report-preview.pdf",
+        "pdf_bytes": 35878,
+        "pdf_pages": 1
+      }
+    }
+  },
+  "selfcheck": {
+    "build": "ebf12f1",
+    "all_passed": true,
+    "results": [
+      {
+        "key": "epa_fig2b",
+        "status": "PASS",
+        "line": "EPA Fig2b example: answer 2.370 mg/L, reference 2.370 mg/L (expected range 2.252–2.489 mg/L), PASS, gap +0.00%."
+      },
+      {
+        "key": "custom_example",
+        "status": "PASS",
+        "line": "Custom example: answer 4.259 µg/L, reference 4.259 µg/L (expected range 4.046–4.472 µg/L), PASS, gap +0.00%."
+      },
+      {
+        "key": "plain_fd",
+        "status": "PASS",
+        "line": "Plain finite-difference case (72-hour wait): answer 3.393 µg/L, reference 3.393 µg/L (expected range 3.359–3.427 µg/L), PASS, gap +0.01%."
+      },
+      {
+        "key": "plain_fd_336",
+        "status": "PASS",
+        "line": "Plain finite-difference case (336-hour wait): answer 3.499 µg/L, reference 3.499 µg/L (expected range 3.464–3.534 µg/L), PASS, gap +0.01%."
+      }
+    ]
+  },
+  "whats_new": {
+    "endpoint": "/api/whats-new",
+    "available": true,
+    "heading": "In-app change list",
+    "item_count": 1
+  },
+  "outsideRequests": [],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "dialogs": [],
+  "crashes": [],
+  "network": {
+    "outside_requests": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "dialogs": 0,
+    "crashes": 0,
+    "local_http_requests": 184,
+    "network": "loopback only (unshare -rn)"
+  }
+}

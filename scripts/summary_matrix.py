@@ -12,7 +12,7 @@ Settings (all opt-in app checkboxes; defaults stay off):
   flow_ramp+large     four-structure ramp mixture, 900x270, fixed sigma 0.15
   all_options         all checkboxes on: wall_uncertain + adaptive_sigma + large_ensemble +
                       flow_uncertain + flow_ramp (flow_ramp takes precedence over flow_uncertain),
-                      so four-structure ramp with wall span 0.25-3x inside every structure,
+                      so four-structure ramp with wall span 0.8-1.25x inside every structure,
                       900x270, leave-one-out adaptive sigma
 
 **All truths, observations and results are simulated [SYN].**
@@ -38,8 +38,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from mismatch_coverage import N_TRUTHS, SCENARIOS, SEED, make_truth  # noqa: E402
-from src.inference.ensemble import (Prior, WALL_SPAN, build_ensemble, build_structural_ensemble,  # noqa: E402
-                                    update, weighted_quantiles)
+from src.inference.ensemble import (Prior, WALL_UNCERTAINTY_SPAN, build_ensemble,  # noqa: E402
+                                    build_structural_ensemble, update, weighted_quantiles)
 from src.optimization.design import baseline_uniform  # noqa: E402
 from src.validation import benchmark as bm  # noqa: E402
 
@@ -91,7 +91,7 @@ def ensembles() -> dict:
             g, pr, structures=list(RAMP_STRUCTURES), n_phys_per=225, n_conc=270, seed=SEED,
             structure_weights=RAMP_WEIGHTS)
         _ENS["all_wall_ramp_large"] = build_structural_ensemble(
-            g, pr, structures=[dict(s, wall_span=WALL_SPAN) for s in RAMP_STRUCTURES],
+            g, pr, structures=[dict(s, wall_span=WALL_UNCERTAINTY_SPAN) for s in RAMP_STRUCTURES],
             n_phys_per=225, n_conc=270, seed=SEED, structure_weights=RAMP_WEIGHTS)
     return _ENS
 
@@ -181,7 +181,7 @@ def main(argv=None):
         settings=[dict(key=s, label=lab, ensemble=ens, adaptive_sigma=ad) for s, lab, ens, ad in SETTINGS],
         note="All truths and observations are simulated [SYN]. Same data, noise stream and target as L19. "
              "all_options = wall_uncertain + adaptive_sigma + large_ensemble + flow_uncertain + flow_ramp "
-             "(flow_ramp takes precedence over flow_uncertain; wall span 0.25-3x inside all four structures).",
+             "(flow_ramp takes precedence over flow_uncertain; wall span 0.8-1.25x inside all four structures).",
         runtime_s=rt, aggregate=agg.to_dict(orient="records"),
     )
     (OUT / f"{STEM}.json").write_text(json.dumps(payload, indent=1, default=float))

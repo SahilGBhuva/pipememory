@@ -1,0 +1,731 @@
+{
+  "generated_by": "scripts/forecast_timing.py",
+  "date": "2026-12-20",
+  "evidence": "[SYN] simulated model runs; browser times measured with Playwright headless Chromium",
+  "environment": {
+    "platform": "Linux-7.0.0-38-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "cpus": 2,
+    "numpy": "2.5.5"
+  },
+  "browser": {
+    "method": "Playwright headless Chromium, local server, fresh server per path; cold = first forecast on a fresh server, warm = median of 3 repeats; time from action to answer visible in the page (EPA cold from API request start); continuous 3D draw calls disabled during timing to remove software-GL noise.",
+    "raw": {
+      "before": "results/browser_timing_slow.json",
+      "after": "results/browser_timing_fast.json"
+    },
+    "scenarios": {
+      "EPA": {
+        "before": {
+          "cold_ms": 1057.9,
+          "warm_ms": 31.7,
+          "cold_nav_ms": 1457.4,
+          "cold_api_ms": 1004.7,
+          "warm_runs_ms": [
+            31.69999999552965,
+            29.599999994039536,
+            31.80000000447035
+          ]
+        },
+        "after": {
+          "cold_ms": 795.7,
+          "warm_ms": 32.2,
+          "cold_nav_ms": 1165.1,
+          "cold_api_ms": 726.4,
+          "warm_runs_ms": [
+            33.20000000298023,
+            32.20000000298023,
+            32.100000001490116
+          ]
+        },
+        "speedup_cold": 1.33,
+        "speedup_warm": 0.98,
+        "reduction_cold_pct": 24.8,
+        "reduction_warm_pct": -1.6
+      },
+      "Custom": {
+        "before": {
+          "cold_ms": 1230.2,
+          "warm_ms": 1137.7,
+          "cold_nav_ms": 1230.2,
+          "cold_api_ms": 0,
+          "warm_runs_ms": [
+            1451.6999999955297,
+            1137.7000000029802,
+            1136.7000000029802
+          ]
+        },
+        "after": {
+          "cold_ms": 736.4,
+          "warm_ms": 627,
+          "cold_nav_ms": 736.4,
+          "cold_api_ms": 0,
+          "warm_runs_ms": [
+            648.1000000014901,
+            618.2000000029802,
+            627
+          ]
+        },
+        "speedup_cold": 1.67,
+        "speedup_warm": 1.81,
+        "reduction_cold_pct": 40.1,
+        "reduction_warm_pct": 44.9
+      },
+      "Field": {
+        "before": {
+          "cold_ms": 1637.2,
+          "warm_ms": 1317.2,
+          "cold_nav_ms": 1637.2,
+          "cold_api_ms": 0,
+          "warm_runs_ms": [
+            1317.2000000029802,
+            1320.5,
+            1296.6999999955297
+          ]
+        },
+        "after": {
+          "cold_ms": 1097.2,
+          "warm_ms": 827.1,
+          "cold_nav_ms": 1097.2,
+          "cold_api_ms": 0,
+          "warm_runs_ms": [
+            842.2000000029802,
+            806.8999999985099,
+            827.1000000014901
+          ]
+        },
+        "speedup_cold": 1.49,
+        "speedup_warm": 1.59,
+        "reduction_cold_pct": 33.0,
+        "reduction_warm_pct": 37.2
+      }
+    },
+    "answer_snapshot": {
+      "before": {
+        "mode": "custom",
+        "custom_q50": 4.259,
+        "custom_large": false
+      },
+      "after": {
+        "mode": "custom",
+        "custom_q50": 4.259,
+        "custom_large": false
+      }
+    }
+  },
+  "server_timings": {
+    "EPA": {
+      "before": {
+        "cold_s": 0.6394,
+        "warm_s": 0.0003,
+        "cold_runs_s": [
+          0.647,
+          0.6394,
+          0.6317
+        ],
+        "warm_runs_s": [
+          0.0003,
+          0.0003,
+          0.0003
+        ]
+      },
+      "after": {
+        "cold_s": 0.3989,
+        "warm_s": 0.0003,
+        "cold_runs_s": [
+          0.3987,
+          0.4005,
+          0.3989
+        ],
+        "warm_runs_s": [
+          0.0003,
+          0.0003,
+          0.0003
+        ]
+      }
+    },
+    "Custom": {
+      "before": {
+        "cold_s": 1.2096,
+        "warm_s": 1.0336,
+        "cold_runs_s": [
+          1.2129,
+          1.2096,
+          1.209
+        ],
+        "warm_runs_s": [
+          1.0407,
+          1.032,
+          1.0336
+        ]
+      },
+      "after": {
+        "cold_s": 0.7489,
+        "warm_s": 0.5654,
+        "cold_runs_s": [
+          0.7489,
+          0.7477,
+          0.7523
+        ],
+        "warm_runs_s": [
+          0.5626,
+          0.5676,
+          0.5654
+        ]
+      }
+    },
+    "Field": {
+      "before": {
+        "cold_s": 1.4428,
+        "warm_s": 1.2567,
+        "cold_runs_s": [
+          1.4567,
+          1.4428,
+          1.4389
+        ],
+        "warm_runs_s": [
+          1.2544,
+          1.2617,
+          1.2567
+        ]
+      },
+      "after": {
+        "cold_s": 0.931,
+        "warm_s": 0.7433,
+        "cold_runs_s": [
+          0.9255,
+          0.937,
+          0.931
+        ],
+        "warm_runs_s": [
+          0.7442,
+          0.7433,
+          0.7424
+        ]
+      }
+    }
+  },
+  "stages": {
+    "EPA": {
+      "before": {
+        "total_s": 0.6366,
+        "parts": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.2425,
+            "share_pct": 38.1
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1796,
+            "share_pct": 28.2
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.1424,
+            "share_pct": 22.4
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.0385,
+            "share_pct": 6.0
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.0051,
+            "share_pct": 0.8
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.0032,
+            "share_pct": 0.5
+          },
+          {
+            "name": "Forecast propagation (display)",
+            "seconds": 0.0018,
+            "share_pct": 0.3
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.0236,
+            "share_pct": 3.7
+          }
+        ],
+        "top3": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.2425,
+            "share_pct": 38.1
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1796,
+            "share_pct": 28.2
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.1424,
+            "share_pct": 22.4
+          }
+        ]
+      },
+      "after": {
+        "total_s": 0.4097,
+        "parts": [
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1788,
+            "share_pct": 43.6
+          },
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.1147,
+            "share_pct": 28.0
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.044,
+            "share_pct": 10.7
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.0389,
+            "share_pct": 9.5
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.005,
+            "share_pct": 1.2
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.0032,
+            "share_pct": 0.8
+          },
+          {
+            "name": "Forecast propagation (display)",
+            "seconds": 0.0017,
+            "share_pct": 0.4
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.0233,
+            "share_pct": 5.7
+          }
+        ],
+        "top3": [
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1788,
+            "share_pct": 43.6
+          },
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.1147,
+            "share_pct": 28.0
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.044,
+            "share_pct": 10.7
+          }
+        ]
+      }
+    },
+    "Custom": {
+      "before": {
+        "total_s": 1.2123,
+        "parts": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.824,
+            "share_pct": 68.0
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1862,
+            "share_pct": 15.4
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.1348,
+            "share_pct": 11.1
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.036,
+            "share_pct": 3.0
+          },
+          {
+            "name": "Forecast propagation (display)",
+            "seconds": 0.0142,
+            "share_pct": 1.2
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.0039,
+            "share_pct": 0.3
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.003,
+            "share_pct": 0.2
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.01,
+            "share_pct": 0.8
+          }
+        ],
+        "top3": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.824,
+            "share_pct": 68.0
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1862,
+            "share_pct": 15.4
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.1348,
+            "share_pct": 11.1
+          }
+        ]
+      },
+      "after": {
+        "total_s": 0.7515,
+        "parts": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.4578,
+            "share_pct": 60.9
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1853,
+            "share_pct": 24.7
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.0514,
+            "share_pct": 6.8
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.0359,
+            "share_pct": 4.8
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.0039,
+            "share_pct": 0.5
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.003,
+            "share_pct": 0.4
+          },
+          {
+            "name": "Forecast propagation (display)",
+            "seconds": 0.0006,
+            "share_pct": 0.1
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.0135,
+            "share_pct": 1.8
+          }
+        ],
+        "top3": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.4578,
+            "share_pct": 60.9
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1853,
+            "share_pct": 24.7
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.0514,
+            "share_pct": 6.8
+          }
+        ]
+      }
+    },
+    "Field": {
+      "before": {
+        "total_s": 1.4408,
+        "parts": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 1.0507,
+            "share_pct": 72.9
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1829,
+            "share_pct": 12.7
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.146,
+            "share_pct": 10.1
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.0388,
+            "share_pct": 2.7
+          },
+          {
+            "name": "Forecast propagation (display)",
+            "seconds": 0.0057,
+            "share_pct": 0.4
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.004,
+            "share_pct": 0.3
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.0013,
+            "share_pct": 0.1
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.0111,
+            "share_pct": 0.8
+          }
+        ],
+        "top3": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 1.0507,
+            "share_pct": 72.9
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1829,
+            "share_pct": 12.7
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.146,
+            "share_pct": 10.1
+          }
+        ]
+      },
+      "after": {
+        "total_s": 0.9169,
+        "parts": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.619,
+            "share_pct": 67.5
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1737,
+            "share_pct": 18.9
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.0638,
+            "share_pct": 7.0
+          },
+          {
+            "name": "Forecast bands and quantiles",
+            "seconds": 0.0386,
+            "share_pct": 4.2
+          },
+          {
+            "name": "Histories and marginal summaries",
+            "seconds": 0.0038,
+            "share_pct": 0.4
+          },
+          {
+            "name": "Data fit update",
+            "seconds": 0.0013,
+            "share_pct": 0.1
+          },
+          {
+            "name": "Other and wrapper overhead",
+            "seconds": 0.0162,
+            "share_pct": 1.8
+          }
+        ],
+        "top3": [
+          {
+            "name": "Greedy plan search",
+            "seconds": 0.619,
+            "share_pct": 67.5
+          },
+          {
+            "name": "Prior ensemble build",
+            "seconds": 0.1737,
+            "share_pct": 18.9
+          },
+          {
+            "name": "Strategy and expected scores",
+            "seconds": 0.0638,
+            "share_pct": 7.0
+          }
+        ]
+      }
+    }
+  },
+  "equivalence": {
+    "waits_hours": [
+      24,
+      72,
+      168,
+      336,
+      720,
+      2000
+    ],
+    "seeds": [
+      0,
+      1
+    ],
+    "cases_checked": 18,
+    "max_relative_change": 0.0,
+    "largest_answer_change_pct": 0.0,
+    "all_bit_identical": true,
+    "mismatches": [],
+    "cases": [
+      {
+        "case": "EPA default",
+        "seed": 0,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "EPA default",
+        "seed": 1,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom default",
+        "seed": 0,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom default",
+        "seed": 1,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Field default",
+        "seed": 0,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Field default",
+        "seed": 1,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 24,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 24,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 72,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 168,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 168,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 336,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 336,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 720,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 720,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 0,
+        "wait_hours": 2000,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      },
+      {
+        "case": "Custom wait sweep",
+        "seed": 1,
+        "wait_hours": 2000,
+        "max_relative_change": 0.0,
+        "mismatches": 0
+      }
+    ]
+  },
+  "largest_answer_change_pct": 0.0
+}

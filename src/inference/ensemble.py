@@ -132,6 +132,7 @@ class Ensemble:
     lamF: np.ndarray = None        # (P, n-1) wall-only eigenvalues with water held at 0 (flowing clean water)
     WF: np.ndarray = None          # (P, n-1, n-1) wall-only eigenvectors, WF^T diag(vol) WF = I
     wall_factor: np.ndarray = None  # (P,) wall thickness relative to the nominal geometry (1.0 when fixed)
+    wall_factor_range: tuple | None = None  # (low, high) when every draw varies the wall over one continuous range
     flow_frac: np.ndarray = None   # (P,) float in [0, 1]: starting flowing fraction of each gap (optional)
     flow_order: str = "first"      # "first" / "last": flowing part at gap start / end (for flow_frac)
     flow_slope: np.ndarray = None  # (P,) change in flowing fraction per positive gap (optional steady ramp)
@@ -238,6 +239,128 @@ class Ensemble:
         xw = np.einsum("pij,pj->pi", WF, zf * dec)
         x = np.concatenate([np.zeros((x.shape[0], 1)), xw], axis=1)
         return np.einsum("pji,pj->pi", W, Mv * x)        # back to stagnation eigen-coordinates
+
+    def _flow_params(self, sel, draws):
+        fl = None if self.flow is None else np.asarray(self.flow[sel], bool)
+        if fl is not None and not fl.any():
+            fl = None
+        ff = None if self.flow_frac is None else np.asarray(self.flow_frac[sel], float)
+        fs = None if self.flow_slope is None else np.asarray(self.flow_slope[sel], float)
+        ol_arr = None if self.flow_order_last is None else np.asarray(self.flow_order_last[sel], bool)
+        if ol_arr is not None:
+            if ol_arr.all() or not ol_arr.any():
+                ol_scalar, ol_arr = bool(ol_arr.all()), None
+            else:
+                ol_scalar = None
+        else:
+            ol_scalar = (self.flow_order == "last")
+        return fl, ff, fs, ol_arr, ol_scalar
+
+    def _propagate_tests(self, order, z, t, gap_i, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws):
+        """Advance eigen-coordinate state through ordered tests; same arithmetic as unit_predict."""
+        out = {}
+        exp_cache = {}
+
+        def exp_lam(span):
+            arr = exp_cache.get(span)
+            if arr is None:
+                arr = np.exp(lam * span)
+                if len(exp_cache) < 32:
+                    exp_cache[span] = arr
+            return arr
+
+        for x in order:
+            if x.t_start > t:
+                dt = x.t_start - t
+                if ff is not None:
+                    fg = ff if fs is None else np.clip(ff + fs * gap_i, 0.0, 1.0)
+                    if ol_arr is None:
+                        pos = fg > 0
+                        f_idx = np.flatnonzero(pos) if draws is None else np.asarray(draws)[pos]
+                        f_dt = dt * fg[pos]
+                        if ol_scalar:
+                            z = z * np.exp(lam * (dt * (1.0 - fg))[:, None])
+                            if pos.any():
+                                z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                        else:
+                            if pos.any():
+                                z[pos] = self._flow_gap(f_idx, z[pos], f_dt)
+                            z = z * np.exp(lam * (dt * (1.0 - fg))[:, None])
+                    else:
+                        idx_all = np.arange(z.shape[0]) if draws is None else np.asarray(draws)
+                        znew = np.empty_like(z)
+                        for mask, is_last in ((ol_arr, True), (~ol_arr, False)):
+                            if not mask.any():
+                                continue
+                            fsub, idxs = fg[mask], idx_all[mask]
+                            pos = fsub > 0
+                            zsub = z[mask]
+                            if is_last:
+                                zsub = zsub * np.exp(lam[mask] * (dt * (1.0 - fsub))[:, None])
+                                if pos.any():
+                                    zsub[pos] = self._flow_gap(idxs[pos], zsub[pos], dt * fsub[pos])
+                            else:
+                                if pos.any():
+                                    zsub[pos] = self._flow_gap(idxs[pos], zsub[pos], dt * fsub[pos])
+                                zsub = zsub * np.exp(lam[mask] * (dt * (1.0 - fsub))[:, None])
+                            znew[mask] = zsub
+                        z = znew
+                    gap_i += 1
+                else:
+                    zf = None
+                    if fl is not None:
+                        idx = np.flatnonzero(fl) if draws is None else np.asarray(draws)[fl]
+                        zf = self._flow_gap(idx, z[fl], dt)
+                    z *= exp_lam(dt)
+                    if zf is not None:
+                        z[fl] = zf
+            z -= c0 * np.einsum("pn,pn->p", W0, z)[:, None]
+            z *= exp_lam(x.tau)
+            out[x] = np.maximum(np.einsum("pn,pn->p", W0, z), 0.0)
+            t = x.t_sample
+        return out, z, t, gap_i
+
+    def state_after(self, schedule, draws=None):
+        """Exact state (z, t, gap_i) after a prefix of tests, for repeated continuations."""
+        sel = slice(None) if draws is None else draws
+        lam, W0, c0 = self.lam[sel], self.W0[sel], self.c0[sel]
+        z = self.z0[sel].copy()
+        tests = [t for t in schedule if t is not SOAK and t != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(sel, draws)
+        _, z, t, gap_i = self._propagate_tests(order, z, 0.0, 0, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws)
+        return z, t, gap_i
+
+    def unit_predict_and_state(self, schedule):
+        """Unit predictions (P, len(schedule)) and the state after the schedule, in one pass.
+
+        Same numbers as unit_predict(schedule) and state_after(schedule). Used for long
+        Field records so the executed schedule is advanced once, not twice.
+        """
+        lam, W0, c0 = self.lam, self.W0, self.c0
+        z = self.z0.copy()
+        tests = [t for t in schedule if t is not SOAK and t != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(slice(None), None)
+        out, z, t, gap_i = self._propagate_tests(order, z, 0.0, 0, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, None)
+        cols = [self.soak_unit if (s is SOAK or s == SOAK) else out[s] for s in schedule]
+        U = np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
+        return U, (z, t, gap_i)
+
+    def unit_predict_from(self, schedule, state, draws=None) -> np.ndarray:
+        """Like unit_predict, starting from a state returned by state_after for an earlier prefix."""
+        sel = slice(None) if draws is None else draws
+        lam, W0, c0 = self.lam[sel], self.W0[sel], self.c0[sel]
+        z, t, gap_i = state
+        z = z.copy()
+        tests = [t0 for t0 in schedule if t0 is not SOAK and t0 != SOAK]
+        order = check_schedule(tests)
+        fl, ff, fs, ol_arr, ol_scalar = self._flow_params(sel, draws)
+        out, z, t, gap_i = self._propagate_tests(order, z, t, gap_i, lam, W0, c0, fl, ff, fs, ol_arr, ol_scalar, draws)
+        cols = []
+        for s in schedule:
+            cols.append(self.soak_unit[sel] if (s is SOAK or s == SOAK) else out[s])
+        return np.column_stack(cols) if cols else np.zeros((lam.shape[0], 0))
 
     def predict(self, schedule) -> np.ndarray:
         """Predictions (P, C, len(schedule))."""
@@ -363,6 +486,7 @@ def build_ensemble(geometry: PipeGeometry, prior: Prior | None = None, n_phys: i
     ens.flow_order_last = None
     ens.log_w = np.zeros((n_phys, n_conc))
     ens.wall_factor = wf
+    ens.wall_factor_range = tuple(wall_factor_range) if wall_factor_range and hi_w > lo_w else None
     return ens
 
 
@@ -384,6 +508,10 @@ DEFAULT_STRUCTURES = [
 # 0.67 -> 0.90, at x0.35 0.43 -> 0.77, at x2.5 unchanged at 0.90, with intervals about 20% wider. A narrower
 # span (0.4-2.0) reached only 0.80 at x0.5 and gave no gain at x0.35.
 WALL_SPAN = (0.25, 3.0)
+# Custom investigation wall-uncertainty option (opt-in): keep draws near the user's entered wall. The earlier
+# 0.25-3.0 span let forecasts use wall thicknesses far outside the measured lab-pipe range; 0.8-1.25 x the
+# entered value is the app clamp (not used by the continuous-wall structural member, which keeps WALL_SPAN).
+WALL_UNCERTAINTY_SPAN = (0.8, 1.25)
 CONTINUOUS_WALL_STRUCTURES = DEFAULT_STRUCTURES + [
     dict(name="held exposure, outer sink, continuous wall thickness (0.25-3.0 x nominal)", mode="held",
          outer_bc="sink", wall_factor=1.0, wall_span=WALL_SPAN),
@@ -438,6 +566,8 @@ def build_structural_ensemble(geometry: PipeGeometry, prior: Prior | None = None
     else:
         ens.flow, ens.flow_frac = cat("flow"), None
     ens.wall_factor = cat("wall_factor")
+    spans = [e.wall_factor_range for e in parts]
+    ens.wall_factor_range = spans[0] if spans and spans[0] is not None and all(s == spans[0] for s in spans) else None
     ens.log_w = np.zeros((ens.n_phys, ens.conc.size))
     ens.log_prior_phys = (None if sw is None else
                           np.repeat(np.log(sw), [e.n_phys for e in parts]))
@@ -524,6 +654,13 @@ def normalise_obs(obs):
     return out
 
 
+# Mismatch test: largest standardized residual among the observations, for the
+# best-fitting history.  Threshold is the measured 99th percentile of that
+# statistic on 500 clean simulated runs with 6 observations (see
+# scripts/mismatch_calibration.py and reports/mismatch_flag.md); the textbook
+# chi-square table is not used because the best of many histories is biased low.
+MISMATCH_POINT_MISS_THRESHOLD = 2.558
+
 @dataclass
 class FitDiagnostics:
     n_obs: int
@@ -539,6 +676,48 @@ class FitDiagnostics:
 
 
 EDGE_BAND, EDGE_ALARM = 0.1, 0.4  # prior mass in each 10% edge band is 0.1; alarm when the posterior has 0.4
+# Wall check: run three quick forecasts with the wall at 0.8x, 1x and 1.25x the entered wall and report
+# the three medians and their spread as a percent of the entered-wall median. This is an informational
+# number, not a warning: no threshold and no banner.
+WALL_SENSITIVITY_FACTORS = (0.8, 1.0, 1.25)
+WALL_CHECK_PENDING = "WALL CHECK: checking the three wall answers..."
+
+
+def _fmt_wall_answer(v: float) -> str:
+    v = float(v)
+    if v >= 100:
+        return f"{v:.0f}"
+    if v >= 10:
+        return f"{v:.1f}"
+    if v >= 0.001:
+        return f"{v:.3f}"
+    return f"{v:.2e}"
+
+
+def wall_check_result(m_lo: float, m_mid: float, m_hi: float) -> dict:
+    """Return the wall-check field for medians at wall 0.8x, 1x and 1.25x the entered wall.
+
+    The spread is (highest - lowest) / entered-wall median, as a percent. There is no cut-off and no
+    warning: the three answers and their spread are shown as plain numbers.
+    """
+    vals = np.asarray([m_lo, m_mid, m_hi], dtype=float)
+    if not np.all(np.isfinite(vals)):
+        raise ValueError("Wall-check answers must be finite.")
+    lo, hi = float(vals.min()), float(vals.max())
+    denom = abs(float(m_mid))
+    if denom <= 0:
+        denom = max(abs(hi), abs(lo), 1e-12)
+    spread_pct = 100.0 * (hi - lo) / denom
+    line = (
+        f"WALL CHECK: with the wall 20% thinner the answer is {_fmt_wall_answer(m_lo)} ug/L, "
+        f"as entered it is {_fmt_wall_answer(m_mid)} ug/L, 25% thicker it is {_fmt_wall_answer(m_hi)} ug/L. "
+        f"The spread is {spread_pct:.2f}% of the entered answer.")
+    return {
+        "status": "done",
+        "answers_ug_L": {"0.8": float(m_lo), "1.0": float(m_mid), "1.25": float(m_hi)},
+        "spread_percent": float(spread_pct),
+        "line": line,
+    }
 
 
 def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
@@ -559,7 +738,8 @@ def _edge_masses(ens: Ensemble, w: np.ndarray) -> dict:
 
 
 def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float = SIGMA_FLOOR,
-           likelihood: str = "normal", df: float = 4.0, adaptive_sigma: bool = False) -> FitDiagnostics:
+           likelihood: str = "normal", df: float = 4.0, adaptive_sigma: bool = False,
+           precomputed_unit=None) -> FitDiagnostics:
     """Set weights from observations [(test|SOAK, value|None, DL)].
 
     executed: optional list of additional tests that were RUN (flushed) but not
@@ -571,6 +751,8 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     (each detected result is predicted by a fit that leaves it out; root-mean-square with the
     sqrt((n-1)/n) finite-sample adjustment) and refit with the larger value (experimental, limitation L19).
     Never shrinks sigma below the value given.
+    precomputed_unit: optional (schedule, U) from Ensemble.unit_predict_and_state for the same schedule;
+    long records reuse it instead of advancing the schedule again (same numbers).
     """
     if not (np.isfinite(sigma) and sigma > 0):
         raise ValueError("sigma must be positive.")
@@ -584,40 +766,127 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
         warns.append(f"Log-error SD raised from {sigma:g} to the model-error floor {sigma_floor:g} "
                      "(Haupert et al. 2023 Fig1 measured-vs-model scatter).")
         sigma = sigma_floor
+    # The mismatch test always uses the starting noise level, before any adaptive-sigma increase. A higher
+    # fitted noise level widens the interval but must not hide that the model itself fits badly.
+    mismatch_sigma = sigma
     ens.observations = obs
-    sched = [o[0] for o in obs] + [t for t in (executed or []) if t not in [o[0] for o in obs]]
+    obs_tests = [o[0] for o in obs]
+    seen_tests = set(obs_tests)
+    sched = obs_tests + [t for t in (executed or []) if t not in seen_tests]
     lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
+    maxsq = np.zeros_like(lw)
+    worst_idx = np.full(lw.shape, -1, dtype=int)
     if obs:
-        P = ens.predict(sched)
-        if adaptive_sigma:
-            lw0 = np.zeros_like(lw)
-            for k, (t, v, dl) in enumerate(obs):
-                lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
-            ens.log_w = lw0
-            est = _residual_sigma(P, obs, sigma)
-            if est > sigma * (1 + 1e-9):
-                warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}.")
-                sigma = est
-        for k, (t, v, dl) in enumerate(obs):
-            p = P[:, :, k]
-            lw += obs_loglik(p, v, dl, sigma, likelihood, df)
-            lp = np.log(np.maximum(p, PRED_FLOOR))
-            if v is not None:
-                chi += ((np.log(v) - lp) / sigma) ** 2
+        if len(obs) > 40 and not adaptive_sigma:
+            # Long Field records: stream one observation at a time from the (P, N) unit
+            # predictions instead of building the (P, C, N) tensor in memory.
+            if precomputed_unit is not None and precomputed_unit[0] == sched:
+                U = precomputed_unit[1]
             else:
-                z = (lp - np.log(dl)) / sigma
-                chi += np.where(z > 0, z ** 2, 0.0)
+                U = ens.unit_predict(sched)
+            log_norm = np.log(sigma * np.sqrt(2 * np.pi))
+            use_logs = likelihood == "normal"
+            if use_logs:
+                log_conc = np.log(ens.conc)
+                log_floor = np.log(PRED_FLOOR)
+            for block_start in range(0, len(obs), 512):
+                block_end = min(len(obs), block_start + 512)
+                log_u = np.log(U[:, block_start:block_end]) if use_logs else None
+                for k in range(block_start, block_end):
+                    t, v, dl = obs[k]
+                    if use_logs:
+                        lp = np.maximum(log_u[:, k - block_start][:, None] + log_conc[None, :], log_floor)
+                    else:
+                        p = U[:, k][:, None] * ens.conc[None, :]
+                        lp = np.log(np.maximum(p, PRED_FLOOR))
+                    if likelihood == "student_t":
+                        lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                        if v is not None:
+                            z = (np.log(v) - lp) / mismatch_sigma
+                            sq = z ** 2
+                            chi += sq
+                            better = sq > maxsq
+                            maxsq = np.where(better, sq, maxsq)
+                            worst_idx = np.where(better, k, worst_idx)
+                        else:
+                            z = (lp - np.log(dl)) / mismatch_sigma
+                            sq = np.where(z > 0, z ** 2, 0.0)
+                            chi += sq
+                            better = sq > maxsq
+                            maxsq = np.where(better, sq, maxsq)
+                            worst_idx = np.where(better, k, worst_idx)
+                    elif v is not None:
+                        lv = np.log(v)
+                        z = (lv - lp) / sigma
+                        z2 = z ** 2
+                        lw += -0.5 * z2 - log_norm - lv
+                        r = (lv - lp) / mismatch_sigma
+                        sq = r ** 2
+                        chi += sq
+                        better = sq > maxsq
+                        maxsq = np.where(better, sq, maxsq)
+                        worst_idx = np.where(better, k, worst_idx)
+                    else:
+                        ldl = np.log(dl)
+                        lw += log_ndtr((ldl - lp) / sigma)
+                        z = (lp - ldl) / mismatch_sigma
+                        sq = np.where(z > 0, z ** 2, 0.0)
+                        chi += sq
+                        better = sq > maxsq
+                        maxsq = np.where(better, sq, maxsq)
+                        worst_idx = np.where(better, k, worst_idx)
+        else:
+            P = ens.predict(sched)
+            if adaptive_sigma:
+                lw0 = np.zeros_like(lw)
+                for k, (t, v, dl) in enumerate(obs):
+                    lw0 += obs_loglik(P[:, :, k], v, dl, sigma)
+                ens.log_w = lw0
+                est = _residual_sigma(P, obs, sigma)
+                if est > sigma * (1 + 1e-9):
+                    warns.append(f"Noise level estimated from the residuals: sigma raised from {sigma:g} to {est:g}. "
+                                 "A high noise estimate can also mean the model fits the data badly, not only that the "
+                                 "lab is noisy. It does not remove the MODEL MISMATCH check.")
+                    sigma = est
+            for k, (t, v, dl) in enumerate(obs):
+                p = P[:, :, k]
+                lw += obs_loglik(p, v, dl, sigma, likelihood, df)
+                lp = np.log(np.maximum(p, PRED_FLOOR))
+                if v is not None:
+                    z = (np.log(v) - lp) / mismatch_sigma
+                    sq = z ** 2
+                    chi += sq
+                    better = sq > maxsq
+                    maxsq = np.where(better, sq, maxsq)
+                    worst_idx = np.where(better, k, worst_idx)
+                else:
+                    z = (lp - np.log(dl)) / mismatch_sigma
+                    sq = np.where(z > 0, z ** 2, 0.0)
+                    chi += sq
+                    better = sq > maxsq
+                    maxsq = np.where(better, sq, maxsq)
+                    worst_idx = np.where(better, k, worst_idx)
     ens.log_w = lw
     w = ens.weights()
     ess_grid = float(1.0 / np.sum(w ** 2))
     ess = float(1.0 / np.sum(w.sum(axis=1) ** 2))
-    best = float(chi.min()) if obs else 0.0
-    thr = float(chi2.ppf(0.999, max(len(obs), 1)))
-    mismatch = bool(obs) and best > thr
+    if obs:
+        best_idx = int(np.argmin(chi))
+        max_point_miss = float(np.sqrt(maxsq.flat[best_idx]))
+        worst_point = int(worst_idx.flat[best_idx])
+        worst_test = obs[worst_point][0] if 0 <= worst_point < len(obs) else None
+        worst_day = getattr(worst_test, "t_start", None)
+    else:
+        max_point_miss = 0.0
+        worst_day = None
+    best = max_point_miss
+    thr = MISMATCH_POINT_MISS_THRESHOLD
+    mismatch = bool(obs) and max_point_miss > thr
     if mismatch:
-        warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations (best chi-square "
-                     f"{best:.1f} > 99.9% threshold {thr:.1f}). Predictions are not reliable.")
+        day_text = (f"{worst_day:g}" if worst_day is not None else "one of the measurements")
+        warns.append(f"Model mismatch: the measurement on day {day_text} is further from every modelled "
+                     f"history than the model allows. Predictions are not reliable.")
     edges = _edge_masses(ens, w)
     edge = float(sum(edges["C_exp"]))
     all_nd = bool(obs) and all(o[1] is None for o in obs)
