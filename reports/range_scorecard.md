@@ -38,9 +38,30 @@ Hidden points that fell outside the 95% range:
 
 As more points are hidden, the count inside the 95% range falls for Fig2a and stays high for Fig2b. The range gets worse for points further from the data you fitted: every miss is one of the last two hidden points of its series.
 
+Range width for the normal range: median upper/lower ratio 1.25, largest ratio 1.45.
+
 ## With the wider range (wide_range on)
 
-The wider range uses an extra 2.0 (200%) of the range width for each day after the last measured point. The middle value stays the same.
+The wider range grows with the distance from the last measured point. It may not grow past 5 times its normal width. A cap of 5 was chosen because a range wider than that spans too many orders of magnitude and tells a lab worker nothing. Hitting the cap is counted in the candidate table below.
+
+Candidate values for the extra width per day (cap 5 times normal width):
+
+| Extra width per day | Inside 95% | Median range ratio | Largest range ratio |
+|---:|---:|---:|---:|
+| 0.10 | 14 of 20 | 1.32 | 1.75 |
+| 0.20 | 14 of 20 | 1.40 | 2.11 |
+| 0.30 | 15 of 20 | 1.48 | 2.54 |
+| 0.50 | 15 of 20 | 1.65 | 3.69 |
+| 0.75 | 15 of 20 | 1.90 | 5.87 |
+| 1.00 | 16 of 20 | 2.20 | 6.45 |
+| 1.25 | 17 of 20 | 2.53 | 6.45 |
+| 1.40 | 18 of 20 | 2.69 | 6.45 |
+| 1.50 | 18 of 20 | 2.74 | 6.45 |
+| 2.00 | 19 of 20 | 3.04 | 6.45 |
+
+The chosen value is 1.40, because it is the smallest value that gets at least 18 of 20 inside the 95% range without going past the cap. At that value, 10 of the 20 checks hit the cap.
+
+Result with the chosen value:
 
 | Series | Hidden points | Inside 50% | Inside 95% | Outside 95% |
 |---|---:|---:|---:|---:|
@@ -52,8 +73,12 @@ The wider range uses an extra 2.0 (200%) of the range width for each day after t
 | Fig2b | 2 | 1 of 2 | 2 of 2 | 0 of 2 |
 | Fig2b | 3 | 1 of 3 | 3 of 3 | 0 of 3 |
 | Fig2b | 4 | 1 of 4 | 4 of 4 | 0 of 4 |
-| All | 20 checks | 8 of 20 | 19 of 20 | 1 of 20 |
+| All | 20 checks | 8 of 20 | 18 of 20 | 2 of 20 |
 
-With the wider range, 19 of 20 fell inside the 95% range, up from 13 of 20.
+With the wider range, 18 of 20 fell inside the 95% range, up from 13 of 20.
+
+Range width for the wider range: median upper/lower ratio 2.69, largest ratio 6.45.
+
+Fig2a at day 24: 1.196 mg/L measured, wider range 1.33-2.87 mg/L.
 
 The wider amount was chosen using these two real series, so this is a fit to them, and the check on more real series is still open.

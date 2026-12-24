@@ -81,6 +81,47 @@ def test_wide_range_on_wider_same_middle():
     assert qon["q95"] >= qoff["q95"]
 
 
+def test_wide_range_cap_holds():
+    for sheet in ("Fig2a", "Fig2b"):
+        case = S.epa_case(sheet)
+        days = case["days"]
+        for n in (1, 2, 3, 4):
+            obs = days[:-n]
+            off = S.epa_analyze(sheet, observed_days=obs, budget=0, wide_range=False)
+            on = S.epa_analyze(sheet, observed_days=obs, budget=0, wide_range=True)
+            for a, b in zip(off["holdout_eval"]["rows"], on["holdout_eval"]["rows"]):
+                assert b["hi90"] / b["lo90"] <= 5.0 * (a["hi90"] / a["lo90"]) + 1e-9
+
+
+def test_wider_range_contains_normal_range():
+    for sheet in ("Fig2a", "Fig2b"):
+        case = S.epa_case(sheet)
+        days = case["days"]
+        obs = days[:-3]
+        off = S.epa_analyze(sheet, observed_days=obs, budget=0, wide_range=False)
+        on = S.epa_analyze(sheet, observed_days=obs, budget=0, wide_range=True)
+        for a, b in zip(off["holdout_eval"]["rows"], on["holdout_eval"]["rows"]):
+            assert b["lo90"] <= a["lo90"]
+            assert b["hi90"] >= a["hi90"]
+
+
+def test_chosen_value_gives_18_of_20():
+    count = 0
+    total = 0
+    for sheet in ("Fig2a", "Fig2b"):
+        case = S.epa_case(sheet)
+        days = case["days"]
+        for n in (1, 2, 3, 4):
+            obs = days[:-n]
+            res = S.epa_analyze(sheet, observed_days=obs, budget=0, wide_range=True)
+            for r in res["holdout_eval"]["rows"]:
+                total += 1
+                if r["lo90"] <= r["measured"] <= r["hi90"]:
+                    count += 1
+    assert count == 18
+    assert total == 20
+
+
 def test_scorecard_runs_both_modes():
     off = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=False)
     on = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=True)

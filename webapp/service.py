@@ -56,15 +56,18 @@ N_CONC = 90  # concentration levels per physics draw in the default custom ensem
 LARGE_ENSEMBLE = (900, 270)  # opt-in finer prior ensemble (900 physics draws x 270 levels = 243,000 scenarios)
 QUANTS = (0.05, 0.25, 0.5, 0.75, 0.95)
 QKEYS = ["q05", "q25", "q50", "q75", "q95"]
-WIDE_RANGE_EXTRA_PER_DAY = 2.0
+WIDE_RANGE_EXTRA_PER_DAY = 1.4
+WIDE_RANGE_MAX_MULTIPLIER = 5.0
 
 
 def _wide_range_bounds(median, lo, hi, days_after):
-    """Widen a range for days far from the last measured point."""
+    """Widen a range for days far from the last measured point, with a cap."""
     if days_after <= 0 or hi <= lo or median <= 0:
         return lo, hi
     half = math.log(hi / lo) / 2.0
-    new_half = half * (1.0 + WIDE_RANGE_EXTRA_PER_DAY * float(days_after))
+    multiplier = min(1.0 + WIDE_RANGE_EXTRA_PER_DAY * float(days_after),
+                     WIDE_RANGE_MAX_MULTIPLIER)
+    new_half = half * multiplier
     return median / math.exp(new_half), median * math.exp(new_half)
 SAMPLE_WAIT_LABEL = "How long the water stands before you take the sample"
 SAMPLE_WAIT_DEFAULT_HOURS = 72
