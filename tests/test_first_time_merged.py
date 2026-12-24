@@ -139,6 +139,10 @@ def test_wide_range_cap_line_only_when_cap_hit():
     assert off_far["qoi"].get("wide_range_capped") is not True
 
 
+def test_cap_line_gated_in_app_js():
+    assert '${C.wideRange && r.qoi.wide_range_capped ? " This range is at its widest allowed' in APP
+
+
 def test_scorecard_runs_both_modes():
     off = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=False)
     on = S.epa_analyze("Fig2b", observed_days=[0, 1, 2, 3, 7, 8], budget=0, wide_range=True)

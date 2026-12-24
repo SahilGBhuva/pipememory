@@ -59,6 +59,8 @@ Candidate values for the extra width per day (cap 5 times normal width):
 | 1.50 | 18 of 20 | 10 | 2.74 | 6.45 |
 | 2.00 | 19 of 20 | 10 | 3.04 | 6.45 |
 
+At the chosen 1.40, 10 of the 20 checks already hit the widest allowed range, so the cap does most of the widening and the per-day value matters little past 1.25.
+
 The chosen value is 1.40, because it is the smallest value that gets at least 18 of 20 inside the 95% range without going past the cap. At that value, 10 of the 20 checks hit the cap. Most of the widening comes from the cap, not from the value.
 
 Result with the chosen value:
@@ -88,4 +90,4 @@ Range width for the wider range: median upper/lower ratio 2.69, largest ratio 6.
 
 Fig2a at day 24: 1.196 mg/L measured, wider range 1.33-2.87 mg/L.
 
-The wider amount was chosen using these two real series, so this is a fit to them, and the check on more real series is still open.
+The wider amount was chosen using these two real series, so this is a fit to them, and the check on more real series is still open. At the chosen 1.40, 10 of the 20 checks already hit the widest allowed range, so the cap does most of the widening and the per-day value matters little past 1.25.
