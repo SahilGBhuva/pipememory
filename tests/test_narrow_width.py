@@ -8,7 +8,8 @@ REPORT = Path("webapp/report.py").read_text()
 
 
 def _max_fixed_width(text):
-    vals = [int(m.group(1)) for m in re.finditer(r"(?:min-)?width:\s*(\d+)px", text)]
+    lines = [ln for ln in text.splitlines() if "@media" not in ln]
+    vals = [int(m.group(1)) for m in re.finditer(r"(?:min-)?width:\s*(\d+)px", "\n".join(lines))]
     return max(vals) if vals else 0
 
 

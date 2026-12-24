@@ -179,7 +179,7 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
 .rv.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } .photo img { transition: none; } html { scroll-behavior: auto; } }
 
-@media (max-width: min(100%, 1100px)) {
+@media (max-width: 1100px) {
   .hero, .split, .fig-grid, .twins, .twin, .srcs { grid-template-columns: 1fr; }
   .facts, .steps, .ev, .judge { grid-template-columns: 1fr; }
   .facts > div + div, .steps > div + div, .ev > div + div, .judge > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--rule); }
@@ -189,7 +189,7 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
 }
 
 /* ---------- phones ---------- */
-@media (max-width: 40rem) {
+@media (max-width: 640px) {
   .wrap { padding: 0 20px; }
   .guides { display: none; }
   .nav { margin: 10px 10px 0; padding: 0 6px 0 14px; height: 54px; }
@@ -212,8 +212,8 @@ footer { border-top: 1px solid var(--rule-2); padding: 50px 0 30px; position: re
 .use { margin-top: 34px; padding: 22px 0 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: minmax(200px, 1fr) 2.2fr; gap: 12px 32px; }
 .use h3 { margin: 0; font: 380 24px/1.2 var(--serif); letter-spacing: -.01em; }
 .use p { margin: 0; color: var(--ink-2); line-height: 1.6; max-width: 72ch; }
-@media (max-width: min(100%, 860px)) { .use { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .use { grid-template-columns: 1fr; } }
 .nav .links a { white-space: nowrap; }
-@media (max-width: min(100%, 1500px)) { .nav .links { gap: 18px; } .nav .links a { font-size: 14px; } }
-@media (max-width: min(100%, 1320px)) { .nav .links a[href="#why"], .nav .links a[href="#sources"] { display: none; } }
+@media (max-width: 1500px) { .nav .links { gap: 18px; } .nav .links a { font-size: 14px; } }
+@media (max-width: 1320px) { .nav .links a[href="#why"], .nav .links a[href="#sources"] { display: none; } }
 section[id], .band[id] { scroll-margin-top: 90px; }

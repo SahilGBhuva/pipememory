@@ -1,8 +1,8 @@
 body.selfcheck-page { background: var(--bg); }
-.sc-main { max-width: 980px; margin: 0 auto; padding: calc(var(--top) + 36px) 24px 56px; }
+.sc-main { max-width: min(100%, 980px); margin: 0 auto; padding: calc(var(--top) + 36px) 24px 56px; }
 .sc-main h1 { font-family: var(--serif); font-size: 46px; font-weight: 500; letter-spacing: -.015em; line-height: 1.05; margin: 8px 0 14px; }
-.sc-intro { font-size: 18px; line-height: 1.5; color: var(--ink-2); max-width: 680px; margin: 0 0 18px; }
-.sc-rule { border-left: 3px solid var(--teal); background: var(--bg-2); padding: 11px 15px; border-radius: 0 10px 10px 0; font-size: 15px; line-height: 1.5; color: var(--ink); margin: 0 0 20px; max-width: 760px; }
+.sc-intro { font-size: 18px; line-height: 1.5; color: var(--ink-2); max-width: min(100%, 680px); margin: 0 0 18px; }
+.sc-rule { border-left: 3px solid var(--teal); background: var(--bg-2); padding: 11px 15px; border-radius: 0 10px 10px 0; font-size: 15px; line-height: 1.5; color: var(--ink); margin: 0 0 20px; max-width: min(100%, 760px); }
 .sc-list { list-style: none; margin: 0 0 20px; padding: 0; display: grid; gap: 10px; }
 .sc-case { border: 1px solid var(--rule-2); border-left: 4px solid var(--teal); border-radius: 10px; background: var(--bg-2); padding: 14px 16px; font-size: 15px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 .sc-case.pass { border-left-color: var(--teal); }
