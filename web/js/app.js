@@ -853,7 +853,7 @@ function renderFieldDataChangedState() {
   d3.select("#ev-svg").selectAll("*").remove();
   d3.select("#cand-svg").attr("height", 0).selectAll("*").remove();
   const ld = $("#pipe-loading");
-  if (ld) { ld.style.display = ""; ld.textContent = "Press Recompute to run all rows."; }
+  if (ld) { ld.style.display = ""; ld.textContent = "Press Run analysis to run all rows."; }
   const p = $("#pipe"); if (p && p.style) p.style.opacity = ".2";
   const st = $("#stage-sub"); if (st) st.textContent = "";
   const et = $("#ev-title"); if (et) et.textContent = "Rebound forecast";
@@ -1064,7 +1064,7 @@ function renderCh2() {
       <div class="field-file-bar"><button class="btn" id="field-file-load" type="button">Load field data file</button><input type="file" id="field-file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Load field data file"><label class="small" for="field-date-order">Dates:</label><select id="field-date-order" aria-label="Date order"><option value="">Not chosen</option><option value="day">Dates are day first</option><option value="month">Dates are month first</option></select><span class="small field-file-hint">CSV, TXT or XLSX columns: day, value (µg/L). Optional: stagnation_hours, detection_limit. XLSX reads the first sheet. Drop a file on this bar.</span></div>
       <div id="field-file-host">${fieldFileHtml(S.field.file)}</div>
       <p>Each test means: flush on day <i>t</i>, let the water stand for the stagnation time, then send the first draw to the lab. Leave the value blank for a non-detect. It is treated as censored below the detection limit, not as zero.</p>
-      ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Recompute to run all rows.</p>` : ""}
+      ${S.field.obs.length > FIELD_EDITABLE_LIMIT ? `<p class="small field-readonly-note" id="field-readonly-note">Long record: all ${fieldCountText(S.field.obs.length)} rows are shown read-only so the page stays quick. Press Run analysis to run all rows.</p>` : ""}
       <div class="field-limits" id="field-limits" role="group" aria-labelledby="field-limits-h">
         <span class="field-limits-title" id="field-limits-h">Detection limits</span>
         <span class="field-limits-value" id="field-limits-value">${esc(fieldLimitsValueText())}</span>
@@ -1076,7 +1076,7 @@ function renderCh2() {
       <div id="data-problems-host">${dataProblemsHtml(S.field.file?.problems || [], { rowsCount: Math.max(Array.isArray(S.field.file?.problemRows) ? S.field.file.problemRows.length : 0, Number(S.field.file?.check?.rows_read) || 0) })}</div>
       <label class="confirm"><input type="checkbox" id="flushlog" ${S.field.flushLogOk ? "checked" : ""}> Every flush since day 0 is entered above, including flushes that were not sampled (untick "sampled" for those).</label>
       ${S.field.flushLogOk ? "" : `<div class="callout warn" role="alert"><b>Flush log not confirmed: forecasts are provisional.</b> An omitted flush changes the wall inventory and can hide a model mismatch.</div>`}
-      <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Recompute</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
+      <p><button class="btn" id="add-obs">+ Add measurement</button> <button class="btn primary" id="rerun">Run analysis</button> <button class="btn" id="reset-obs">Reset to simulated defaults</button></p>
       <div class="ctl"><label for="geom">Pipe</label><select id="geom">${Object.entries(S.meta.geometry_presets).map(([k, v]) => `<option value="${k}" ${k === S.field.geometry ? "selected" : ""}>${k} · r ${v[0]} cm, wall ${v[1]} cm</option>`).join("")}</select></div>
       <div class="ctl"><label for="objective">What to focus on</label><select id="objective">${[["qoi_var", `Narrow the day-${fieldDay} rebound forecast`], ["exceed", `Would the day-${fieldDay} first draw exceed the threshold? (modelled)`], ["history_var", "Pin down the exposure concentration and duration"], ["eig", "Learn the most about the whole history"]].map(([k, l]) => `<option value="${k}" ${S.field.objective === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ctl"><label for="thr">Threshold</label><select id="thr"><option value="5" ${S.field.threshold == 5 ? "selected" : ""}>5 µg/L · US federal MCL</option><option value="1" ${S.field.threshold == 1 ? "selected" : ""}>1 µg/L · California MCL</option></select></div>
@@ -1918,7 +1918,7 @@ async function loadCustomExample() {
   if (await importCsvText(text)) {
     C.example = true;
     C.notes = ["Example loaded: a measured ¾″ HDPE A pipe (SI Table S1) and four placeholder rows from the CSV template. These values are not real data. Next: tick “I confirm the sampling and flushing history” below, then press Run analysis. The example also triggers prior-edge warnings, which show how the tool flags histories near the edge of its modelled range.", ...C.notes.slice(1)];
-    renderCh2(); renderGlance(); toast("Example loaded (placeholder values). Tick the confirmation, then Run.");
+    renderCh2(); renderGlance(); toast("Example loaded (placeholder values). Tick the confirmation, then Run analysis.");
     const cb = $("#cu-flushlog"); cb?.scrollIntoView({ block: "center", behavior: "smooth" }); cb?.closest(".cu-confirm")?.classList.add("nudge"); cb?.focus({ preventScroll: true });
   }
 }
@@ -2014,7 +2014,7 @@ function plainMeaning(r, rangeCheck) {
     `The true value is likely between ${pm3(q.q05)} and ${pm3(q.q95)} ${unit}.`,
     `The chance of going above the limit is ${chance}.`,
   ];
-  if (wait != null) parts.push(`The plan waits ${pm3(wait)} days before the first check.`);
+  if (wait != null) parts.push(`The plan's first check is on day ${pm3(wait)}.`);
   let para = parts.join(" ");
   const rows = rangeCheck?.rows;
   if (Array.isArray(rows) && rows.length) {
@@ -2625,7 +2625,7 @@ function restorePendingDataCheck() {
   S.field.res = null; S.field.pending = false; S.field.dataChanged = false; S.field.userRan = false;
   renderCh2();
   const ld = $("#pipe-loading");
-  if (ld) { ld.style.display = ""; ld.textContent = "Check the data file below, then press Recompute to run the analysis."; }
+  if (ld) { ld.style.display = ""; ld.textContent = "Check the data file below, then press Run analysis to run the analysis."; }
   const st = $("#stage-title"); if (st) st.textContent = "Field scenario";
   const ss = $("#stage-sub"); if (ss) ss.textContent = "Data file chosen. No run has started yet.";
   const line = S.field.file.warnings.length ? warningAnnouncement(rec.name, S.field.file.warnings) : "";
@@ -3382,7 +3382,7 @@ async function setMode(m) {
   } else {
     if (m === "field" && S.field.dataChanged && !S.field.res) {
       renderCh2(); renderFieldDataChangedState();
-      const ld = $("#pipe-loading"); if (ld) ld.textContent = "Press Recompute to run all rows.";
+      const ld = $("#pipe-loading"); if (ld) ld.textContent = "Press Run analysis to run all rows.";
       announce(ROW_CHANGED_LINE);
       return;
     }
