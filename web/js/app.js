@@ -12,6 +12,7 @@ import { howToReadLine, resultHelp, wireResultHelp } from "./result_help.js";
 import { IMPORT_URL, CASE_FILE_SAVE_URL, CASE_FILE_OPEN_URL, CASE_FILE_NO_TEXT, SAVED_CASES_STORE_FAIL, cleanSavedNote, readSavedCases, savedCaseNote, wireImportCases, writeSavedCases } from "./cases_import.js";
 import { RUN_ALL_CSV_NAME, RUN_ALL_URL, wireRunAllCases } from "./cases_run.js";
 import { wireAllCases } from "./cases_all.js";
+import * as Backup from "./backup.js";
 import { WAIT_CHECK_CSV_NAME, WAIT_CHECK_URL, wireSampleWaitCheck } from "./wait_check.js";
 import { FIELD_FILE_URL, FIELD_XLSX_URL, FIELD_EXAMPLE_XLSX_URL, FIELD_FILE_MAX_BYTES, fieldFileHtml, warningAnnouncement, fieldHeaderLine, missingFieldColumns, missingColumnsLine, dataCheckFromParse, dataCheckError, dataCheckAnnouncement, dataCheckCutAnnouncement, pendingDataCheckRecord, readDataCheck, writeDataCheck, clearDataCheck, DATA_CHECK_CLEAR_ANNOUNCE, ROW_ADDED_ANNOUNCE, ROW_UNDONE_ANNOUNCE, ROW_CHANGED_LINE, ROW_UNDO_MS, ROW_UNDO_TEXT, VALUE_CHANGED_ANNOUNCE, VALUE_UNDONE_ANNOUNCE, ROW_TIME_READONLY_LINE, addRowRefusal, validateAddRow, validateRowValue, dataCheckAfterAdd, dataCheckAfterValueChange, applyEditedValue, restoreEditedRow, fieldColumnNames, fieldDataWarnings, removeAddedRow } from "./field_file.js";
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
@@ -3107,6 +3108,52 @@ allCases = wireAllCases({
   notify: (line, isError) => toast(line, isError),
   saveCsv: (csv, filename) => download(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename),
 });
+
+// Backup: save every saved case, and restore them from one file.
+const backupFileInput = $("#backup-file");
+const saveBackupButton = $("#btn-save-backup");
+const restoreBackupButton = $("#btn-restore-backup");
+function backupCases() { return importCases ? importCases.saved() : readSavedCases(customSetupStorage()); }
+if (saveBackupButton) saveBackupButton.onclick = () => {
+  const cases = backupCases();
+  const payload = Backup.backupPayload(cases, {
+    display: displayOptions ? displayOptions.prefs() : readDisplayPrefs(displayStorage()),
+    setup: readSavedSetup(customSetupStorage()),
+  });
+  download(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), Backup.backupFileName());
+  toast(`Backup saved: ${Backup.backupFileName()}.`, false);
+};
+if (restoreBackupButton && backupFileInput) restoreBackupButton.onclick = () => { backupFileInput.value = ""; backupFileInput.click(); };
+if (backupFileInput) backupFileInput.onchange = async (e) => {
+  const file = (e.target.files || [])[0];
+  e.target.value = "";
+  if (!file) return;
+  let data = null;
+  try { data = JSON.parse(await file.text()); } catch { data = null; }
+  if (!Backup.isBackupFile(data)) { toast(Backup.BACKUP_NOT_BACKUP_MESSAGE, true); return; }
+  if (Backup.backupIsNewer(data, "0.2")) { toast(Backup.BACKUP_NEWER_VERSION_MESSAGE, true); return; }
+  const incoming = Backup.backupCaseCount(data);
+  const existing = backupCases().length;
+  const prompt = Backup.backupRestorePrompt(incoming, existing);
+  const choice = window.confirm(prompt + "\n\nPress OK for Add, Cancel for Replace? ");
+  // Simplified: OK = Add
+  if (choice) {
+    const names = backupCases().map((c) => String(c?.case_name ?? "").trim());
+    const merged = backupCases().slice();
+    for (const c of data.cases || []) {
+      const name = Backup.backupClashName(String(c?.case_name ?? "").trim(), names);
+      names.push(name);
+      merged.push({ ...c, case_name: name });
+    }
+    if (writeSavedCases(customSetupStorage(), merged)) toast(Backup.backupAddedLine(incoming), false);
+    else toast("Browser storage failed. Try again.", true);
+  } else {
+    const sure = window.confirm(Backup.backupReplaceConfirm(existing));
+    if (!sure) return;
+    if (writeSavedCases(customSetupStorage(), (data.cases || []).slice())) toast(Backup.backupReplacedLine(existing, incoming), false);
+    else toast("Browser storage failed. Try again.", true);
+  }
+};
 
 // Run all saved cases: choose saved .json case files, rerun each with the normal calculation,
 // and show one table row per case (first 20 only) with a CSV download of the same rows.
