@@ -130,7 +130,7 @@ def _report_warning_full(w: str) -> str:
     """Keep every warning sentence in full, with uppercase warning headers in plain words."""
     text = _report_units(w)
     replacements = (
-        ("MODEL MISMATCH:", "Model mismatch:"),
+        ("Model mismatch:", "Model mismatch:"),
         ("STAGNANT SOAK PROTOCOL: FLOW ANSWER BLOCKED.", "Flow answer blocked:"),
         ("WALL OPTION NOT USED.", "Wall option not used:"),
         ("NOISE OPTION NOT USED.", "Lab-noise option not used:"),

@@ -776,6 +776,7 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     lw = np.zeros((ens.n_phys, ens.conc.size))
     chi = np.zeros_like(lw)
     maxsq = np.zeros_like(lw)
+    worst_idx = np.full(lw.shape, -1, dtype=int)
     if obs:
         if len(obs) > 40 and not adaptive_sigma:
             # Long Field records: stream one observation at a time from the (P, N) unit
@@ -803,28 +804,38 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                         lw += obs_loglik(p, v, dl, sigma, likelihood, df)
                         if v is not None:
                             z = (np.log(v) - lp) / mismatch_sigma
-                            chi += z ** 2
-                            maxsq = np.maximum(maxsq, z ** 2)
+                            sq = z ** 2
+                            chi += sq
+                            better = sq > maxsq
+                            maxsq = np.where(better, sq, maxsq)
+                            worst_idx = np.where(better, k, worst_idx)
                         else:
                             z = (lp - np.log(dl)) / mismatch_sigma
                             sq = np.where(z > 0, z ** 2, 0.0)
                             chi += sq
-                            maxsq = np.maximum(maxsq, sq)
+                            better = sq > maxsq
+                            maxsq = np.where(better, sq, maxsq)
+                            worst_idx = np.where(better, k, worst_idx)
                     elif v is not None:
                         lv = np.log(v)
                         z = (lv - lp) / sigma
                         z2 = z ** 2
                         lw += -0.5 * z2 - log_norm - lv
                         r = (lv - lp) / mismatch_sigma
-                        chi += r ** 2
-                        maxsq = np.maximum(maxsq, r ** 2)
+                        sq = r ** 2
+                        chi += sq
+                        better = sq > maxsq
+                        maxsq = np.where(better, sq, maxsq)
+                        worst_idx = np.where(better, k, worst_idx)
                     else:
                         ldl = np.log(dl)
                         lw += log_ndtr((ldl - lp) / sigma)
                         z = (lp - ldl) / mismatch_sigma
                         sq = np.where(z > 0, z ** 2, 0.0)
                         chi += sq
-                        maxsq = np.maximum(maxsq, sq)
+                        better = sq > maxsq
+                        maxsq = np.where(better, sq, maxsq)
+                        worst_idx = np.where(better, k, worst_idx)
         else:
             P = ens.predict(sched)
             if adaptive_sigma:
@@ -844,13 +855,18 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
                 lp = np.log(np.maximum(p, PRED_FLOOR))
                 if v is not None:
                     z = (np.log(v) - lp) / mismatch_sigma
-                    chi += z ** 2
-                    maxsq = np.maximum(maxsq, z ** 2)
+                    sq = z ** 2
+                    chi += sq
+                    better = sq > maxsq
+                    maxsq = np.where(better, sq, maxsq)
+                    worst_idx = np.where(better, k, worst_idx)
                 else:
                     z = (lp - np.log(dl)) / mismatch_sigma
                     sq = np.where(z > 0, z ** 2, 0.0)
                     chi += sq
-                    maxsq = np.maximum(maxsq, sq)
+                    better = sq > maxsq
+                    maxsq = np.where(better, sq, maxsq)
+                    worst_idx = np.where(better, k, worst_idx)
     ens.log_w = lw
     w = ens.weights()
     ess_grid = float(1.0 / np.sum(w ** 2))
@@ -858,15 +874,19 @@ def update(ens: Ensemble, obs, sigma: float, executed=None, sigma_floor: float =
     if obs:
         best_idx = int(np.argmin(chi))
         max_point_miss = float(np.sqrt(maxsq.flat[best_idx]))
+        worst_point = int(worst_idx.flat[best_idx])
+        worst_test = obs[worst_point][0] if 0 <= worst_point < len(obs) else None
+        worst_day = getattr(worst_test, "t_start", None)
     else:
         max_point_miss = 0.0
+        worst_day = None
     best = max_point_miss
     thr = MISMATCH_POINT_MISS_THRESHOLD
     mismatch = bool(obs) and max_point_miss > thr
     if mismatch:
-        warns.append(f"MODEL MISMATCH: no modelled history reproduces the observations at the starting noise "
-                     f"level (sigma = {mismatch_sigma:g}); best chi-square {best:.1f} > 99.9% threshold "
-                     f"{thr:.1f}. Predictions are not reliable.")
+        day_text = (f"{worst_day:g}" if worst_day is not None else "one of the measurements")
+        warns.append(f"Model mismatch: the measurement on day {day_text} is further from every modelled "
+                     f"history than the model allows. Predictions are not reliable.")
     edges = _edge_masses(ens, w)
     edge = float(sum(edges["C_exp"]))
     all_nd = bool(obs) and all(o[1] is None for o in obs)

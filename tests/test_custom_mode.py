@@ -501,10 +501,10 @@ def test_adaptive_sigma_keeps_mismatch_warning_on_real_huang_case():
     assert on["diagnostics"]["plan_sigma"] == on["diagnostics"]["sigma"]
     assert on["diagnostics"]["best_chi2"] == pytest.approx(off["diagnostics"]["best_chi2"], rel=1e-9)
     noise = [w for w in on["diagnostics"]["warnings"] if w.startswith("Noise level estimated from the residuals")]
-    mismatch = [w for w in on["diagnostics"]["warnings"] if w.startswith("MODEL MISMATCH")]
+    mismatch = [w for w in on["diagnostics"]["warnings"] if w.startswith("Model mismatch:")]
     assert len(noise) == 1 and len(mismatch) == 1  # two separate messages
     assert "A high noise estimate can also mean the model fits the data badly" in noise[0]
-    assert "starting noise level (sigma = 0.15)" in mismatch[0]
+    assert mismatch[0].startswith("Model mismatch:")
     assert any("The model-mismatch warning is still checked at the starting noise level" in a
                for a in on["assumptions"])
 
@@ -1129,7 +1129,7 @@ def test_mismatch_flag_reported_for_impossible_data():
     r = S.custom_analyze([dict(t_start=0, tau=3, value=0.6, dl=0.5), dict(t_start=4, tau=1 / 3, value=900, dl=0.5)],
                          **BASE)
     assert r["diagnostics"]["mismatch"] is True
-    assert any("MISMATCH" in w for w in r["diagnostics"]["warnings"])
+    assert any("Model mismatch" in w for w in r["diagnostics"]["warnings"])
 
 
 # ---------------------------------------------------------------- CSV

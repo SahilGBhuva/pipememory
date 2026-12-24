@@ -1548,7 +1548,7 @@ def _plain_range(q05, q95) -> str:
 
 def _plain_warning(w: str) -> str:
     """One plain sentence for a warning, used in the short rests-on block."""
-    if w.startswith("MODEL MISMATCH"):
+    if w.startswith("Model mismatch:"):
         return "Model mismatch: no modelled history fits the measurements, so do not rely on this forecast."
     if w.startswith("STAGNANT SOAK PROTOCOL"):
         return "Flow answer blocked: back-to-back tests have no idle gap, so the forecast uses the stagnant model."
