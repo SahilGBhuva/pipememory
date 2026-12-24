@@ -1,5 +1,7 @@
 # Using PipeMemory
 
+Without a terminal, double-click `START PipeMemory.command` on Mac or `START PipeMemory.bat` on Windows at the top of the project. The file checks for Python 3, makes `.venv`, installs the packages, starts the server, opens the browser, and prints `PipeMemory is running. Close this window to stop it.`
+
 PIPEMEMORY is decision support for benzene in polyethylene water service lines after a wildfire.
 It fits possible contamination histories to lab results from one service line, gives a simulated 90% range for the first-draw benzene on a chosen day, and ranks the next stagnation tests by how much each is expected to narrow that forecast.
 All forecasts, histories and plans are simulated model output, not measurements. The tool does not certify water as safe.
