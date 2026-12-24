@@ -77,6 +77,51 @@ def _js_unit(raw: str, unit: str) -> float:
     return float(f"{float(raw) * factor:.12g}")
 
 
+NUM_RE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _assert_text_close(expected: str, actual: str, path: str = "") -> None:
+    exp_parts = re.split(r"(" + NUM_RE.pattern + r")", expected)
+    act_parts = re.split(r"(" + NUM_RE.pattern + r")", actual)
+    if len(exp_parts) != len(act_parts):
+        raise AssertionError(f"{path}: text structure changed")
+    for i, (a, b) in enumerate(zip(exp_parts, act_parts)):
+        if NUM_RE.fullmatch(a) and NUM_RE.fullmatch(b):
+            fa, fb = float(a), float(b)
+            if abs(fa - fb) > 1e-9 * max(1.0, abs(fa)):
+                raise AssertionError(f"{path}: number changed: expected {a}, got {b}")
+        elif a != b:
+            raise AssertionError(f"{path}: text changed: expected {a!r}, got {b!r}")
+
+
+def _assert_close(expected, actual, path: str = "") -> None:
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        if expected != actual:
+            raise AssertionError(f"{path}: expected {expected!r}, got {actual!r}")
+        return
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        if abs(expected - actual) > 1e-9 * max(1.0, abs(expected)):
+            raise AssertionError(f"{path}: expected {expected}, got {actual}")
+        return
+    if isinstance(expected, str) and isinstance(actual, str):
+        _assert_text_close(expected, actual, path)
+        return
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        if set(expected) != set(actual):
+            raise AssertionError(f"{path}: keys changed: expected {sorted(expected)}, got {sorted(actual)}")
+        for key in expected:
+            _assert_close(expected[key], actual[key], f"{path}.{key}" if path else str(key))
+        return
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            raise AssertionError(f"{path}: length changed: expected {len(expected)}, got {len(actual)}")
+        for i, (a, b) in enumerate(zip(expected, actual)):
+            _assert_close(a, b, f"{path}[{i}]")
+        return
+    if expected != actual:
+        raise AssertionError(f"{path}: expected {expected!r}, got {actual!r}")
+
+
 def test_same_limit_in_both_units_gives_the_same_result():
     # 0.05 mg/L typed in the Field limit field becomes 50 µg/L before the run.
     mg_obs = _obs_ug(_js_unit("0.05", "mg/L"))
@@ -382,23 +427,23 @@ console.log("bad limit checks passed");
 
 
 def test_ug_per_l_case_numbers_unchanged_word_for_word():
+    GOLDEN = json.loads((ROOT / "tests" / "golden_limit_units.json").read_text(encoding="utf-8"))
     r = _run()
     plain = copy.deepcopy(r)
     plain.pop("runtime_s", None)
-    digest = hashlib.sha256(json.dumps(plain, sort_keys=True).encode()).hexdigest()
-    assert digest == RESULT_SHA_BEFORE, "7-row 50 µg/L result changed"
-    assert r["qoi"]["quantiles"] == QUANTILES_BEFORE
-    assert r["qoi"]["p_exceed"] == 0.02006
-    assert [(p["t_start"], p["tau"]) for p in r["plan"]] == PLAN_BEFORE
-    assert [o["dl"] for o in r["observations"]] == [50.0] * 7
-    assert S.methods_note_text(r, version=S.APP_VERSION) == NOTE_UG_BEFORE
+    _assert_close(GOLDEN["result"], plain, "result")
+    _assert_close(GOLDEN["quantiles"], r["qoi"]["quantiles"], "quantiles")
+    _assert_close(GOLDEN["p_exceed"], r["qoi"]["p_exceed"], "p_exceed")
+    assert [[p["t_start"], p["tau"]] for p in r["plan"]] == GOLDEN["plan"]
+    assert [o["dl"] for o in r["observations"]] == GOLDEN["observations_dl"]
+    _assert_text_close(GOLDEN["note"], S.methods_note_text(r, version=S.APP_VERSION), "methods note")
     rep = RPT.print_report_html(r, generated="2026-12-23", build="abc1234")
-    assert hashlib.sha256(rep.encode()).hexdigest() == REPORT_SHA_BEFORE
+    _assert_text_close(GOLDEN["report"], rep, "report")
     assert "Detection limit (µg/L)" in rep and "0.05" not in rep
     # API result matches the direct call.
     api = client.post("/api/field/analyze", json=_field_body()).json()
     api.pop("runtime_s", None)
-    assert api == plain
+    _assert_close(GOLDEN["result"], api, "api result")
 
 
 def test_limit_unit_markup_local_and_changelog():

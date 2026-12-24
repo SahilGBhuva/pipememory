@@ -28,3 +28,14 @@ This range is at its widest allowed, because the forecast day is far from your l
 Cap line check with `wide_range` off: called `/api/epa/analyze` for Fig2a with 2 hidden points and `wide_range` false. `wide_range_capped` was absent. The rows were day 24 (1.924, 1.758-2.092) and day 27 (3.202, 2.781-3.644). Both matched the golden file.
 
 Server stopped after this check.
+
+## Output guards
+
+The two guards pin these numbers:
+
+- `tests/golden_limit_units.json`: the 7-row, 50 ug/L field result, its quantiles, p_exceed, plan, detection limits, methods note, and report HTML.
+- `tests/golden_run_speed.json`: the 7-, 40-, and 5000-row field results, chart data, methods notes, report HTML, wait checks, and quantiles.
+
+A small numeric change passes within a 1e-9 relative tolerance. A wording change fails because the non-numeric text is compared exactly.
+
+To re-record after a deliberate library update, run `scripts/record_golden.py` with the new library versions installed, then review the diff in the golden files before committing.

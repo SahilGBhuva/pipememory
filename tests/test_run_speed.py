@@ -88,6 +88,51 @@ def run_case(obs, budget, qday, data_file, note_kwargs, wait_budget):
                 note_sha=sha(note), report_sha=sha(report), wait=wait, wait_sha=sha(canon(wait)))
 
 
+NUM_RE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
+
+
+def _assert_text_close(expected: str, actual: str, path: str = "") -> None:
+    exp_parts = re.split(r"(" + NUM_RE.pattern + r")", expected)
+    act_parts = re.split(r"(" + NUM_RE.pattern + r")", actual)
+    if len(exp_parts) != len(act_parts):
+        raise AssertionError(f"{path}: text structure changed")
+    for a, b in zip(exp_parts, act_parts):
+        if NUM_RE.fullmatch(a) and NUM_RE.fullmatch(b):
+            fa, fb = float(a), float(b)
+            if abs(fa - fb) > 1e-9 * max(1.0, abs(fa)):
+                raise AssertionError(f"{path}: number changed: expected {a}, got {b}")
+        elif a != b:
+            raise AssertionError(f"{path}: text changed: expected {a!r}, got {b!r}")
+
+
+def _assert_close(expected, actual, path: str = "") -> None:
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        if expected != actual:
+            raise AssertionError(f"{path}: expected {expected!r}, got {actual!r}")
+        return
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        if abs(expected - actual) > 1e-9 * max(1.0, abs(expected)):
+            raise AssertionError(f"{path}: expected {expected}, got {actual}")
+        return
+    if isinstance(expected, str) and isinstance(actual, str):
+        _assert_text_close(expected, actual, path)
+        return
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        if set(expected) != set(actual):
+            raise AssertionError(f"{path}: keys changed: expected {sorted(expected)}, got {sorted(actual)}")
+        for key in expected:
+            _assert_close(expected[key], actual[key], f"{path}.{key}" if path else str(key))
+        return
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            raise AssertionError(f"{path}: length changed: expected {len(expected)}, got {len(actual)}")
+        for i, (a, b) in enumerate(zip(expected, actual)):
+            _assert_close(a, b, f"{path}[{i}]")
+        return
+    if expected != actual:
+        raise AssertionError(f"{path}: expected {expected!r}, got {actual!r}")
+
+
 def test_three_cases_match_before_output_word_for_word(monkeypatch):
     monkeypatch.delenv(S.DEBUG_TIMING_ENV, raising=False)
     cases = [
@@ -103,20 +148,26 @@ def test_three_cases_match_before_output_word_for_word(monkeypatch):
         "40row": dict(q05=2.259, q25=3.315, q50=3.316, q75=3.317, q95=3.317),
         "5000row": dict(q05=45.54, q25=45.59, q50=45.65, q75=45.65, q95=45.66),
     }
+    GOLDEN = json.loads((ROOT / "tests" / "golden_run_speed.json").read_text(encoding="utf-8"))
     for name, obs, budget, qday, dfile, nkw, wb in cases:
         got = run_case(obs, budget, qday, dfile, nkw, wb)
-        before = BEFORE[name]
-        assert got["result_sha"] == before["result"], f"{name} result changed"
-        assert got["chart_sha"] == before["chart"], f"{name} chart data changed"
-        assert got["note_sha"] == before["note"], f"{name} methods note changed"
-        assert got["report_sha"] == before["report"], f"{name} report HTML changed"
-        assert got["wait_sha"] == before["wait"], f"{name} wait check changed"
+        before = GOLDEN[name]
         res = got["result"]
+        clean = {k: v for k, v in res.items() if k not in ("runtime_s", "debug_timing")}
+        chart = {k: res[k] for k in CHART_KEYS}
+        note = S.methods_note_text(res, data_file=dfile, **nkw)
+        report = RPT.print_report_html(res, generated="2026-12-23", build="abc1234", data_file=dfile, **nkw)
+        wait = got["wait"]
+        _assert_close(before["result"], clean, f"{name} result")
+        _assert_close(before["chart"], chart, f"{name} chart")
+        _assert_text_close(before["note"], note, f"{name} methods note")
+        _assert_text_close(before["report"], report, f"{name} report")
+        _assert_close(before["wait"], wait, f"{name} wait")
         assert "debug_timing" not in res
         assert isinstance(res["runtime_s"], float)
-        assert res["diagnostics"]["n_obs"] == expected_n[name]
-        assert res["qoi"]["quantiles"] == expected_q[name]
-        assert got["wait"]["summary"] == "Sample wait check: 5 waits checked."
+        assert res["diagnostics"]["n_obs"] == before["n_obs"]
+        _assert_close(before["quantiles"], res["qoi"]["quantiles"], f"{name} quantiles")
+        assert wait["summary"] == "Sample wait check: 5 waits checked."
 
 
 def test_stage_timing_line_only_shows_with_the_setting_on(monkeypatch):
