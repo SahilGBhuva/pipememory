@@ -23,31 +23,36 @@
 <header class="top">
   <a class="mark brand" href="/" title="PIPEMEMORY home"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#B8492A" stroke-width="1.6"/></svg><span>Pipememory</span></a>
   <div class="seg" role="group" aria-label="Data mode">
-    <button id="mode-epa" aria-pressed="true">EPA lab evidence<small class="k-real">real data</small></button>
-    <button id="mode-field" aria-pressed="false">Field scenario<small class="k-sim">simulated</small></button>
+    <button id="mode-epa" aria-pressed="true">EPA<span class="seg-long"> lab evidence</span><small class="k-real">real data</small></button>
+    <button id="mode-field" aria-pressed="false">Field<span class="seg-long"> scenario</span><small class="k-sim">simulated</small></button>
     <button id="mode-custom" aria-pressed="false" aria-label="Custom investigation, your data">Custom<span class="seg-long"> investigation</span><small class="k-user">your data</small></button>
   </div>
   <div class="spacer"></div>
   <span class="disclaimer">Research prototype · does not certify water safety</span>
-  <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
-  <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
-  <a class="btn" id="btn-help" href="#help-dlg" aria-controls="help-dlg" aria-haspopup="dialog">Help</a>
-  <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
-  <button class="btn" id="btn-saved-cases" aria-haspopup="dialog" aria-controls="cases-import-dlg" title="See saved cases on this device: open, rename, note, delete or save a case file">Saved cases</button>
-  <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
-  <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
-  <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
-  <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file">
-  <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
-  <button class="btn" id="btn-save-backup" title="Save every saved case to one backup file">SAVE A BACKUP</button>
-  <button class="btn" id="btn-restore-backup" title="Restore saved cases from a backup file">RESTORE FROM A BACKUP</button>
-  <input type="file" id="backup-file" accept="application/json,.json" hidden>
-  <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
-  <button class="btn" id="btn-import-cases" title="Import saved cases from an Export all cases CSV file">Import cases</button>
-  <input type="file" id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import">
-  <button class="btn" id="btn-run-all-cases" title="Run saved case files and compare them in one table">Run all saved cases</button>
-  <input type="file" id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run">
-  <button class="btn primary" id="btn-export">Export plan</button>
+  <details class="top-menu" id="top-menu">
+    <summary class="btn top-menu-summary">Menu</summary>
+    <div class="top-menu-list">
+        <button class="btn" id="btn-tour"><svg class="tour-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5l7 4.5-7 4.5z"/></svg>Guided demo</button>
+        <a class="btn" id="btn-selfcheck" href="/selfcheck" target="_blank" rel="noopener">Check this copy</a>
+        <a class="btn" id="btn-help" href="#help-dlg" aria-controls="help-dlg" aria-haspopup="dialog">Help</a>
+        <button class="btn" id="btn-save-case" title="Save this case as one plain text file">Save case</button>
+        <button class="btn" id="btn-saved-cases" aria-haspopup="dialog" aria-controls="cases-import-dlg" title="See saved cases on this device: open, rename, note, delete or save a case file">Saved cases</button>
+        <button class="btn" id="btn-compare" title="Compare two saved case files side by side">Compare</button>
+        <button class="btn" id="btn-report" title="Open a one-page report to print or save as PDF">Report</button>
+        <button class="btn" id="btn-open-case" title="Open a saved case file">Open case</button>
+        <input type="file" id="case-file" accept=".json,.txt,application/json,text/plain" hidden aria-label="Open a saved case file">
+        <button class="btn" id="btn-export-cases" title="Export all saved case files to one CSV file">Export all cases</button>
+        <button class="btn" id="btn-save-backup" title="Save every saved case to one backup file">SAVE A BACKUP</button>
+        <button class="btn" id="btn-restore-backup" title="Restore saved cases from a backup file">RESTORE FROM A BACKUP</button>
+        <input type="file" id="backup-file" accept="application/json,.json" hidden>
+        <input type="file" id="cases-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to export">
+        <button class="btn" id="btn-import-cases" title="Import saved cases from an Export all cases CSV file">Import cases</button>
+        <input type="file" id="cases-import-file" accept=".csv,text/csv" hidden aria-label="Choose a case CSV file to import">
+        <button class="btn" id="btn-run-all-cases" title="Run saved case files and compare them in one table">Run all saved cases</button>
+        <input type="file" id="cases-run-files" accept=".json,.txt,application/json,text/plain" multiple hidden aria-label="Choose saved case files to run">
+        <button class="btn primary" id="btn-export">Export plan</button>
+    </div>
+  </details>
 </header>
 <div class="cases-export-status" id="cases-export-status" role="status" aria-live="polite" aria-label="Saved cases export status" hidden></div>
 <div id="last-run-host"></div>

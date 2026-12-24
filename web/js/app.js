@@ -3632,3 +3632,12 @@ async function runRangeCheck() {
 }
 
 
+
+// Close the phone top menu after a button is chosen or when clicking outside.
+document.addEventListener("click", (e) => {
+  const menu = document.getElementById("top-menu");
+  if (!menu || !menu.open) return;
+  const item = e.target.closest(".top-menu-list a, .top-menu-list button");
+  if (item) { menu.open = false; return; }
+  if (!menu.contains(e.target)) menu.open = false;
+});

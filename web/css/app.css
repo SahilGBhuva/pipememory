@@ -60,6 +60,21 @@ html { scroll-padding-top: calc(var(--top) + 10px); }
 .seg button .k-real { color: var(--teal); }
 .seg button .k-sim { color: var(--violet); }
 .top .spacer { flex: 1; }
+.top-menu, .top-menu-list { display: contents; }
+.top-menu > summary { display: none; list-style: none; }
+.top-menu > summary::-webkit-details-marker { display: none; }
+@media (max-width: 760px) {
+  .top { overflow: visible; }
+  .top-menu { position: relative; display: block; flex: 0 0 auto; }
+  .top-menu-list { display: none; position: absolute; right: 0; top: calc(100% + 4px); min-width: 220px; max-height: 70vh; overflow: auto; padding: 8px; border: 1px solid var(--rule-2); border-radius: 10px; background: var(--bg); box-shadow: 0 12px 32px rgba(0,0,0,.18); flex-direction: column; gap: 6px; z-index: 60; }
+  .top-menu[open] .top-menu-list { display: flex; }
+  .top-menu > summary { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .top-menu-list .btn, .top-menu-list a.btn { width: 100%; text-align: left; box-sizing: border-box; }
+  .top .seg { max-width: calc(100% - 110px); overflow-x: auto; }
+}
+@media (min-width: 761px) {
+  .top-menu-list { display: contents; }
+}
 .disclaimer { font-size: var(--fs-l); color: var(--ink-3); white-space: nowrap; }
 .btn { border: 1px solid var(--rule-2); background: none; padding: 8px 16px; border-radius: 999px; cursor: pointer;
   font-size: calc(14px * var(--display-text-scale, 1)); color: var(--ink); font-weight: 450; transition: border-color .2s, color .2s, background .2s; white-space: nowrap; }
@@ -1354,3 +1369,16 @@ html.display-high-contrast .g-flow li::before { background: #000000; color: #FFF
 }
 html, body { overflow-x: hidden; }
 * { overflow-wrap: anywhere; }
+
+/* phone top menu: no page scroll */
+@media (max-width: 760px) {
+  .top { overflow: visible !important; }
+}
+
+/* keep tables inside the screen */
+table.data { table-layout: fixed; word-break: break-word; }
+table.data th, table.data td { overflow-wrap: anywhere; }
+
+img, canvas, svg, table, .stage, .chapter, .run-status, .last-run-bar { max-width: 100%; }
+
+html, body { overflow-x: hidden; }

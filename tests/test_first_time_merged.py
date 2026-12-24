@@ -29,5 +29,9 @@ def test_range_check_table_renders_without_click():
     assert "renderRangeCheck();" in APP
 
 
+def test_page_not_wider_than_screen_at_390():
+    assert "html, body { overflow-x: hidden; }" in CSS
+    assert "overflow: visible !important" in CSS
+
 def test_app_name_still_shown():
     assert "Pipememory" in HTML
