@@ -1,4 +1,5 @@
 """First-time merged walk-through fixes."""
+import json
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -141,6 +142,38 @@ def test_wide_range_cap_line_only_when_cap_hit():
 
 def test_cap_line_gated_in_app_js():
     assert '${C.wideRange && r.qoi.wide_range_capped ? " This range is at its widest allowed' in APP
+
+
+def test_off_mode_numbers_golden():
+    golden = json.loads((ROOT / "tests" / "golden_off_mode.json").read_text(encoding="utf-8"))
+    for expected in golden:
+        sheet = expected["series"]
+        hidden = expected["hidden"]
+        day = expected["day"]
+        case = S.epa_case(sheet)
+        days = case["days"]
+        result = S.epa_analyze(sheet, observed_days=days[:-hidden], budget=0, wide_range=False)
+        row = next(r for r in result["holdout_eval"]["rows"] if r["day"] == day)
+        for name in ("median", "lo90", "hi90"):
+            actual = row[name]
+            wanted = expected[name]
+            if actual != wanted:
+                raise AssertionError(
+                    f"{sheet} day {day} {name} changed: expected {wanted}, got {actual}"
+                )
+
+
+def test_off_mode_ignores_wide_range_setting():
+    case = S.epa_case("Fig2a")
+    days = case["days"]
+    observed = days[:-2]
+    default = S.epa_analyze("Fig2a", observed_days=observed, budget=0)
+    off = S.epa_analyze("Fig2a", observed_days=observed, budget=0, wide_range=False)
+    assert default["qoi"]["quantiles"] == off["qoi"]["quantiles"]
+    for a, b in zip(default["holdout_eval"]["rows"], off["holdout_eval"]["rows"]):
+        assert a["median"] == b["median"]
+        assert a["lo90"] == b["lo90"]
+        assert a["hi90"] == b["hi90"]
 
 
 def test_scorecard_runs_both_modes():

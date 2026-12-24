@@ -1,0 +1,162 @@
+[
+  {
+    "series": "Fig2a",
+    "hidden": 1,
+    "day": 27,
+    "median": 3.029,
+    "lo90": 2.613,
+    "hi90": 3.368
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 2,
+    "day": 24,
+    "median": 1.924,
+    "lo90": 1.758,
+    "hi90": 2.092
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 2,
+    "day": 27,
+    "median": 3.202,
+    "lo90": 2.781,
+    "hi90": 3.644
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 3,
+    "day": 23,
+    "median": 2.128,
+    "lo90": 1.935,
+    "hi90": 2.338
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 3,
+    "day": 24,
+    "median": 1.958,
+    "lo90": 1.781,
+    "hi90": 2.18
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 3,
+    "day": 27,
+    "median": 3.24,
+    "lo90": 2.839,
+    "hi90": 3.884
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 4,
+    "day": 22,
+    "median": 2.383,
+    "lo90": 2.153,
+    "hi90": 2.664
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 4,
+    "day": 23,
+    "median": 2.128,
+    "lo90": 1.922,
+    "hi90": 2.398
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 4,
+    "day": 24,
+    "median": 1.958,
+    "lo90": 1.765,
+    "hi90": 2.224
+  },
+  {
+    "series": "Fig2a",
+    "hidden": 4,
+    "day": 27,
+    "median": 3.24,
+    "lo90": 2.816,
+    "hi90": 3.885
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 1,
+    "day": 27,
+    "median": 2.841,
+    "lo90": 2.364,
+    "hi90": 3.227
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 2,
+    "day": 24,
+    "median": 1.638,
+    "lo90": 1.459,
+    "hi90": 1.789
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 2,
+    "day": 27,
+    "median": 2.784,
+    "lo90": 2.223,
+    "hi90": 3.208
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 3,
+    "day": 23,
+    "median": 1.773,
+    "lo90": 1.6,
+    "hi90": 1.95
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 3,
+    "day": 24,
+    "median": 1.654,
+    "lo90": 1.467,
+    "hi90": 1.824
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 3,
+    "day": 27,
+    "median": 2.824,
+    "lo90": 2.223,
+    "hi90": 3.227
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 4,
+    "day": 22,
+    "median": 2.046,
+    "lo90": 1.82,
+    "hi90": 2.234
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 4,
+    "day": 23,
+    "median": 1.85,
+    "lo90": 1.638,
+    "hi90": 2.02
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 4,
+    "day": 24,
+    "median": 1.711,
+    "lo90": 1.503,
+    "hi90": 1.88
+  },
+  {
+    "series": "Fig2b",
+    "hidden": 4,
+    "day": 27,
+    "median": 2.969,
+    "lo90": 2.402,
+    "hi90": 3.282
+  }
+]
