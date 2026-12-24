@@ -30,8 +30,8 @@ def test_range_check_table_renders_without_click():
 
 
 def test_page_not_wider_than_screen_at_390():
-    assert "html, body { overflow-x: hidden; }" in CSS
-    assert "overflow: visible !important" in CSS
+    assert "html, body { overflow-x: hidden; }" not in CSS
+    assert "overflow-x: auto" in CSS
 
 def test_app_name_still_shown():
     assert "Pipememory" in HTML

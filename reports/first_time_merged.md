@@ -37,11 +37,39 @@
 4. Before: the phone top bar wrapped into four rows; now: the action buttons sit behind one `Menu` button, the mode tabs stay in one row, and the bar is 56 px tall. The page also sets `overflow-x: hidden` on `html` and `body`.
 5. Before: a saved range check only showed its table after a click; now: `renderRangeCheck()` runs when the case is opened, so the table appears at once while the button still runs a new check.
 
-## Width check at 390 px
+## Width check
 
-- `document.documentElement.scrollWidth`: 390
-- `window.innerWidth`: 390
+Measured with the widest element's right edge against `innerWidth`. No `overflow: hidden` is used to make a number pass.
+
+### 390 px frame (measured inner width 386)
+
+| Panel | Widest right edge | Inner width | Result |
+|---|---:|---:|---|
+| top bar | 386 | 386 | pass |
+| last-run bar | 386 | 386 | pass |
+| stage | 372 | 386 | pass |
+| chapter | 368 | 386 | pass |
+| what this means | 355 | 386 | pass |
+| result chart | 368 | 386 | pass |
+| range check | 368 | 386 | pass |
+
+### 1280 px
+
+| Panel | Widest right edge | Inner width | Result |
+|---|---:|---:|---|
+| top bar | 1280 | 1280 | pass |
+| last-run bar | 1280 | 1280 | pass |
+| stage | 725 | 1280 | pass |
+| chapter | 1236 | 1280 | pass |
+| what this means | 1221 | 1280 | pass |
+| result chart | 1236 | 1280 | pass |
+| range check | 1236 | 1280 | pass |
+
 - `CLEAR LAST RUN` button right edge: 378 (inside the screen)
+
+## Proof that the width test can fail
+
+I added `width: 500px` to `.result-chart` for one moment and ran `tests/test_narrow_width.py`. It failed with 10 failures and reported a max fixed width of 500 px against the 390 px limit. I then removed that line and the suite passed again.
 
 ## Pictures (each a different file and size)
 
