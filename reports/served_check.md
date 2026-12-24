@@ -29,6 +29,8 @@ Cap line check with `wide_range` off: called `/api/epa/analyze` for Fig2a with 2
 
 Server stopped after this check.
 
+Second machine: Linux, Python 3.11, numpy 2.4.6, scipy 1.17.1, not pinned; full suite 648 passed, 2 xfailed.
+
 ## Output guards
 
 The two guards pin these numbers:

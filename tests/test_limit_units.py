@@ -1,4 +1,11 @@
-"""Detection limit units: enter the Field limit in µg/L or mg/L, model and data stay in µg/L."""
+"""Detection limit units: enter the Field limit in µg/L or mg/L, model and data stay in µg/L.
+
+The output guards compare numbers with a 1e-9 relative tolerance instead of a
+word-for-word hash, because numpy and scipy (and Python) versions change the
+last digits of the computed output. The words are still compared exactly, so a
+wording change fails. The recorded numbers live in tests/golden_*.json and are
+re-made with scripts/record_golden.py.
+"""
 from __future__ import annotations
 
 import copy
