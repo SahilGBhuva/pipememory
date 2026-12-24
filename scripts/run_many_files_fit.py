@@ -17,8 +17,11 @@ import webapp.service as S
 FOLDER = ROOT / "tests" / "data" / "many_files_fit"
 
 rows = []
+SUPPORTED = {".csv", ".txt", ".xlsx"}
 for path in sorted(FOLDER.iterdir()):
     if not path.is_file():
+        continue
+    if path.suffix.lower() not in SUPPORTED:
         continue
     row = {"name": path.name, "ok": False, "rows": None, "range": "-",
            "wait": "-", "mismatch": False, "reason": ""}
