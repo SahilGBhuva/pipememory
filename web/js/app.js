@@ -3706,6 +3706,7 @@ let manySortKey = null;
 let manySortDir = "asc";
 let manyLastDone = 0;
 let manyRows = null;
+let manyRender = null;
 function manyRangeLow(row) {
   const m = String((row && row.range) || "").match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/);
   return m ? Number(m[0]) : null;
@@ -3730,7 +3731,7 @@ function manyShownRows() {
 function toggleManySort() {
   if (manySortKey) manySortDir = manySortDir === "asc" ? "desc" : "asc";
   else { manySortKey = "range"; manySortDir = "asc"; }
-  render(manyLastDone);
+  if (manyRender) manyRender(manyLastDone);
 }
 async function runManyFieldFiles(files) {
   const list = Array.from(files || []).slice(0, 20);
@@ -3744,6 +3745,7 @@ async function runManyFieldFiles(files) {
   manySortKey = null;
   manySortDir = "asc";
   manyLastDone = 0;
+  manyRender = null;
   function render(done) {
     if (!host) return;
     manyLastDone = done;
@@ -3783,6 +3785,7 @@ async function runManyFieldFiles(files) {
       };
     });
   }
+  manyRender = render;
   render(0);
   for (let i = 0; i < list.length; i++) {
     if (cancelled) break;

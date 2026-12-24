@@ -4,6 +4,7 @@ Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
 
+- Add `RUN MANY FILES` with summary counts, a sortable day-57 range column, cancel, row open and CSV export; add a fit set of 6 files and a runner that prints `6 files read. 4 clean, 1 with a warning, 1 would not load.`; raise the 20,000-row speed-test limit to 45 seconds; make the model-mismatch warning name the day of the largest miss; add field guards, screenshots, Help and README text, and mg/L unit handling.
 - Add `RUN MANY FILES` beside `LOAD A FILE`: run up to 20 CSV, TXT or XLSX files at once with the settings on screen, show one table with rows read, day-300 forecast range, wait answer and warning mark, allow cancel, export the table as CSV, and open any row as the current file.
 - Make the model-mismatch warning use the largest single point miss instead of the best-of-many chi-square: the threshold is the measured 99th percentile (2.558) from 500 clean simulated runs, giving about 1% false alarms on clean data and raising catch rates to about 82% for flowing use and 50% for 2x noise.
 - Lab walkthrough fixes: reject mg/L detection-limit headers in Field files with a conversion message, announce the unconfirmed flush-log warning, show `Showing the first 5 of N rows.` in the Data check, and add `days since the fire` to the file day error.
