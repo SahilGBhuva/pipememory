@@ -21,4 +21,4 @@ Merged tree test result: 650 passed, 2 xfailed, 1 warning (tip 6896873, pushed 2
 - Tip commit: 6896873 (merge of main 569f56f into branch).
 - Main moved: yes (added MIT License); merged cleanly, no conflicts.
 - Suite: 650 passed, 2 xfailed, 1 warning.
-- GitHub: mergeable true, state unstable; Vercel preview check success; 139 commits.
+- GitHub: mergeable true, state clean; Vercel preview check success; 139 commits.

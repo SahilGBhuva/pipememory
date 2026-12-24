@@ -23,7 +23,7 @@ This note is for someone who has not followed the work.
 
 - Full suite: 650 passed, 2 xfailed, 1 warning (tip 6896873, pushed 2026-12-24T14:28:45Z).
 - Doc guards: 10 passed.
-- PR #14: mergeable true, state unstable; Vercel preview check success; 139 commits. Main moved and merged cleanly.
+- PR #14: mergeable true, state clean; Vercel preview check success; 139 commits. Main moved and merged cleanly.
 
 ## Recommendation
 
