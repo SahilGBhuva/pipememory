@@ -25,7 +25,7 @@ python3 -m venv .venv
 ```
 
 Pull request #14 adds this guide. If that pull request is not merged yet, clone its branch instead: `git clone --branch freebuff/real-data-safety-fixes --single-branch https://github.com/SahilGBhuva/pipememory.git`. After the merge, the default `main` branch has the same guide.
-**How solid is this range?** After a finished Field run, the button `HOW SOLID IS THIS RANGE?` repeats the file three times with one setting changed (as set, sample wait 24 h more, detection limit doubled) and shows the forecast ranges at day 300 in µg/L with a plain line about how far they move.
+**How solid is this range?** After a finished Field run, the button `HOW SOLID IS THIS RANGE?` repeats the file three times with one setting changed (as set, sample wait 24 h more, detection limit doubled) and shows the forecast ranges at day 300 in µg/L with a plain line about how far they move. A saved case keeps the table; it shows again on open with `Range check on <date>.` and `Settings changed since this check.` if the settings changed.
 **No internet needed after setup:** all fonts and chart files are local, and no page makes an outside request. For a start without a terminal, double-click `START PipeMemory.command` on Mac or `START PipeMemory.bat` on Windows. For a start without a terminal, see the [lab kit install note](lab_kit/INSTALL.md). To get the ZIP instead, use the GitHub **Code** button: the download page shows the size and SHA-256 for the file you download.
 Leave the server command running while you use the app. Stop it with Ctrl+C.
 Open `http://localhost:8010/app` in a browser.

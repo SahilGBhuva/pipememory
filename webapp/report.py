@@ -679,12 +679,51 @@ def _report_data_source_line(state: dict, data_file: str | None, sample: bool) -
     return f'<p class="data-source" id="data-source-line">{text}</p>'
 
 
+def _range_check_html(range_check) -> str:
+    if not isinstance(range_check, dict):
+        return ""
+    rows = range_check.get("rows")
+    if not isinstance(rows, list) or not rows:
+        return ""
+    made_on = range_check.get("madeOn") or range_check.get("made_on")
+    settings_changed = bool(range_check.get("settingsChanged") or range_check.get("settings_changed"))
+    cells = []
+    lows = []
+    highs = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        label = _html.escape(str(row.get("label", "")))
+        low = row.get("low", row.get("q05"))
+        high = row.get("high", row.get("q95"))
+        try:
+            lows.append(float(low)); highs.append(float(high))
+        except (TypeError, ValueError):
+            pass
+        cells.append(f"<tr><td>{label}</td><td>{_html.escape(_plain_num(low))}</td><td>{_html.escape(_plain_num(high))}</td></tr>")
+    if not cells:
+        return ""
+    html = ['<section id="range-check" aria-labelledby="range-check-heading">',
+            '<h2 id="range-check-heading">How solid is this range?</h2>',
+            '<table class="data"><thead><tr><th>case</th><th>low</th><th>high</th></tr></thead><tbody>',
+            *cells, '</tbody></table>']
+    if made_on:
+        html.append(f'<p class="note">Range check on {_html.escape(str(made_on))}.</p>')
+    if settings_changed:
+        html.append('<p class="note">Settings changed since this check.</p>')
+    if lows and highs:
+        html.append(f'<p class="note">The range moves from {_html.escape(_plain_num(min(lows)))} to '
+                    f'{_html.escape(_plain_num(max(highs)))} µg/L when these change.</p>')
+    html.append('</section>')
+    return "\n".join(html)
+
+
 def print_report_html(state: dict, generated: str | None = None, version: str = APP_VERSION,
                       build: str | None = None, case_build: str | None = None,
                       case_note: str | None = None, data_file: str | None = None,
                       sample: bool = False, rows_read=None, read_seconds=None,
                       rows_in_file=None, truncated: bool = False, report_file: bool = False,
-                      limit_unit: str | None = None) -> str:
+                      limit_unit: str | None = None, range_check=None) -> str:
     """Build a self-contained one-page report (black on white, no app menus) for a finished result."""
     if not isinstance(state, dict) or not state.get("mode") or "qoi" not in state or "diagnostics" not in state:
         raise ValueError("The report needs a finished analysis result.")
@@ -708,6 +747,7 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
         q_rows.append(f'<div data-q="{key}"><dt>{label}</dt><dd>{_html.escape(_plain_num(q.get(key)))} '
                       f'{_html.escape(unit)}</dd></div>')
     rng = _plain_range(q.get("q05"), q.get("q95"))
+    range_check_html = _range_check_html(range_check)
     pe_raw = qoi.get("p_exceed")
     pe_why = ""
     if pe_raw is None:
@@ -848,7 +888,7 @@ table.data thead { display: table-header-group; }
   <section id="answer" aria-labelledby="answer-heading">
     <h2 id="answer-heading">The answer</h2>
     <dl class="answer quantiles">{"".join(q_rows)}</dl>
-    <p class="range-line"><b>90% range</b> {_html.escape(rng)} {_html.escape(unit)} (5th to 95th percentile).</p>
+    <p class="range-line"><b>90% range</b> {_html.escape(rng)} {_html.escape(unit)} (5th to 95th percentile).</p>{range_check_html and (chr(10) + "    " + range_check_html) or ""}
     <dl class="metrics">
       <div id="p-exceed"><dt>{_html.escape(pe_label)}</dt>
         <dd><span class="p-val">{_html.escape(pe_text)}</span>{_html.escape(pe_note)}</dd></div>

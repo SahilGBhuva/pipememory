@@ -49,7 +49,7 @@ const S = {
   mode: "epa", meta: null, slowPath: false,
   epa: { sheet: "Fig2a", observed: [0, 1, 2, 3], revealed: [], budget: 3, showHoldout: false, revealTarget: false, res: null, bench: null, pending: false },
      field: { obs: null, flushLogOk: false, budget: 3, objective: "qoi_var", threshold: 5, geometry: "HDPE A 3/4in",
-     rangeRunning: false, rangeProgress: 0, rangeRows: [], rangeLine: "", rangeError: null, rangeCtrl: null,
+     rangeRunning: false, rangeProgress: 0, rangeRows: [], rangeLine: "", rangeError: null, rangeCtrl: null, rangeCheck: null,
     forecastDay: String(FIELD_FORECAST_DEFAULT), file: null, waitHours: String(SAMPLE_WAIT_DEFAULT), limitUnit: "ug/L", res: null, pending: false, dataChanged: false, userRan: false },
   // Custom investigation: USER-PROVIDED measurements (kept in the user's units as typed); results are SIMULATED.
   custom: { obs: [], units: "ug/L", material: "HDPE", ra: "", wall: "", forecastDay: 57, waitHours: String(SAMPLE_WAIT_DEFAULT), budget: 3, objective: "qoi_var", threshold: 5,
@@ -281,7 +281,7 @@ async function loadExampleData() {
   S.field.waitHours = String(SAMPLE_WAIT_DEFAULT);
   S.field.limitUnit = "ug/L";
   S.field.flushLogOk = false;
-  S.field.rangeRunning = false; S.field.rangeRows = []; S.field.rangeLine = ""; S.field.rangeError = null;
+  S.field.rangeRunning = false; S.field.rangeRows = []; S.field.rangeLine = ""; S.field.rangeError = null; S.field.rangeCheck = null;
   S.field.file = { name: EXAMPLE_NAME, example: true, warnings, check, columns: fieldColumnNames(EXAMPLE_CSV), problems: [], problemRows: [] };
   S.caseBuild = null; S.caseFileName = null; caseNote("", false);
   clearDataCheck(lastRunStorage());
@@ -2343,6 +2343,7 @@ async function printReport() {
     if (noteSrc.truncated) payload.truncated = true;
   }
   if (S.caseBuild) { payload.case_build = S.caseBuild.saved; payload.case_note = S.caseBuild.note; }
+  if (S.field.rangeCheck) payload.range_check = S.field.rangeCheck;
   busy(true);
   try {
     const res = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -2431,7 +2432,8 @@ function casePayload() {
       inputs: { observations, geometry: S.field.geometry, budget: +S.field.budget, objective: S.field.objective,
         threshold: +S.field.threshold, forecast_stagnation_hours: +S.field.waitHours,
         forecast_day: +S.field.forecastDay, limit_unit: S.field.limitUnit === "mg/L" ? "mg/L" : "ug/L" },
-      options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r };
+      options: { flush_log_ok: !!S.field.flushLogOk, slow_path }, results: r,
+      range_check: S.field.rangeCheck || null };
   }
   const C = S.custom;
   const observations = C.obs.map((o) => {
@@ -2862,6 +2864,8 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     S.field.limitUnit = inp.limit_unit === "mg/L" ? "mg/L" : "ug/L";
     S.field.file = null; S.field.flushLogOk = !!opt.flush_log_ok; S.field.res = c.results; S.field.pending = false; S.field.dataChanged = false; S.field.userRan = true;
     resetFieldRowUndo();
+    S.field.rangeCheck = c.range_check || null;
+    S.field.rangeRows = (c.range_check && Array.isArray(c.range_check.rows)) ? c.range_check.rows.map((x) => ({ label: x.label, q: { q05: x.low, q95: x.high } })) : [];
   } else {
     const C = S.custom;
     C.obs = inp.observations.map((o) => ({
@@ -3444,8 +3448,18 @@ function renderRangeCheck() {
   if (S.mode !== "field" || !r) { host.innerHTML = ""; return; }
   const q = r.qoi.quantiles;
   const threshold = +S.field.threshold;
-  const rows = S.field.rangeRows || [];
+  let rows = S.field.rangeRows || [];
+  const rc = S.field.rangeCheck;
+  if (!rows.length && rc && Array.isArray(rc.rows)) {
+    rows = rc.rows.map((x) => ({ label: x.label, q: { q05: x.low, q95: x.high } }));
+  }
   const running = !!S.field.rangeRunning;
+  const settingsChanged = !!rc && rc.settings &&
+    (Number(rc.settings.waitHours) !== +S.field.waitHours ||
+     Number(rc.settings.threshold) !== +S.field.threshold ||
+     rc.settings.geometry !== S.field.geometry ||
+     Number(rc.settings.forecastDay) !== +S.field.forecastDay ||
+     rc.settings.limitUnit !== S.field.limitUnit);
   let html = `<div class="range-check" id="range-check"><h3 id="range-check-h">How solid is this range?</h3>`;
   html += `<p><button class="btn" id="range-check-btn" type="button" ${running ? "disabled" : ""}>HOW SOLID IS THIS RANGE?</button>`;
   if (running) html += ` <button class="btn" id="range-check-cancel" type="button">CANCEL</button>`;
@@ -3456,6 +3470,9 @@ function renderRangeCheck() {
   }
   if (S.field.rangeLine && !running) html += `<p class="small" id="range-check-pre">${esc(S.field.rangeLine)}</p>`;
   if (S.field.rangeError) html += `<p class="callout warn" role="alert">${esc(S.field.rangeError)}</p>`;
+  if (rc && rc.madeOn && !running) html += `<p class="small" id="range-check-day">Range check on ${esc(rc.madeOn)}.</p>`;
+  if (rc) rc.settingsChanged = settingsChanged;
+  if (rc && settingsChanged && !running) html += `<p class="small" id="range-check-changed">Settings changed since this check.</p>`;
   if (rows.length) {
     html += `<table class="data" id="range-check-table" aria-label="Range check"><thead><tr><th>case</th><th>low µg/L</th><th>high µg/L</th></tr></thead><tbody>`;
     for (const row of rows) {
@@ -3527,6 +3544,13 @@ async function runRangeCheck() {
   S.field.rangeCtrl = null;
   S.field.rangeRows = rows;
   S.field.rangeLine = "";
+  if (rows.length) {
+    S.field.rangeCheck = {
+      madeOn: new Date().toISOString().slice(0, 10),
+      settings: { waitHours: baseWait, threshold: threshold, geometry: S.field.geometry, forecastDay: +S.field.forecastDay, limitUnit: S.field.limitUnit },
+      rows: rows.map((x) => ({ label: x.label, low: x.q.q05, high: x.q.q95 })),
+    };
+  }
   renderRangeCheck();
 }
 

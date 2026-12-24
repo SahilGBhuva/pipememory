@@ -219,6 +219,7 @@ class ReportReq(BaseModel):
     rows_in_file: int | None = Field(default=None, ge=1, le=10_000_000)
     truncated: bool = False
     limit_unit: str | None = Field(default=None, max_length=8)
+    range_check: dict | None = None
 
 
 class MethodsNoteReq(BaseModel):
@@ -578,7 +579,7 @@ def report(req: ReportReq):
                                      case_note=req.case_note, data_file=req.data_file, sample=req.sample,
                                      rows_read=req.rows_read, read_seconds=req.read_seconds,
                                      rows_in_file=req.rows_in_file, truncated=req.truncated,
-                                     limit_unit=req.limit_unit)
+                                     limit_unit=req.limit_unit, range_check=req.range_check)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report: {e}")
     return HTMLResponse(page)
@@ -598,7 +599,7 @@ def report_file(req: ReportReq):
                                      case_note=req.case_note, data_file=req.data_file, sample=req.sample,
                                      rows_read=req.rows_read, read_seconds=req.read_seconds,
                                      rows_in_file=req.rows_in_file, truncated=req.truncated,
-                                     report_file=True, limit_unit=req.limit_unit)
+                                     report_file=True, limit_unit=req.limit_unit, range_check=req.range_check)
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"Cannot build this report file: {e}")
     return HTMLResponse(page)
