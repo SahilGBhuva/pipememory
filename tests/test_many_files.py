@@ -90,3 +90,26 @@ def test_many_files_wait_answer_wraps():
     assert 'class="many-wait"' in js
     css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
     assert "#field-many-host .many-wait { white-space: normal;" in css
+
+
+def test_many_files_summary_counts():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'files read.' in js
+    assert 'clean, ' in js
+    assert 'with a warning, ' in js
+    assert 'would not load.' in js
+    assert "rows.filter((r) => r.ok && !r.mismatch).length" in js
+    assert "rows.filter((r) => r.ok && r.mismatch).length" in js
+    assert "rows.filter((r) => !r.ok).length" in js
+
+
+def test_many_files_range_sort():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'manyShownRows()' in js
+    assert 'toggleManySort()' in js
+    assert 'class="many-sort"' in js
+    assert 'many-sort-arrow' in js
+    assert 'aria-sort=' in js
+    assert 'manyRangeLow' in js
+    assert 'exportManyTable(manyShownRows())' in js
+    assert 'manySortDir' in js

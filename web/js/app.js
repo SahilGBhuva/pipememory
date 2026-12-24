@@ -3702,6 +3702,36 @@ document.addEventListener("click", (e) => {
 
 // ------------------------------------------------------------------ run many files
 let manyAbortController = null;
+let manySortKey = null;
+let manySortDir = "asc";
+let manyLastDone = 0;
+let manyRows = null;
+function manyRangeLow(row) {
+  const m = String((row && row.range) || "").match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/);
+  return m ? Number(m[0]) : null;
+}
+function manyShownRows() {
+  const list = (manyRows || []).slice();
+  if (!manySortKey) return list;
+  return list
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => {
+      const av = manyRangeLow(a.r);
+      const bv = manyRangeLow(b.r);
+      if (av === null && bv === null) return a.i - b.i;
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      let cmp = av < bv ? -1 : av > bv ? 1 : 0;
+      if (manySortDir === "desc") cmp = -cmp;
+      return cmp !== 0 ? cmp : a.i - b.i;
+    })
+    .map((x) => x.r);
+}
+function toggleManySort() {
+  if (manySortKey) manySortDir = manySortDir === "asc" ? "desc" : "asc";
+  else { manySortKey = "range"; manySortDir = "asc"; }
+  render(manyLastDone);
+}
 async function runManyFieldFiles(files) {
   const list = Array.from(files || []).slice(0, 20);
   if (!list.length) return;
@@ -3710,23 +3740,41 @@ async function runManyFieldFiles(files) {
   let cancelled = false;
   const rows = [];
   const host = document.querySelector("#field-many-host");
+  manyRows = rows;
+  manySortKey = null;
+  manySortDir = "asc";
+  manyLastDone = 0;
   function render(done) {
     if (!host) return;
+    manyLastDone = done;
     const progress = done < list.length ? `<p>Working. ${done} of ${list.length}.</p>` : "";
     const cancelBtn = done < list.length ? `<button class="btn" id="field-many-cancel" type="button">CANCEL</button> ` : "";
     const exportBtn = rows.length ? `<button class="btn" id="field-many-export" type="button">EXPORT THIS TABLE</button>` : "";
+    const cleanN = rows.filter((r) => r.ok && !r.mismatch).length;
+    const warnN = rows.filter((r) => r.ok && r.mismatch).length;
+    const failN = rows.filter((r) => !r.ok).length;
+    const summaryLine = `<p>${done} files read. ${cleanN} clean, ${warnN} with a warning, ${failN} would not load.</p>`;
     let table = "";
+    const shown = manyShownRows();
     if (rows.length) {
-      table = `<div class="x-scroll"><table class="data many-files" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-${S.field.forecastDay} range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
-        rows.map((r, i) => `<tr data-many="${i}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`).join("") +
+      const sortActive = !!manySortKey;
+      const arrow = sortActive ? (manySortDir === "asc" ? " ↑" : " ↓") : "";
+      const ariaSort = sortActive ? (manySortDir === "asc" ? "ascending" : "descending") : "none";
+      table = `<div class="x-scroll"><table class="data many-files" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th aria-sort="${ariaSort}"><button type="button" class="many-sort" data-sort="range">day-${S.field.forecastDay} range<span class="many-sort-arrow" aria-hidden="true">${arrow}</span></button></th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
+        shown.map((r) => {
+          const idx = rows.indexOf(r);
+          return `<tr data-many="${idx}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`;
+        }).join("") +
         `</tbody></table></div>`;
     }
     const summary = done >= list.length ? `<p>${rows.filter((r) => r.ok).length} of ${list.length} ran. ${rows.filter((r) => !r.ok).length} failed.</p>` : "";
-    host.innerHTML = progress + summary + table + `<div style="margin-top:6px">${cancelBtn}${exportBtn}</div>`;
+    host.innerHTML = progress + summaryLine + summary + table + `<div style="margin-top:6px">${cancelBtn}${exportBtn}</div>`;
     const cb = host.querySelector("#field-many-cancel");
     if (cb) cb.onclick = () => { cancelled = true; try { manyAbortController.abort(); } catch {} };
     const eb = host.querySelector("#field-many-export");
-    if (eb) eb.onclick = () => exportManyTable(rows);
+    if (eb) eb.onclick = () => exportManyTable(manyShownRows());
+    const sb = host.querySelector(".many-sort");
+    if (sb) sb.onclick = () => { toggleManySort(); };
     host.querySelectorAll("tr[data-many]").forEach((tr) => {
       tr.onclick = () => {
         const idx = Number(tr.dataset.many);

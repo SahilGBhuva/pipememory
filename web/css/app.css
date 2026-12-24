@@ -470,6 +470,9 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 #field-many-host .x-scroll table.data.many-files th,
 #field-many-host .x-scroll table.data.many-files td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
 #field-many-host .many-wait { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+#field-many-host .many-sort { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
+#field-many-host .many-sort:hover { text-decoration: underline; text-underline-offset: 2px; }
+#field-many-host .many-sort-arrow { display: inline-block; min-width: .6em; margin-left: 2px; color: var(--teal, #0a7); font-weight: 700; }
 @media (max-width: 760px) {
   .stage .badge { white-space: nowrap; font-size: calc(9.5px * var(--display-text-scale, 1)); letter-spacing: .06em; padding: 3px 7px; }
   .stage-sub { display: none; }
