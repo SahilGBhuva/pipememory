@@ -386,7 +386,7 @@ def print_limits_html() -> str:
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif; font-size: 10.5pt; line-height: 1.35; }
-.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 14mm 16mm; background: #fff; box-shadow: 0 0 0 1px #888; }
+.sheet { max-width: 21cm; width: 100%; min-height: 297mm; margin: 12px auto; padding: 14mm 16mm; background: #fff; box-shadow: 0 0 0 1px #888; }
 h1 { font-size: 20pt; line-height: 1.15; margin: 0 0 4pt; font-weight: 700; }
 section { margin: 0 0 12pt; break-inside: avoid; page-break-inside: avoid; }
 h2 { font-size: 12pt; line-height: 1.2; margin: 0 0 3pt; padding-bottom: 1pt; border-bottom: .6pt solid #555; }
@@ -802,7 +802,7 @@ def print_report_html(state: dict, generated: str | None = None, version: str = 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif; font-size: 8.5pt; line-height: 1.18; }
-.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 7mm 9mm 6mm; background: #fff; box-shadow: 0 0 0 1px #888; }
+.sheet { max-width: 21cm; width: 100%; min-height: 297mm; margin: 12px auto; padding: 7mm 9mm 6mm; background: #fff; box-shadow: 0 0 0 1px #888; }
 .report-head { border-bottom: 1.1pt solid #000; padding-bottom: 2pt; margin-bottom: 3pt; }
 .kicker { font-size: 6.8pt; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 .8pt; }
 h1 { font-size: 12.2pt; line-height: 1.13; margin: 0 0 1.2pt; font-weight: 700; }
@@ -1338,7 +1338,7 @@ def compare_report_html(a_obj, b_obj, generated: str | None = None, version: str
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 body { font-family: "Helvetica Neue", Arial, "Liberation Sans", sans-serif; font-size: 8.3pt; line-height: 1.16; }
-.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 7mm 9mm 6mm; background: #fff; box-shadow: 0 0 0 1px #888; }
+.sheet { max-width: 21cm; width: 100%; min-height: 297mm; margin: 12px auto; padding: 7mm 9mm 6mm; background: #fff; box-shadow: 0 0 0 1px #888; }
 .toolbar { text-align: right; margin: 0 0 2pt; }
 .print-btn { font: inherit; font-size: 8pt; padding: 3pt 8pt; background: #fff; color: #000; border: .8pt solid #000; border-radius: 2pt; cursor: pointer; }
 .report-head { border-bottom: 1.1pt solid #000; padding-bottom: 2pt; margin-bottom: 3pt; }
