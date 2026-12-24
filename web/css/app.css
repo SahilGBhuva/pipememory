@@ -464,6 +464,12 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
   .tl-meta { text-align: left; min-width: 0; }
 }
 .x-scroll { overflow-x: auto; max-width: 100%; }
+/* RUN MANY FILES: the table scrolls inside its own box; long answers wrap instead of pushing the page sideways. */
+#field-many-host .x-scroll { overflow-x: auto; max-width: 100%; }
+#field-many-host .x-scroll table.data.many-files { width: auto; min-width: 100%; table-layout: auto; }
+#field-many-host .x-scroll table.data.many-files th,
+#field-many-host .x-scroll table.data.many-files td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+#field-many-host .many-wait { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 @media (max-width: 760px) {
   .stage .badge { white-space: nowrap; font-size: calc(9.5px * var(--display-text-scale, 1)); letter-spacing: .06em; padding: 3px 7px; }
   .stage-sub { display: none; }

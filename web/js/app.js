@@ -3717,8 +3717,8 @@ async function runManyFieldFiles(files) {
     const exportBtn = rows.length ? `<button class="btn" id="field-many-export" type="button">EXPORT THIS TABLE</button>` : "";
     let table = "";
     if (rows.length) {
-      table = `<div class="x-scroll"><table class="data" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-${S.field.forecastDay} range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
-        rows.map((r, i) => `<tr data-many="${i}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td>${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`).join("") +
+      table = `<div class="x-scroll"><table class="data many-files" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th>day-${S.field.forecastDay} range</th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
+        rows.map((r, i) => `<tr data-many="${i}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`).join("") +
         `</tbody></table></div>`;
     }
     const summary = done >= list.length ? `<p>${rows.filter((r) => r.ok).length} of ${list.length} ran. ${rows.filter((r) => !r.ok).length} failed.</p>` : "";

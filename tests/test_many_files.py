@@ -76,3 +76,17 @@ def test_no_dead_renderch2_line():
     js = APP_JS.read_text(encoding="utf-8")
     assert '_origRenderCh2ForMany' not in js
     assert 'window.renderCh2' not in js
+
+
+def test_many_files_table_has_own_scroll_box():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert '<div class="x-scroll"><table class="data many-files"' in js
+    css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "#field-many-host .x-scroll { overflow-x: auto;" in css
+
+
+def test_many_files_wait_answer_wraps():
+    js = APP_JS.read_text(encoding="utf-8")
+    assert 'class="many-wait"' in js
+    css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
+    assert "#field-many-host .many-wait { white-space: normal;" in css
