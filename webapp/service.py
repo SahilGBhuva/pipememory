@@ -2343,6 +2343,8 @@ FIELD_FILE_DAY_COLUMNS = ("day", "sample_day", "sample_day_days", "flush_day", "
 FIELD_FILE_VALUE_COLUMNS = ("value", "result", "measured_value", "benzene_ug_l", "value_ug_l", "value_ug_per_l")
 FIELD_FILE_HOURS_COLUMNS = ("stagnation_hours", "hours", "stand_hours")
 FIELD_FILE_DL_COLUMNS = ("detection_limit", "dl", "reporting_limit")
+FIELD_FILE_DL_MG_COLUMNS = ("detection_limit_mg_l", "dl_mg_l", "reporting_limit_mg_l",
+                            "detection_limit_mg_per_l")
 
 
 def parse_field_csv(text: str) -> dict:
@@ -2380,6 +2382,10 @@ def parse_field_csv(text: str) -> dict:
     value_col = pick(FIELD_FILE_VALUE_COLUMNS, "value")
     hours_col = pick(FIELD_FILE_HOURS_COLUMNS, "stagnation hours")
     dl_col = pick(FIELD_FILE_DL_COLUMNS, "detection limit")
+    mg_dl = [a for a in FIELD_FILE_DL_MG_COLUMNS if a in col]
+    if mg_dl:
+        raise ValueError(f"Line {lines[0][0]}: detection limits in the file must be in µg/L. "
+                         f"Convert {mg_dl[0]} values to µg/L.")
     missing = [name for name, got in (("day", day_col), ("value", value_col)) if got is None]
     if missing:
         raise ValueError(f"Line {lines[0][0]}: the header must include {', '.join(missing)} "
@@ -2401,7 +2407,7 @@ def parse_field_csv(text: str) -> dict:
         except ValueError:
             raise ValueError(f"Line {line_no}: day {day_text!r} is not a number.")
         if not math.isfinite(day) or not 0 <= day <= 365:
-            raise ValueError(f"Line {line_no}: day must be between 0 and 365 days.")
+            raise ValueError(f"Line {line_no}: day must be between 0 and 365 days (days since the fire).")
         hours_text = cell(hours_col) if hours_col else ""
         if hours_text == "":
             hours = FIELD_FILE_DEFAULT_HOURS

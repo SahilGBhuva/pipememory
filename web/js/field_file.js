@@ -484,12 +484,13 @@ export function dataCheckHtml(check, fileName = "", opts = {}) {
   const timeLine = timeText ? `<p class="data-check-time" id="data-check-time">${esc(timeText)}</p>` : "";
   const cutLine = c.cut ? `<p class="data-check-cut" id="data-check-cut">${esc(FIELD_FILE_LONG_LINE)}</p>` : "";
   const readOnlyLine = Number(c.rows_read) > FIELD_TABLE_EDITABLE_LIMIT ? `<p class="data-check-readonly" id="data-check-readonly">${esc(FIELD_READONLY_LINE)}</p>` : "";
+  const previewLine = Number(c.rows_read) > 5 ? `<p class="data-check-preview" id="data-check-preview">Showing the first 5 of ${esc(c.rows_read)} rows.</p>` : "";
   return `<section class="data-check" id="data-check" aria-labelledby="data-check-h">` +
     `${head}${name}${sheetLine}${addRowFormHtml(cols)}` +
     `<p class="data-check-status data-check-ready" id="data-check-status">${DATA_CHECK_READY}</p>` +
     `<p class="data-check-summary" id="data-check-summary">Rows read: <b>${esc(c.rows_read)}</b> · ` +
     `First day: <b>${esc(c.first_day)}</b> · Last day: <b>${esc(c.last_day)}</b></p>` +
-    `${timeLine}${cutLine}${readOnlyLine}` +
+    `${timeLine}${cutLine}${readOnlyLine}${previewLine}` +
     `<table class="data data-check-table" id="data-check-table">` +
     `<caption>First 5 rows: day and value columns</caption>` +
     `<thead><tr><th scope="col">day</th><th scope="col">value (µg/L)</th></tr></thead>` +

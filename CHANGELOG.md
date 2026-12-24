@@ -4,6 +4,7 @@ Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
 
+- Lab walkthrough fixes: reject mg/L detection-limit headers in Field files with a conversion message, announce the unconfirmed flush-log warning, show `Showing the first 5 of N rows.` in the Data check, and add `days since the fire` to the file day error.
 - Add `START PipeMemory.command` (Mac) and `START PipeMemory.bat` (Windows) at the project top: each checks for Python 3, makes `.venv` on first run, installs from `requirements.txt`, starts the server, opens the browser, and prints `PipeMemory is running. Close this window to stop it.`; a second run skips the install; a busy port moves to the next free port with `Using port <n>.`; an install failure prints `Could not install the needed packages. Check your internet connection and try again.` and keeps the window open. The plain `python3 -m uvicorn ...` way stays in the README. No app, number or message changes.
 ## Version 0.2 — docs and release notes
 
