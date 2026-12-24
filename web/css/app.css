@@ -350,10 +350,10 @@ body.cinema .stage { margin: 0; border-radius: 0; } html:has(body.cinema) { back
 
 /* ---------- phones: the instrument stacks; header wraps ---------- */
 @media (max-width: 760px) {
-  :root { --top: 104px; }
-  .top { flex-wrap: wrap; height: var(--top); padding: 8px 12px; gap: 8px; align-content: center; }
+  :root { --top: 56px; }
+  .top { flex-wrap: nowrap; height: var(--top); padding: 8px 12px; gap: 8px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
   .top .spacer { display: none; }
-  .top .seg { order: 3; width: 100%; justify-content: center; }
+  .top .seg { width: auto; justify-content: flex-start; }
   .top .seg button { padding: 6px 10px; }
   .top .btn { padding: 7px 12px; font-size: calc(13px * var(--display-text-scale, 1)); margin-left: auto; }
   .top .btn + .btn { margin-left: 0; }
@@ -573,9 +573,9 @@ details.more[open] > summary { margin-bottom: 10px; }
 }
 @media (min-width: min(100%, 761px)) and (max-width: min(100%, 1500px)) {
   :root { --top: 122px; }
-  .top { flex-wrap: wrap; height: var(--top); align-content: center; padding: 8px 12px; gap: 8px; }
+  .top { flex-wrap: nowrap; height: var(--top); align-items: center; padding: 8px 12px; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
   .top .spacer { display: none; }
-  .top .seg { order: 3; width: 100%; justify-content: center; }
+  .top .seg { width: auto; justify-content: flex-start; }
   .top .btn { padding: 6px 9px; font-size: calc(12px * var(--display-text-scale, 1)); margin-left: auto; }
   .top .btn + .btn { margin-left: 0; }
 }
@@ -606,7 +606,7 @@ details.more[open] > summary { margin-bottom: 10px; }
 
 /* self-check link: keep the header buttons and the mode tabs inside a phone width */
 @media (max-width: 760px) {
-  .top { gap: 6px; padding: 8px 10px; }
+  .top { gap: 6px; padding: 8px 10px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
   .top .mark span { display: none; }
   .top .btn { padding: 6px 9px; font-size: calc(12px * var(--display-text-scale, 1)); }
 }
@@ -627,8 +627,8 @@ dialog.case-dlg input[type="file"] { padding: 7px 8px; font-family: inherit; fon
 dialog.case-dlg #compare-msg { min-height: 18px; margin: 10px 0 12px; color: #8a2b1b; }
 dialog.case-dlg .case-dlg-row { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 760px) {
-  :root { --top: 156px; }
-  .top { height: var(--top); gap: 6px; padding: 8px 10px; align-content: center; }
+  :root { --top: 56px; }
+  .top { height: var(--top); gap: 6px; padding: 8px 10px; align-items: center; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
   .top .btn { padding: 6px 8px; font-size: calc(11.5px * var(--display-text-scale, 1)); }
   .case-note { margin-bottom: 14px; }
   dialog.case-dlg { padding: 18px 18px 16px; }
@@ -1345,7 +1345,7 @@ html.display-high-contrast .g-flow li::before { background: #000000; color: #FFF
 
 /* narrow phones: no sideways scroll */
 @media (max-width: 640px) {
-  .top { flex-wrap: wrap; height: auto; padding: 8px 12px; }
+  .top { flex-wrap: nowrap; height: var(--top); padding: 8px 12px; overflow-x: auto; overflow-y: hidden; }
   .disclaimer { white-space: normal; }
   .btn { white-space: normal; }
   table.data, .data { display: block; overflow-x: auto; max-width: 100%; }

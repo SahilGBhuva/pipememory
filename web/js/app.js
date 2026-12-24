@@ -2902,6 +2902,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
     resetFieldRowUndo();
     S.field.rangeCheck = c.range_check || null;
     S.field.rangeRows = (c.range_check && Array.isArray(c.range_check.rows)) ? c.range_check.rows.map((x) => ({ label: x.label, q: { q05: x.low, q95: x.high } })) : [];
+    renderRangeCheck();
   } else {
     const C = S.custom;
     C.obs = inp.observations.map((o) => ({
