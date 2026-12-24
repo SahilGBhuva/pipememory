@@ -62,6 +62,26 @@ function splitCsvLine(line) {
   return out;
 }
 
+function fieldFileSeparator(text) {
+  const src = String(text ?? "").replace(/^\ufeff/, "");
+  const lines = src.split(/\r?\n/);
+  for (const ln of lines) {
+    const t = ln.trim();
+    if (t && !t.startsWith("#")) {
+      if (t.includes("\t")) return "\t";
+      if (t.includes(";") && !t.includes(",")) return ";";
+      return ",";
+    }
+  }
+  return ",";
+}
+
+function splitFieldLine(line, separator) {
+  if (separator === "\t") return String(line ?? "").split("\t");
+  if (separator === ";") return String(line ?? "").split(";");
+  return splitCsvLine(line);
+}
+
 export function fieldHeaderLine(text) {
   const src = String(text ?? "").replace(/^\ufeff/, "");
   const lines = src.split(/\r?\n/);
@@ -77,7 +97,8 @@ export function missingFieldColumns(text) {
   const src = String(text ?? "").replace(/^\ufeff/, "");
   const lines = src.split(/\r?\n/).map((ln) => ln.trim()).filter((ln) => ln && !ln.startsWith("#"));
   if (!lines.length) return [];
-  const header = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase().replace(/ /g, "_").replace(/-/g, "_"));
+  const separator = fieldFileSeparator(src);
+  const header = splitFieldLine(lines[0], separator).map((h) => h.trim().toLowerCase().replace(/ /g, "_").replace(/-/g, "_"));
   const have = new Set(header.filter(Boolean));
   const missing = [];
   if (!FIELD_DAY_ALIASES.some((a) => have.has(a))) missing.push("day");
@@ -103,7 +124,7 @@ export function fieldColumnNames(text) {
   const src = String(text ?? "").replace(/^\ufeff/, "");
   const lines = src.split(/\r?\n/).map((ln) => ln.trim()).filter((ln) => ln && !ln.startsWith("#"));
   if (!lines.length) return { day: "day", value: "value" };
-  const cells = splitCsvLine(lines[0]).map((h) => h.trim());
+  const cells = splitFieldLine(lines[0], fieldFileSeparator(src)).map((h) => h.trim());
   const norm = cells.map((h) => h.toLowerCase().replace(/ /g, "_").replace(/-/g, "_"));
   const di = norm.findIndex((h) => FIELD_DAY_ALIASES.includes(h));
   const vi = norm.findIndex((h) => FIELD_VALUE_ALIASES.includes(h));

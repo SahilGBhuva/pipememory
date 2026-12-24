@@ -28,12 +28,15 @@ const FIELD_SOLUBILITY = 1790000;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 function splitCsvLine(line) {
+  const src = String(line ?? "");
+  if (src.includes("\t")) return src.split("\t");
+  if (src.includes(";") && !src.includes(",")) return src.split(";");
   const out = [];
   let cell = "", quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
     if (ch === '"') {
-      if (quoted && line[i + 1] === '"') { cell += '"'; i++; }
+      if (quoted && src[i + 1] === '"') { cell += '"'; i++; }
       else quoted = !quoted;
     } else if (ch === "," && !quoted) {
       out.push(cell); cell = "";
