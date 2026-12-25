@@ -11,6 +11,16 @@ All forecasts, histories and plans are simulated model output.
 Inputs labelled "your data" or "your measurements" are your entries and are not verified.
 The EPA lab mode uses real public laboratory measurements.
 
+## DOWNLOAD
+
+Release page: https://github.com/SahilGBhuva/pipememory/releases/tag/v0.4
+
+On that page, look for `Source code (zip)`. The file is named `pipememory-0.4.zip`.
+
+1. Unzip `pipememory-0.4.zip` into an empty folder and open a terminal there.
+2. Run `python3 -m venv .venv`, then `.venv/bin/pip install -r requirements-dev.txt`.
+3. Run `.venv/bin/python -m uvicorn app:app --port 8010` and open `http://localhost:8010/app`.
+
 ## Install and run
 
 You need Python 3.12, `git` and a web browser.
