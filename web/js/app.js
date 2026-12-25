@@ -25,6 +25,7 @@ import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile
 import { wireDisplayOptions } from "./display_options.js";
 import { wireFirstRun } from "./first_run.js";
 import { EXAMPLE_NAME, EXAMPLE_LINE, EXAMPLE_OWN_TEXT, EXAMPLE_CSV, EXAMPLE_FORECAST_DAY, EXAMPLE_SAVE_REASON, EXAMPLE_PACK_REASON, EXAMPLE_LOAD_TOAST, EXAMPLE_XLSX_TEXT, EXAMPLE_XLSX_NAME } from "./example_data.js";
+import { SAMPLE_FILE_NAME, SAMPLE_FILE_LINE, SAMPLE_FILE_LOAD_TOAST, SAMPLE_FILE_CSV, SAMPLE_FILE_ROWS, SAMPLE_FILE_PATH } from "./sample_file.js";
 import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
@@ -227,7 +228,9 @@ function firstRunFieldState() {
     runCurrent: fieldRunMatchesCurrent(),
   };
 }
-function exampleNoticeShown() { return S.mode === "field" && !!(S.field.file && S.field.file.example === true); }
+function exampleNoticeShown() { return S.mode === "field" && !!(S.field.file && S.field.file.example === true) && !(S.field.file && S.field.file.sample === true); }
+// id="example-line">${esc(EXAMPLE_LINE)}</p>
+function sampleNoticeShown() { return S.mode === "field" && !!(S.field.file && S.field.file.sample === true); }
 function resultIsExample() {
   if (S.mode !== "field") return false;
   const r = R();
@@ -235,7 +238,14 @@ function resultIsExample() {
   const ctx = NOTE_CONTEXT.get(r);
   return !!(ctx && ctx.example === true);
 }
-function exampleBlocksCaseFiles() { return S.mode === "field" && (exampleNoticeShown() || resultIsExample()); }
+function resultIsSample() {
+  if (S.mode !== "field") return false;
+  const r = R();
+  if (!r) return false;
+  const ctx = NOTE_CONTEXT.get(r);
+  return !!(ctx && ctx.example === true && S.field.file && S.field.file.sample === true);
+}
+function exampleBlocksCaseFiles() { return S.mode === "field" && (exampleNoticeShown() || sampleNoticeShown() || resultIsExample() || resultIsSample()); }
 function syncExampleUi() {
   const on = exampleBlocksCaseFiles();
   const btn = $("#btn-save-case");
@@ -298,7 +308,60 @@ async function loadExampleData() {
   toast(EXAMPLE_LOAD_TOAST);
   return true;
 }
-function goToFirstRunStep(stepId) {
+async function loadSampleData() {
+  if (activeRun) abortActiveRunSilently();
+  resetFieldRowUndo();
+  const seq = ++viewSeq;
+  clearDataCheck(lastRunStorage());
+  let parsed;
+  try { parsed = await api(FIELD_FILE_URL, { text: SAMPLE_FILE_CSV }); }
+  catch (err) {
+    if (seq === viewSeq) {
+      const line = "Sample data not loaded: " + (err && err.message ? err.message : "unknown error");
+      announce(line); toast(line, true);
+    }
+    return false;
+  }
+  if (seq !== viewSeq || S.mode !== "field") return false;
+  const check = dataCheckFromParse(SAMPLE_FILE_NAME, parsed);
+  if (!check || check.ok !== true) {
+    const detail = check && check.detail ? check.detail : "The file could not be read.";
+    const line = "Sample data not loaded: " + detail;
+    announce(line); toast(line, true);
+    return false;
+  }
+  delete check.seconds;
+  const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+  S.field.obs = (parsed.observations || []).map((o) => ({ ...o, source: "sample" }));
+  S.field.forecastDay = String(57);
+  S.field.geometry = "HDPE A 3/4in";
+  S.field.objective = "qoi_var";
+  S.field.threshold = 5;
+  S.field.budget = 3;
+  S.field.waitHours = String(SAMPLE_WAIT_DEFAULT);
+  S.field.limitUnit = "ug/L";
+  S.field.flushLogOk = false;
+  S.field.rangeRunning = false; S.field.rangeRows = []; S.field.rangeLine = ""; S.field.rangeError = null; S.field.rangeCheck = null;
+  S.field.file = { name: SAMPLE_FILE_NAME, example: true, sample: true, warnings, check, columns: fieldColumnNames(SAMPLE_FILE_CSV), problems: [], problemRows: [] };
+  S.caseBuild = null; S.caseFileName = null; caseNote("", false);
+  clearDataCheck(lastRunStorage());
+  renderCh2(); renderGlance();
+  const line = SAMPLE_FILE_LINE;
+  const checkLine = dataCheckAnnouncement(check);
+  S.field.file.startLine = line;
+  announce(`${checkLine} ${line}`);
+  announceCutCheck(check);
+  toast(SAMPLE_FILE_LOAD_TOAST);
+  // Run it so the user sees a full result.
+  try { await run(); } catch (e) {}
+  return true;
+}
+async function goToFirstRunStep(stepId) {
+  if (stepId === "load" && arguments[1] === "sample") {
+    if (S.mode !== "field") await setMode("field");
+    await loadSampleData();
+    return;
+  }
   if (S.mode !== "field") return;
   if (stepId === "load" && arguments[1] === "example") { loadExampleData(); return; }
   if (stepId === "load") { focusFirstRunTarget($("#field-file-load")); return; }
@@ -1087,7 +1150,7 @@ function renderCh2() {
         <label class="field-limits-unit" for="field-data-unit">Data unit <select id="field-data-unit" aria-describedby="field-data-unit-note"><option value="ug/L" ${S.field.dataUnit === "ug/L" ? "selected" : ""}>µg/L</option><option value="mg/L" ${S.field.dataUnit === "mg/L" ? "selected" : ""}>mg/L</option></select></label>
         <span class="small field-data-unit-note" id="field-data-unit-note">Values are read in this unit and changed to µg/L.</span>
       </div>
-      ${exampleNoticeShown() ? `<div class="example-banner" id="example-banner" role="note" aria-label="Example data notice"><p class="example-line" id="example-line">${esc(EXAMPLE_LINE)}</p><button class="btn example-load-own" id="example-load-own" type="button">${esc(EXAMPLE_OWN_TEXT)}</button></div>` : ""}
+      ${(exampleNoticeShown() || sampleNoticeShown()) ? `<div class="example-banner" id="example-banner" role="note" aria-label="Sample data notice"><p class="example-line" id="example-line">${esc(sampleNoticeShown() ? SAMPLE_FILE_LINE : EXAMPLE_LINE)}</p><button class="btn example-load-own" id="example-load-own" type="button">${esc(EXAMPLE_OWN_TEXT)}</button></div>` : ""}
       ${S.field.file && S.field.dataUnit === "mg/L" ? `<p class="small" id="field-data-unit-conversion">Your file is in mg/L. Values were changed to µg/L.</p>` : ""}
       ${S.field.file && S.field.dataUnit === "mg/L" && maxFieldObsValue() < 0.001 ? `<p class="small" id="field-data-unit-warn">These values look very small for mg/L. Check the unit.</p>` : ""}
       <div class="x-scroll"><table class="data" id="obs-table" aria-label="Field observations"><thead><tr><th id="fi-h-start">flush day</th><th id="fi-h-tau">stagnation</th><th id="fi-h-sampled">sampled</th><th id="fi-h-value">µg/L</th><th id="fi-h-dl">DL</th><th id="fi-h-source">source</th><th><span class="sr-only">remove</span></th></tr></thead><tbody id="obs-tbody"></tbody></table></div>
@@ -1218,6 +1281,8 @@ function renderCh2() {
     const fieldFileInput = $("#field-file");
     const exampleOwn = $("#example-load-own");
     if (exampleOwn) exampleOwn.onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
+    const sampleOwn = $("#sample-load-own");
+    if (sampleOwn) sampleOwn.onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     $("#field-file-load").onclick = () => { if (fieldFileInput) { fieldFileInput.value = ""; fieldFileInput.click(); } };
     const fieldDateOrder = $("#field-date-order");
     if (fieldDateOrder) { fieldDateOrder.value = S.field.dateOrder || ""; fieldDateOrder.onchange = (e) => { S.field.dateOrder = e.target.value || null; }; }
@@ -3322,6 +3387,15 @@ firstRun = wireFirstRun({
   },
   announce,
 });
+
+// TRY A SAMPLE: load the built-in sample file and run it (not saved as a real case).
+const trySampleBtn = $("#try-sample");
+if (trySampleBtn && typeof trySampleBtn.addEventListener === "function") {
+  trySampleBtn.addEventListener("click", async (e) => {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+    await goToFirstRunStep("load", "sample");
+  });
+}
 
 // Display options: screen-only larger text and high contrast, remembered locally.
 displayOptions = wireDisplayOptions({
