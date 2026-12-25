@@ -199,13 +199,12 @@ def test_start_page_tab_walk_in_order_with_a_visible_name_at_every_stop():
                 if node.attrs.get("tabindex", "").lstrip("+-").isdigit() and int(node.attrs["tabindex"]) > 0], \
         "no control may use a positive tabindex"
 
-    # Skip link is the first Tab stop, visible on focus, and targets the main form chapter.
+    # Skip link is the first Tab stop, visible on focus, and targets the main result area.
     first, first_name = stops[0]
     assert first.tag == "a" and "skip-link" in first.classes
-    assert first.attrs.get("href") == "#ch-2" and first_name == "Skip to main form"
-    main_form = parser.ids["ch-2"]
-    assert main_form.tag == "article" and main_form.attrs.get("tabindex") == "-1"
-    assert parser.ids["ch2-title"] in list(_all_elements(main_form))
+    assert first.attrs.get("href") == "#glance" and first_name == "Skip to the main result"
+    main_result = parser.ids["glance"]
+    assert main_result.attrs.get("tabindex") == "-1"
     css = (ROOT / "web" / "css" / "app.css").read_text(encoding="utf-8")
     assert ".skip-link" in css and ".skip-link:focus" in css
     assert "transform: none" in css and "opacity: 1" in css

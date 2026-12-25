@@ -43,6 +43,7 @@ a { color: var(--teal); text-decoration: none; border-bottom: 1px solid currentC
 html { scroll-padding-top: calc(var(--top) + 10px); }
 #ch-2 { scroll-margin-top: calc(var(--top) + 10px); }
 #ch-2:focus { outline: none; }
+#glance:focus { outline: none; }
 
 /* ---------- top bar ---------- */
 .top { position: fixed; inset: 0 0 auto 0; height: var(--top); z-index: 40; display: flex; align-items: center; gap: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
@@ -469,6 +470,7 @@ a.btn { text-decoration: none; color: inherit; display: inline-block; }
 #field-many-host .x-scroll table.data.many-files { width: auto; min-width: 100%; table-layout: auto; }
 #field-many-host .x-scroll table.data.many-files th,
 #field-many-host .x-scroll table.data.many-files td { white-space: normal; overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+#field-many-host .x-scroll table.data.many-files tr[data-many]:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
 #field-many-host .many-wait { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 #field-many-host .many-sort { display: inline; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
 #field-many-host .many-sort:hover { text-decoration: underline; text-underline-offset: 2px; }

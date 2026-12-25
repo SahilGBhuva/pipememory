@@ -3765,7 +3765,7 @@ async function runManyFieldFiles(files) {
       table = `<div class="x-scroll"><table class="data many-files" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th aria-sort="${ariaSort}"><button type="button" class="many-sort" data-sort="range">day-${S.field.forecastDay} range<span class="many-sort-arrow" aria-hidden="true">${arrow}</span></button></th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
         shown.map((r) => {
           const idx = rows.indexOf(r);
-          return `<tr data-many="${idx}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`;
+          return `<tr data-many="${idx}" tabindex="0" role="button" aria-label="Open ${esc(r.name)}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`;
         }).join("") +
         `</tbody></table></div>`;
     }
@@ -3779,6 +3779,13 @@ async function runManyFieldFiles(files) {
     if (sb) sb.onclick = () => { toggleManySort(); };
     host.querySelectorAll("tr[data-many]").forEach((tr) => {
       tr.onclick = () => {
+        const idx = Number(tr.dataset.many);
+        const r = rows[idx];
+        if (r && r.ok) openManyFieldFile(r);
+      };
+      tr.onkeydown = (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
         const idx = Number(tr.dataset.many);
         const r = rows[idx];
         if (r && r.ok) openManyFieldFile(r);

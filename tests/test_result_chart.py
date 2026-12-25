@@ -419,7 +419,7 @@ def test_result_chart_ui_wiring_is_local_accessible_print_hidden_and_quiet_on_re
     assert "resultChart?.refresh()" in err_block
 
     # HTML: host sits directly under the result numbers; print report is separate.
-    assert html.index('<div class="glance" id="glance"></div>') < html.index('<div id="result-chart-host"></div>')
+    assert html.index('<div class="glance" id="glance" tabindex="-1"></div>') < html.index('<div id="result-chart-host"></div>')
     assert html.index('<div id="result-chart-host"></div>') < html.index('<p>A sample taken right after flushing')
 
     # CSS: hidden body, no colour-only styling, hidden in print and cinema.
