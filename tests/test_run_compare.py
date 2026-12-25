@@ -255,7 +255,7 @@ def test_compare_wiring_example_guard_help_docs_changelog_and_layout():
     glance = js[helper_end:glance_end]
     assert "const cmpText = compareLastSavedLine(r);" in glance
     assert 'const cmp = cmpText ? `<p class="run-compare" id="run-compare">${esc(cmpText)}</p>` : "";' in glance
-    assert "</p>${cmp}${dbg}`;" in glance
+    assert "</div>${cmp}${dbg}`;" in glance
     no_result = glance[glance.index("if (!r)"):glance.index("const q = r.qoi.quantiles")]
     assert "run-compare" not in no_result and "compareLastSavedLine" not in no_result
 

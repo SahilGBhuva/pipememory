@@ -1411,3 +1411,8 @@ table.data th, table.data td { overflow-wrap: anywhere; }
 
 img, canvas, svg, table, .stage, .chapter, .run-status, .last-run-bar { max-width: 100%; }
 
+
+/* ---------- send result summary box ---------- */
+.send-result-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.send-result-box { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; line-height: 1.4; padding: 8px; border: 1px solid var(--ink-3, #888); border-radius: 4px; background: var(--surface, #fff); color: var(--ink, #111); resize: vertical; }
+.send-result-box[hidden] { display: none; }

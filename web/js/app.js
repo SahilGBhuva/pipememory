@@ -18,6 +18,7 @@ import { FIELD_FILE_URL, FIELD_XLSX_URL, FIELD_EXAMPLE_XLSX_URL, FIELD_FILE_MAX_
 import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
+import { buildSendResultMessage, wireSendResult } from "./send_result.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
@@ -2290,7 +2291,7 @@ function renderGlance() {
   const dbg = r.debug_timing ? `<p class="debug-timing" id="debug-timing">${esc(r.debug_timing)}</p>` : "";
   const cmpText = compareLastSavedLine(r);
   const cmp = cmpText ? `<p class="run-compare" id="run-compare">${esc(cmpText)}</p>` : "";
-  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p>${cmp}${dbg}`;
+  g.innerHTML = `${flow}<p class="g-now">Now, from ${src}: ${fc} (90% interval, simulated) · next test: ${nx}. <a href="#ch-4" data-go="ch-4">Why this test ↓</a></p><div class="send-result-wrap"><button class="btn" id="send-result-btn" type="button">SEND THIS RESULT</button><textarea class="send-result-box" id="send-result-box" readonly hidden rows="6" spellcheck="false"></textarea></div>${cmp}${dbg}`;
   resultChart?.refresh();
 }
 function renderCh4() {
@@ -3332,6 +3333,32 @@ resultChart = wireResultChart({
   announce,
   storage: resultChartStorage(),
   highContrast: () => displayOptions?.highContrast?.() === true,
+});
+// Send result: copy a short plain-English summary to the clipboard (box fallback).
+$("#glance")?.addEventListener("click", async (e) => {
+  const btn = e.target && e.target.closest ? e.target.closest("#send-result-btn") : null;
+  if (!btn) return;
+  const box = $("#send-result-box");
+  if (!box) return;
+  const src = resultChartSource();
+  const sample = !!(S.mode === "custom" && S.custom && S.custom.sample);
+  const text = buildSendResultMessage(src && src.result, src && src.mode, { sample });
+  box.value = text;
+  box.hidden = false;
+  box.removeAttribute("hidden");
+  try {
+    if (!navigator || !navigator.clipboard || typeof navigator.clipboard.writeText !== "function") throw new Error("blocked");
+    await navigator.clipboard.writeText(text);
+    btn.textContent = "COPIED";
+    setTimeout(() => { btn.textContent = "SEND THIS RESULT"; }, 1600);
+    announce("Result summary copied.");
+  } catch (err) {
+    btn.textContent = "SEND THIS RESULT";
+    try { box.focus(); } catch (e2) {}
+    try { box.select(); } catch (e2) {}
+    try { box.setSelectionRange(0, text.length); } catch (e2) {}
+    toast("Clipboard blocked: the summary is selected below.", true);
+  }
 });
 $("#btn-open-case").onclick = () => { $("#case-file").value = ""; $("#case-file").click(); };
 $("#case-file").onchange = async (e) => {
