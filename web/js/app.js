@@ -19,6 +19,7 @@ import { METHODS_NOTE_URL, wireMethodsNote } from "./methods_note.js";
 import { LAST_RUN_ANNOUNCE, clearLastRun, lastRunCase, lastRunRecord, readLastRun, wireLastRun, writeLastRun } from "./last_run.js";
 import { wireResultChart } from "./result_chart.js";
 import { buildSendResultMessage, wireSendResult } from "./send_result.js";
+import { OFFLINE_LINE_TEXT, isOfflineSupported } from "./offline.js";
 import { LIMITS_PRINT_URL, wireLimits } from "./limits.js";
 import { REPORT_FILE_URL, fallbackHtml as reportFileFallbackHtml, wireReportFile } from "./report_file.js";
 import { wireDisplayOptions } from "./display_options.js";
@@ -370,7 +371,12 @@ async function api(path, body, opts = {}) {
   try {
     const init = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
     if (opts && opts.signal) init.signal = opts.signal;
-    const r = await fetch(path, init);
+    let r;
+    try { r = await fetch(path, init); }
+    catch (e) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("This cannot be done offline.");
+      throw e;
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail || r.statusText));
     return j;
@@ -3002,7 +3008,7 @@ async function applyOpenedCase(c, seq = null, opts = {}) {
   }
   renderCh2(); renderCh4(); renderCh5(); drawEvidence();
   await renderHistList(seq); if (seq !== viewSeq || S.mode !== sc) return false;
-  await loadFrames(true, seq); if (seq !== viewSeq || S.mode !== sc) return false;
+  try { await loadFrames(true, seq); } catch {} if (seq !== viewSeq || S.mode !== sc) return false;
   if (fromLastRun) {
     announce(LAST_RUN_ANNOUNCE);
     return true;
@@ -3381,6 +3387,7 @@ $("#case-file").onchange = async (e) => {
 
 // ------------------------------------------------------------------ mode + refresh
 async function refresh(seq = null, opts = {}) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) { return false; }
   if (activeRun) { activeRun.status.repeat(); return false; }
   if (typeof seq !== "number") seq = ++viewSeq;
   const m = S.mode;
@@ -3585,13 +3592,36 @@ addEventListener("pm:ready", () => {
   if (!q.has("cinema") && !q.has("tour") && !q.has("custom") && (!seen || q.has("intro"))) showIntro();
 });
 const BOOT_Q = new URLSearchParams(location.search); // read once: setMode later rewrites ?custom
+// Offline support: store this app's own files on the device after one normal visit.
+if (isOfflineSupported()) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+const offlineLineEl = $("#offline-line");
+function syncOfflineLine() {
+  if (!offlineLineEl) return;
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  offlineLineEl.hidden = !offline;
+  if (offline) offlineLineEl.textContent = OFFLINE_LINE_TEXT;
+}
+if (offlineLineEl) {
+  window.addEventListener("online", syncOfflineLine);
+  window.addEventListener("offline", syncOfflineLine);
+  syncOfflineLine();
+}
 const CINEMA = BOOT_Q.has("cinema");
 if (CINEMA) document.body.classList.add("cinema");
 (async function boot() {
   try {
-    S.meta = await api("/api/meta");
-    S.field.obs = structuredClone(S.meta.field_default_observations);
-    renderStatic();
+    try { S.meta = await api("/api/meta"); } catch (e) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) S.meta = null;
+      else throw e;
+    }
+    if (S.meta) {
+      S.field.obs = structuredClone(S.meta.field_default_observations);
+      renderStatic();
+    }
     const restoredCheck = restorePendingDataCheck();
     if (!restoredCheck) {
       const restoredLast = await restoreLastRun();

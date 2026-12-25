@@ -1416,3 +1416,6 @@ img, canvas, svg, table, .stage, .chapter, .run-status, .last-run-bar { max-widt
 .send-result-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .send-result-box { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; line-height: 1.4; padding: 8px; border: 1px solid var(--ink-3, #888); border-radius: 4px; background: var(--surface, #fff); color: var(--ink, #111); resize: vertical; }
 .send-result-box[hidden] { display: none; }
+
+.offline-line { display: none; font-size: 12px; color: var(--ink-2, #333); margin-left: 8px; }
+.offline-line:not([hidden]) { display: inline-block; }
