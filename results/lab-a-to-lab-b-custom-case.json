@@ -2,7 +2,7 @@
   "format": "pipememory-case",
   "format_version": 1,
   "scenario": "custom",
-  "version": "0.2",
+  "version": "0.3",
   "build": "647021f",
   "inputs": {
     "units": "ug/L",

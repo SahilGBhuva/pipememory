@@ -242,7 +242,7 @@ def test_docs_have_no_hard_test_count_or_sha():
 def test_app_version_is_one_place_and_current(client):
     from webapp import service as S
 
-    assert S.APP_VERSION == "0.2"
+    assert S.APP_VERSION == "0.3"
     assignments = []
     for path in [ROOT / "app.py", *sorted((ROOT / "webapp").glob("*.py"))]:
         for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -252,12 +252,12 @@ def test_app_version_is_one_place_and_current(client):
     for path in sorted((WEB / "js").glob("*.js")):
         assert not re.search(r"\bAPP_VERSION\s*=", path.read_text(encoding="utf-8")), path
 
-    assert client.get("/api/meta").json()["version"] == "0.2"
+    assert client.get("/api/meta").json()["version"] == "0.3"
     check = client.get("/api/selfcheck").json()
-    assert check["version"] == "0.2"
-    assert "version 0.2" in check["fail_message"]
+    assert check["version"] == "0.3"
+    assert "version 0.3" in check["fail_message"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "PIPEMEMORY version 0.2" in readme and "version 0.1" not in readme
+    assert "PIPEMEMORY version 0.3" in readme and "version 0.1" not in readme and "version 0.2" not in readme
 
 
 def test_using_pipe_memory_doc_is_linked_from_readme_and_help(client):
