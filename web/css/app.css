@@ -364,6 +364,30 @@ body.cinema .details-btn { display: none; }
 .evidence, .evidence .head { overflow: hidden; }
 body.cinema .stage { margin: 0; border-radius: 0; } html:has(body.cinema) { background: #171B19; }
 
+/* ---------- phones: mobile result first, thumb targets, no sideways scroll ---------- */
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .narrative { order: -1; }
+  .instrument { order: 2; }
+  button, .btn, input, select, textarea, summary, .seg button { min-height: 44px; box-sizing: border-box; }
+}
+
+/* ---------- phones: RUN MANY FILES table stacks into labelled lines ---------- */
+@media (max-width: 760px) {
+  #field-many-host .x-scroll { overflow-x: visible; }
+  #field-many-host .x-scroll table.data.many-files,
+  #field-many-host .x-scroll table.data.many-files thead,
+  #field-many-host .x-scroll table.data.many-files tbody,
+  #field-many-host .x-scroll table.data.many-files tr,
+  #field-many-host .x-scroll table.data.many-files th,
+  #field-many-host .x-scroll table.data.many-files td { display: block; width: 100%; box-sizing: border-box; }
+  #field-many-host .x-scroll table.data.many-files thead { position: static; }
+  #field-many-host .x-scroll table.data.many-files tr { border: 1px solid var(--rule-2); border-radius: 10px; margin: 8px 0; padding: 8px; background: var(--bg); }
+  #field-many-host .x-scroll table.data.many-files td { display: flex; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+  #field-many-host .x-scroll table.data.many-files td::before { content: attr(data-label); font-weight: 600; min-width: 96px; color: var(--ink-3); flex: 0 0 96px; }
+  #field-many-host .x-scroll table.data.many-files td:last-child { border-bottom: 0; }
+}
+
 /* ---------- phones: the instrument stacks; header wraps ---------- */
 @media (max-width: 760px) {
   :root { --top: 56px; }

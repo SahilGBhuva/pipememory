@@ -3765,7 +3765,7 @@ async function runManyFieldFiles(files) {
       table = `<div class="x-scroll"><table class="data many-files" aria-label="Many files"><thead><tr><th>file</th><th>rows read</th><th aria-sort="${ariaSort}"><button type="button" class="many-sort" data-sort="range">day-${S.field.forecastDay} range<span class="many-sort-arrow" aria-hidden="true">${arrow}</span></button></th><th>wait answer</th><th>warning</th></tr></thead><tbody>` +
         shown.map((r) => {
           const idx = rows.indexOf(r);
-          return `<tr data-many="${idx}" tabindex="0" role="button" aria-label="Open ${esc(r.name)}" style="cursor:pointer"><td>${esc(r.name)}</td><td>${r.rows ?? "-"}</td><td>${esc(r.range || "-")}</td><td class="many-wait">${esc(r.wait || "-")}</td><td>${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`;
+          return `<tr data-many="${idx}" tabindex="0" role="button" aria-label="Open ${esc(r.name)}" style="cursor:pointer"><td data-label="file">${esc(r.name)}</td><td data-label="rows read">${r.rows ?? "-"}</td><td data-label="day-${S.field.forecastDay} range">${esc(r.range || "-")}</td><td class="many-wait" data-label="wait answer">${esc(r.wait || "-")}</td><td data-label="warning">${esc(r.reason || (r.mismatch ? "Model mismatch" : ""))}</td></tr>`;
         }).join("") +
         `</tbody></table></div>`;
     }
