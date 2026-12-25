@@ -488,6 +488,7 @@
         <input type="search" id="cases-search" name="cases-search" maxlength="200" placeholder="Case name or note" autocomplete="off" spellcheck="false">
         <button class="btn" id="cases-search-clear" type="button">Clear</button>
         <button class="btn" id="btn-all-cases" type="button" aria-haspopup="dialog" aria-controls="all-cases-dlg" title="See all saved cases in one table">All cases</button>
+      <button class="btn" id="btn-trend" type="button" aria-haspopup="dialog" aria-controls="trend-dlg" title="Show how one saved case changed over its runs">TREND</button>
       </div>
       <p class="small saved-search-count" id="cases-search-count">Showing 0 of 0 cases</p>
     </div>
@@ -541,6 +542,15 @@
       <thead><tr><th scope="col" aria-label="Case name"><input type="checkbox" id="all-cases-select-all" class="all-cases-check all-cases-select-all" aria-label="Select all cases" title="Select all cases" disabled> <button class="all-cases-sort" type="button" data-sort="case_name">Case name<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Date saved"><button class="all-cases-sort" type="button" data-sort="date_saved">Date saved<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Rows"><button class="all-cases-sort" type="button" data-sort="rows">Rows<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Detection limit"><button class="all-cases-sort" type="button" data-sort="detection_limit">Detection limit<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Wait check"><button class="all-cases-sort" type="button" data-sort="wait_check">Wait check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th><th scope="col" aria-label="Data check"><button class="all-cases-sort" type="button" data-sort="data_check">Data check<span class="all-cases-sort-arrow" aria-hidden="true"></span></button></th></tr></thead>
       <tbody id="all-cases-rows"></tbody>
     </table>
+  </div>
+</dialog>
+<dialog id="trend-dlg" class="help-dlg trend-dlg" aria-labelledby="trend-h" tabindex="-1">
+  <div class="help-head">
+    <h2 id="trend-h">TREND</h2>
+    <button class="btn" id="trend-close" type="button">Close</button>
+  </div>
+  <div class="help-body" id="trend-body">
+    <p class="small">Pick a saved case to see how its forecast changed over its saved runs.</p>
   </div>
 </dialog>
 <div class="tip" id="tip"></div>

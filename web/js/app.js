@@ -30,6 +30,7 @@ import { decorateGlossaryLinks, wireGlossary } from "./glossary.js";
 import { dataProblemsHtml, scanFieldProblems, assignProblemTableIndexes, problemsFromFieldRows, problemsCsv, problemsCsvName } from "./data_problems.js";
 import { wireRunStatus } from "./run_status.js";
 import { runCompareLine } from "./run_compare.js";
+import * as Trend from "./trend.js";
 
 const $ = (s) => document.querySelector(s);
 const exampleXlsxLink = $("#example-xlsx");
@@ -2992,6 +2993,22 @@ wireWhatsNew({
     return res.json();
   },
 });
+
+// TREND view: show how one saved case changed over its saved runs.
+const trendDialog = $("#trend-dlg");
+const trendClose = $("#trend-close");
+const trendButton = $("#btn-trend");
+if (trendButton && trendDialog && typeof trendDialog.showModal === "function") {
+  trendButton.addEventListener("click", (e) => {
+    if (e && typeof e.preventDefault === "function") e.preventDefault();
+    trendDialog.showModal();
+  });
+}
+if (trendClose && trendDialog) {
+  trendClose.addEventListener("click", () => trendDialog.close());
+}
+window.PM = window.PM || {};
+window.PM.trend = Trend;
 
 // Limits panel: fixed text in the page, no case read and no computed number.
 wireLimits({
