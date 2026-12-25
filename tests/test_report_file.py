@@ -312,7 +312,7 @@ def test_report_file_is_local_wired_keyboard_ready_and_changelog_lists_it():
     # App wiring: button is beside Print report in the finished-run panel, labelled, type button (Tab reachable).
     assert 'from "./report_file.js"' in js and "wireReportFile({" in js
     assert 'root: $("#ch3-diag")' in js
-    assert 'id="btn-print-report" type="button">Print report</button>' in js
+    assert 'id="btn-print-report" type="button">PRINT REPORT</button>' in js
     assert 'id="btn-save-report-file" type="button">' in js
     assert js.index('id="btn-print-report"') < js.index('id="btn-save-report-file"') < js.index("reportFileFallbackHtml()", js.index("function restsOnHtml"))
     assert "SAVE REPORT FILE" in js

@@ -2082,7 +2082,7 @@ function restsOnHtml(r) {
   const ro = r?.answer_rests_on; if (!ro) return "";
   const sens = ro.sensitivity || {};
   return `<section class="rests-on" aria-label="What this answer rests on">
-    <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><span class="ro-acts"><button class="btn ro-print" id="btn-print-report" type="button">Print report</button><button class="btn ro-print" id="btn-save-report-file" type="button">${esc("SAVE REPORT FILE")}</button></span></div>
+    <div class="ro-head"><h3>${esc(ro.title || "What this answer rests on")}</h3><span class="ro-acts"><button class="btn ro-print" id="btn-print-report" type="button">PRINT REPORT</button><button class="btn ro-print" id="btn-save-report-file" type="button">${esc("SAVE REPORT FILE")}</button></span></div>
     <section class="what-this-means" aria-label="WHAT THIS MEANS"><h3>WHAT THIS MEANS</h3><p>${esc(plainMeaning(r, S.field.rangeCheck))}</p></section>
     <p><b>Forecast:</b> ${roText(ro.forecast_line)}${resultHelp("forecast")}</p>
     <p>${roText(ro.options_used_line)}</p>
@@ -2414,7 +2414,7 @@ function renderStatic() {
     `<div class="callout warn"><b>Independent test:</b> on an independent lab dataset (Huang 2018, Purdue; crude-oil-contaminated water) the EPA physics did <b>not</b> reproduce the measurements. The tool flags model mismatch from the 3rd sample and marks 1–2-sample forecasts provisional. See results/independent_huang2018.md and submission/limitations_register.md in the repository.</div>`;
 }
 async function printReport() {
-  const r = R(); if (!r) return toast(S.mode === "custom" ? "Run the analysis first: there is no report to print yet." : "Nothing to print yet.", true);
+  const r = R(); if (!r) return toast("Load a file first.", true);
   if (S.mode === "custom" && S.custom.stale) return toast("Your inputs changed since the last analysis. Run the analysis again before printing.", true);
   if (S.mode === "custom" && S.custom.res?.answer_rests_on?.sensitivity?.status === "checking")
     return toast("The option check is still running. Try printing again in a moment.", true);

@@ -1778,7 +1778,7 @@ def test_print_report_pending_errors_and_hooks(client):
     assert html.index('id="btn-save-case"') < html.index('id="btn-report"') < html.index('id="btn-open-case"')
     assert ">Report</button>" in html
     js = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
-    for text in ("Print report", "btn-print-report", "btn-report", "/api/report", "printReport",
+    for text in ("PRINT REPORT", "btn-print-report", "btn-report", "/api/report", "printReport",
                  "case_build", "case_note", "S.caseBuild",
                  "The option check is still running. Try printing again in a moment."):
         assert text in js
