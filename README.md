@@ -79,8 +79,8 @@ It runs four fixed cases: the EPA Fig2b example, the Custom example, and two pla
 Each line shows the answer, the reference stored in this copy, the expected range, PASS or FAIL, and the gap in percent.
 The two published examples use a 5% expected range around the reference; the plain finite-difference cases use 1%.
 A short line at the top says: `A check passes when the answer is inside the expected range for this copy.`
-The footer shows the version and the short build commit, in the form `PIPEMEMORY version 0.3 · build <short commit>`.
-If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.3, build <short commit>, and a screenshot of this page.`
+The footer shows the version and the short build commit, in the form `PIPEMEMORY version 0.4 · build <short commit>`.
+If any case fails, the page says: `This copy may be broken. Send back the failing case line, version 0.4, build <short commit>, and a screenshot of this page.`
 The build commit is read from `PIPEMEMORY_COMMIT` (or `VERCEL_GIT_COMMIT_SHA`) when set, then from `git rev-parse --short=7 HEAD`, and is `unknown` if neither is present.
 The page does not use or change your data, and it does not change the page address.
 The header link opens it in a new tab, so your own data and the app address stay as they are.
@@ -175,7 +175,7 @@ An opened case file prints the same report; the footer names the build that made
 It works in EPA, Field and Custom modes; the Export plan Markdown remains available separately.
 The same answer is recorded in [`results/summary.md`](results/summary.md).
 
-The **Methods note** section under step 3 builds one plain paragraph for a lab notebook. It starts with `PIPEMEMORY version 0.3.` and gives the data source and file name (if any), number of points, Field rows read and used, sample wait, Field detection limit (with unit when entered in mg/L), forecast day, options on or blocked, top warnings, and the simulated forecast range. It makes no claim about water or health. **Copy note** copies the paragraph and changes to **COPIED**; if the browser blocks copy, a read-only box holds the text selected. The same paragraph appears under **Methods note** in the print report and saved report file.
+The **Methods note** section under step 3 builds one plain paragraph for a lab notebook. It starts with `PIPEMEMORY version 0.4.` and gives the data source and file name (if any), number of points, Field rows read and used, sample wait, Field detection limit (with unit when entered in mg/L), forecast day, options on or blocked, top warnings, and the simulated forecast range. It makes no claim about water or health. **Copy note** copies the paragraph and changes to **COPIED**; if the browser blocks copy, a read-only box holds the text selected. The same paragraph appears under **Methods note** in the print report and saved report file.
 
 **SAVE REPORT FILE** sits beside **Print report** on a finished run. It downloads the same one-page report as one self-contained HTML file named `pipememory-report-<case name or date>.html`, with no script and no outside request. The **Report** button in the header and **Print report** still open the browser print view.
 

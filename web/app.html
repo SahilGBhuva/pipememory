@@ -298,6 +298,16 @@
       <button class="btn primary" id="help-sample" type="button">Try a sample case</button>
       <span>Fills the Custom form with a built-in sample case and runs it now. Nothing is saved unless you press Save case.</span>
     </div>
+    <section class="help-new" id="help-new">
+      <h3>WHAT IS NEW</h3>
+      <p class="small help-more">You can now use it with no internet.</p>
+      <p class="small help-more">You can install it on your phone or computer home screen.</p>
+      <p class="small help-more">A SEND THIS RESULT button copies a short summary you can paste anywhere.</p>
+      <p class="small help-more">The phone layout fits small screens.</p>
+      <p class="small help-more">You can use it with the keyboard.</p>
+      <p class="small help-more">A TRY A SAMPLE button runs a built-in sample so you can see a full result.</p>
+      <p class="small help-more">Your last run is saved more safely and is not overwritten by a sample.</p>
+    </section>
     <p class="small help-more" id="help-more">First run and TRY AN EXAMPLE, run speed, Field table, limit units, case files, All cases, report pack, Data problems, display options and limits: <a id="using-pipe-memory-link" href="/docs/Using%20PipeMemory.md" target="_blank" rel="noopener">Using PipeMemory</a>.</p>
     <p class="small help-more" id="help-xlsx">Field files can be CSV, TXT or Excel <code>.xlsx</code>. CSV and TXT may use a comma or point decimal, <code>;</code> or tab separator, a leading byte-order mark, and ISO, day-first, dotted or <code>4 Mar 2019</code> dates. Unclear dates stop with a plain message; choose <code>Dates are day first</code> or <code>Dates are month first</code> next to the file picker to continue. A read line such as <code>Read 2 rows. Decimal comma.</code> is shown. For an <code>.xlsx</code> file the tool reads the first sheet only, uses its first row as the header, and shows which sheet was read. <strong>MAKE A SHEET FROM THE EXAMPLE</strong> beside <strong>TRY AN EXAMPLE</strong> saves <code>pipememory-example.xlsx</code> (sheet <code>Example data</code>) to practise. The same 20,000-row and 900 kB limits apply. Results include a plain `WHAT THIS MEANS` paragraph in ordinary words. `SAVE A BACKUP` and `RESTORE FROM A BACKUP` move every saved case, run and range check to a new computer. A bad file gives a plain message and the next good file still loads.</p>
     <p class="small help-more" id="help-many-files">RUN MANY FILES beside LOAD A FILE runs up to 20 CSV, TXT or XLSX files at once with the settings on screen. While it works and after, it shows one table: file name, rows read, the forecast-day range (day-300 range when the forecast day is 300), the wait answer in short words, and a warning mark. A file that will not load is marked with the reason and the rest keep going. Press CANCEL to stop; rows already done stay in the table. EXPORT THIS TABLE saves the shown table as <code>pipememory-many-files.csv</code>. Click a row to open that file as the current file. <!-- id="help-run-many-files" id="help-run-many" id="help-many" --></p>
@@ -386,7 +396,7 @@
         </div>
       </dl>
     </section>
-    <p class="small">Version 0.3</p>
+    <p class="small">Version 0.4</p>
   </div>
 </dialog>
 <dialog id="whats-new-dlg" class="help-dlg whats-new-dlg" aria-labelledby="whats-new-h" tabindex="-1">

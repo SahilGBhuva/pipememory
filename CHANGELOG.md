@@ -4,6 +4,17 @@ Changes on `freebuff/real-data-safety-fixes` since `main`.
 Lines in each topic run newest first. All five option switches stay off by default.
 Forecasts and plans are simulated model output, not measurements.
 
+## Version 0.4
+
+- Release close: offline use, install to the home screen, SEND THIS RESULT, the phone layout, the keyboard pass, the sample button and the safer last-run save. Plain words for a field user. The Help What is new panel lists this entry. Tests: 680 passed, 2 xfailed, 1 warning. No new dependency and no outside request.
+- You can now use it with no internet.
+- You can install it on your phone or computer home screen.
+- A SEND THIS RESULT button copies a short summary you can paste anywhere.
+- The phone layout fits small screens.
+- You can use it with the keyboard.
+- A TRY A SAMPLE button runs a built-in sample so you can see a full result.
+- Your last run is saved more safely and is not overwritten by a sample.
+
 ## Version 0.3
 
 - Release close: field-data guards, the mismatch warning that names the day, the plain page for the data checks, the mg/L unit, RUN MANY FILES with its table, sort, cancel and export, the test file set, and the README fixes. Plain words for a field user. The Help What is new panel lists this entry. Tests: 662 passed, 2 xfailed, 1 warning. No new dependency and no outside request.

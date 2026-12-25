@@ -2,7 +2,7 @@
 export const BACKUP_FORMAT = "pipememory-backup";
 export const BACKUP_FORMAT_VERSION = 1;
 export const BACKUP_FILE_PREFIX = "pipememory-backup-";
-export const BACKUP_APP_VERSION = "0.3";
+export const BACKUP_APP_VERSION = "0.4";
 export const BACKUP_NEWER_VERSION_MESSAGE = "This backup is from a newer version of PipeMemory. Update PipeMemory first.";
 export const BACKUP_NOT_BACKUP_MESSAGE = "This is not a PipeMemory backup file.";
 

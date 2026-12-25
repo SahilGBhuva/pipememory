@@ -33,7 +33,7 @@ client = TestClient(A.app)
 
 ROWS_CSV = "day,value\n0,1.5\n4,2.5\n8,3.5\n12,4.5\n16,5.5\n20,6.5\n24,7.5\n"
 NOTE_UG_BEFORE = (
-    "PIPEMEMORY version 0.3. Data source: Field scenario; default rows are simulated unless you entered them "
+    "PIPEMEMORY version 0.4. Data source: Field scenario; default rows are simulated unless you entered them "
     "(not verified); no data file. Number of points: 7. Sample wait check: 7 rows used. Sample wait: 72 hours. "
     "Range check: ranges from the same file with one setting changed. Forecast day: day 57. Settings on: none (this mode has no option switches). "
     "Day-57 forecast range: 0.000308–3.02 µg/L (90% range, simulated model output)."
